@@ -9,11 +9,12 @@ import { PisFiles } from 'src/common/Entities/workload/table/pis-files.entity';
 import { PisPages } from 'src/common/Entities/workload/table/pis-pages.entity';
 import { PisRepository } from './printed/pis.repository';
 import { M008KP } from 'src/common/Entities/datacenter/table/M008KP.entity';
+import { PisLabel } from 'src/common/Entities/workload/views/pis-label.entity';
 
 @Module({
     imports: [
         FileLoggerModule,
-        TypeOrmModule.forFeature([PisFiles, PisPages], 'mitsuConnection'),
+        TypeOrmModule.forFeature([PisFiles, PisPages, PisLabel], 'mitsuConnection'),
         TypeOrmModule.forFeature([M008KP], 'datacenterConnection'),
     ],
     controllers: [PisController],

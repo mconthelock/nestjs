@@ -11,8 +11,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unixodbc-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# ปิด SSL Verify สำหรับ npm / node-gyp (เพื่อให้ผ่าน Firewall องค์กรได้ไม่ค้าง) และข้ามการโหลด Playwright
+ENV NODE_TLS_REJECT_UNAUTHORIZED=0 \
+    npm_config_strict_ssl=false \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+
 COPY package*.json ./
-RUN npm install --legacy-peer-deps
+# ใช้ --ignore-scripts เพื่อข้าม postinstall (playwright) และ ibm_db แล้วค่อยสั่ง rebuild เฉพาะ odbc ที่ใช้งานจริง
+RUN npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund --loglevel=info \
+    && npm rebuild odbc --foreground-scripts
 COPY . .
 RUN npm run build
 
@@ -32,14 +39,23 @@ RUN curl -fsSLk -o /tmp/ibm-iaccess.deb "https://public.dhe.ibm.com/software/ibm
     && rm -rf /var/lib/apt/lists/* /tmp/ibm-iaccess.deb \
     && printf '\n[iSeries Access ODBC Driver]\nDescription=IBM i Access ODBC Driver\nDriver=/opt/ibm/iaccess/lib64/libcwbodbc.so\nSetup=/opt/ibm/iaccess/lib64/libcwbodbcs.so\nThreading=2\nDontDLClose=1\nUsageCount=1\n' >> /etc/odbcinst.ini
 
+# ติดตั้ง Chromium และฟอนต์ไทยผ่าน apt สำหรับใช้งานกับ Playwright (สร้าง PDF)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
+    fonts-thai-tlwg \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package*.json ./
 # ก๊อปปี้ node_modules ที่คอมไพล์ C++ addon (odbc) เสร็จแล้วจาก Stage 1 มาเลย ใช้เวลาไม่ถึง 2 วินาที ไม่ต้องต่อเน็ตซ้ำ
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/ignored-endpoints.txt ./ignored-endpoints.txt
 
 # กำหนด Environment
-ENV NODE_ENV=production
-ENV PORT=3000
+ENV NODE_ENV=production \
+    PORT=3000 \
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 
 EXPOSE 3000
-CMD ["node", "dist/main"]
+CMD ["node", "dist/src/main.js"]

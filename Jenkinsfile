@@ -328,7 +328,7 @@ pipeline {
         stage('Build Docker Image') {
             when { expression { env.DEPLOY_ENV == 'swarm' }}
             steps {
-                sh "docker build --progress=plain -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest ."
+                sh "docker build --network=host --progress=plain -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest ."
             }
         }
 

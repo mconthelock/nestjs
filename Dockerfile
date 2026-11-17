@@ -39,12 +39,6 @@ RUN curl -fsSLk -o /tmp/ibm-iaccess.deb "https://public.dhe.ibm.com/software/ibm
     && rm -rf /var/lib/apt/lists/* /tmp/ibm-iaccess.deb \
     && printf '\n[iSeries Access ODBC Driver]\nDescription=IBM i Access ODBC Driver\nDriver=/opt/ibm/iaccess/lib64/libcwbodbc.so\nSetup=/opt/ibm/iaccess/lib64/libcwbodbcs.so\nThreading=2\nDontDLClose=1\nUsageCount=1\n' >> /etc/odbcinst.ini
 
-# ติดตั้ง Chromium และฟอนต์ไทยผ่าน apt สำหรับใช้งานกับ Playwright (สร้าง PDF)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium \
-    fonts-thai-tlwg \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY package*.json ./
 # ก๊อปปี้ node_modules ที่คอมไพล์ C++ addon (odbc) เสร็จแล้วจาก Stage 1 มาเลย ใช้เวลาไม่ถึง 2 วินาที ไม่ต้องต่อเน็ตซ้ำ
 COPY --from=builder /app/node_modules ./node_modules
@@ -54,8 +48,7 @@ COPY --from=builder /app/ignored-endpoints.txt ./ignored-endpoints.txt
 
 # กำหนด Environment
 ENV NODE_ENV=production \
-    PORT=3000 \
-    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+    PORT=3000
 
 EXPOSE 3000
 CMD ["node", "dist/src/main.js"]

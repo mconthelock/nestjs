@@ -27,7 +27,11 @@ export class PDFService {
         } = dto.options;
         let browser: any;
         try {
-            browser = await chromium.launch({ headless: true });
+            browser = await chromium.launch({
+                headless: true,
+                executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+                args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+            });
             const page = await browser.newPage();
 
             await page.setContent(dto.html, { waitUntil: 'networkidle' });

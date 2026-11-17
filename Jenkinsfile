@@ -339,7 +339,7 @@ pipeline {
                 sh """
                     cp ${ENV_DIR} .env
                     sed "s/SERVICE_NAME_PLACEHOLDER/${SERVICE_NAME}/g" docker-compose.yml > docker-compose.deploy.yml
-                    docker stack deploy -c docker-compose.deploy.yml ${STACK_NAME} --with-registry-auth
+                    docker stack deploy -c docker-compose.deploy.yml ${STACK_NAME} --with-registry-auth --resolve-image=never
                 """
             }
         }

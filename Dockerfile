@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM node:24-bookworm AS builder
+FROM node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413 AS builder
 WORKDIR /app
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -17,7 +17,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Production (ใช้ node:24-bookworm มี runtime ครบถ้วน)
-FROM node:24-bookworm AS production
+FROM node:24-bookworm@sha256:e7add2a490bb17d97b485b8641bd88455fff7839ade0f5eba493c3508124d413 AS production
 WORKDIR /app
 
 ENV DEBIAN_FRONTEND=noninteractive

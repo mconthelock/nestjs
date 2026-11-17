@@ -13,13 +13,17 @@ import { R027mp1Module } from 'src/as400/rtnlibf/r027mp1/r027mp1.module';
 import { T002kpModule } from 'src/as400/rtnlibf/t002kp/t002kp.module';
 import { MailModule } from 'src/common/services/mail/mail.module';
 import { ConectionModule } from 'src/as400/conection/conection.module';
-
 import { IdTagRepository } from './printed/idtag.repository';
+
 import { IdtagList } from '../../common/Entities/workload/table/idtag-list.entity';
 import { IdtagFiles } from '../../common/Entities/workload/table/idtag-files.entity';
 import { IdtagPages } from '../../common/Entities/workload/table/idtag-pages.entity';
-import { IdtagImages } from '../../common/Entities/workload/views/idtag-images.entity';
 import { IdtagOrders } from '../../common/Entities/workload/table/IDTAGS_ORDERS.entity';
+
+import { IdtagImages } from '../../common/Entities/workload/views/idtag-images.entity';
+import { IdtagCnData } from '../../common/Entities/workload/views/idtag-cndata.entity';
+import { IdtagNcDetail } from '../../common/Entities/workload/views/idtag-ncdetail.entity';
+import { IdtagLabel } from '../../common/Entities/workload/views/idtag-label.entity';
 
 import { PrintedService } from './printed/printed.service';
 import { PrintedQueueService } from './printed/PrintedQueue.service';
@@ -42,7 +46,16 @@ import { PrintedExtractService } from './printed/printedExtract.service';
             'datacenterConnection',
         ),
         TypeOrmModule.forFeature(
-            [IdtagFiles, IdtagPages, IdtagImages, IdtagList, IdtagOrders],
+            [
+                IdtagFiles,
+                IdtagPages,
+                IdtagImages,
+                IdtagList,
+                IdtagOrders,
+                IdtagCnData,
+                IdtagNcDetail,
+                IdtagLabel,
+            ],
             'mitsuConnection',
         ),
     ],

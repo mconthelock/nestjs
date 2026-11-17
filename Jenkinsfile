@@ -328,6 +328,27 @@ pipeline {
         stage('Build Docker Image') {
             when { expression { env.DEPLOY_ENV == 'swarm' }}
             steps {
+                sh '''
+                    cp ${ENV_DIR} .env
+                    if [ ! -x "node_modules/.bin/nest" ]; then
+                        for dir in /var/jenkins_home/workspace/API_main /var/jenkins_home/workspace/API_develop /var/jenkins_home/workspace/*; do
+                            if [ -d "$dir/node_modules" ] && [ "$dir" != "$PWD" ] && [ -x "$dir/node_modules/.bin/nest" ]; then
+                                echo "♻️ Copying existing node_modules from $dir ..."
+                                cp -a "$dir/node_modules" ./node_modules
+                                break
+                            fi
+                        done
+                    fi
+
+                    if [ ! -x "node_modules/.bin/nest" ]; then
+                        echo "⚠️ No existing node_modules found in sibling workspaces, running npm install..."
+                        npm install --legacy-peer-deps --ignore-scripts --prefer-offline --no-audit --no-fund
+                    else
+                        echo "✅ Using existing node_modules in workspace (offline mode)"
+                    fi
+
+                    npm run build
+                '''
                 sh "docker build --progress=plain -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest ."
             }
         }

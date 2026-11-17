@@ -80,9 +80,9 @@ export class CnFormRepository extends BaseRepository {
             .addSelect("REGEXP_SUBSTR(CNF.DETTRANS, 'shop at\\s*(.*)', 1, 1, NULL, 1)", 'SHOPNO')
 
             // 3. เปลี่ยนชื่อย่อตาราง JOIN เป็น CNJ และ CHK ตัวพิมพ์ใหญ่
-            .leftJoin('CNJUDGEMENT', 'CNJ', 'CNJ.JDGMNTNO = CNF.JDGMNTNO')
+            .leftJoin('(SELECT * FROM WEBFORM.CNJUDGEMENT)', 'CNJ', 'CNJ.JDGMNTNO = CNF.JDGMNTNO')
             .innerJoin(
-                'RESULTCHKDWG',
+                '(SELECT * FROM WEBFORM.RESULTCHKDWG)',
                 'CHK',
                 `CHK.NFRMNO = CNF.NFRMNO
             AND CHK.VORGNO = CNF.VORGNO
@@ -100,8 +100,8 @@ export class CnFormRepository extends BaseRepository {
 
             .getRawMany();
     }
-
     async getApvEmail(dto: FormDto, type: string): Promise<any[]> {
+        // ใช้ Object ส่ง Parameter แบบ QueryBuilder สบายๆ ไม่ต้องสนลำดับ
         const baseConditions = {
             nfrmno: dto.NFRMNO,
             vorgno: dto.VORGNO,
@@ -142,9 +142,7 @@ export class CnFormRepository extends BaseRepository {
                 'P.EMPNO = E.SEMPNO',
             );
         } else {
-            // -------------------------------------------------------------
-            // 📍 จุดที่เปลี่ยน: หาอีเมลจาก VAPVNO หรือ VREPNO แทน VREALAPV
-            // -------------------------------------------------------------
+            // 👇 ใช้ Sub-query เพื่อแก้ปัญหา Alias โดยไม่ต้องหนีไปเขียน Raw SQL
             qb.innerJoin(
                 '(SELECT * FROM WEBFORM.FLOW)',
                 'F',
@@ -165,17 +163,12 @@ export class CnFormRepository extends BaseRepository {
             }
         }
 
+        // โยน Parameter เข้าไปตูมเดียวจบ TypeORM จะ Map เข้ากับเงื่อนไขทั้งหมดให้เอง
         qb.setParameters(baseConditions);
-
-        // --- ลบ Debug ทิ้งได้เลยถ้าทำงานปกติแล้ว ---
-        // console.log('--- GENERATED SQL ---');
-        // console.log(qb.getSql());
-        // console.log('--- PARAMETERS ---');
-        // console.log(qb.getParameters());
-        // --------------------------------
 
         return await qb.getRawMany();
     }
+
     async executeRawSql(sql: string, params: any[]): Promise<any[]> {
         // console.log('DATABASE:', this.manager.connection.options);
         // const res = await this.manager.query(

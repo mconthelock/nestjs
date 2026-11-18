@@ -450,7 +450,7 @@ HEAD is returned as SKIP. No schema, lock or numbering mechanism is added.
 
 Success: `{"status":true,"data":{"status":"CREATED","head":{},"detail_count":1}}`.
 Existing: `{"status":true,"data":{"status":"SKIP","head":{}}}`.
-400: FIRE_INSPECTION_INVALID_DATA or FIRE_INSPECTION_MASTER_CHANGED.
+400: FIRE_INSPECTION_INVALID_DATA or FIRE_INSPECTION_MASTER_CHANGED. Messages retain the code prefix and append a human-readable reason, including equipment code or nested DTO field path when available. Dry and เคมีแห้ง use identical validation; the master value is preserved.
 500 after work fails in an owned transaction: FIRE_INSPECTION_SAVE_ROLLED_BACK.
 500 when the commit response is uncertain: FIRE_INSPECTION_SAVE_UNCONFIRMED; do not delete
 the form until persistence is reconciled.

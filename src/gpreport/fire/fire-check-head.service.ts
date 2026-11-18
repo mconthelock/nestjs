@@ -69,7 +69,7 @@ export class FireCheckHeadService {
                 for (const [index, item] of items.entries()) {
                     const master = expected.get(codes[index]);
                     const type = normalize(master.FTYPE ?? '').toUpperCase();
-                    if (!['DRY', 'CO2', 'ABFFC'].includes(type) || (type === 'CO2' ? item.GAGE != null : item.WEIGHT != null)) {
+                    if (!['DRY', 'เคมีแห้ง', 'CO2', 'ABFFC'].includes(type) || (type === 'CO2' ? item.GAGE != null : item.WEIGHT != null)) {
                         throw new BadRequestException('FIRE_INSPECTION_INVALID_DATA');
                     }
                     let detail: CreateFireCheckDetailDto;

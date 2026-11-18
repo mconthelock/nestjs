@@ -433,7 +433,7 @@ per item. CHECK_DATE is required for this operation and must be in FMONTH/FYEAR.
 The example key is illustrative; use the actual key returned by `createForm`.
 The server validates nested fields and UTF-8 byte limits, then rechecks the complete
 set of active master codes for that AREA: missing, extra or duplicate codes are rejected.
-Unknown AREA/type is rejected. CO2 GAGE and other types' WEIGHT must remain null/omitted.
+Unknown AREA/type is rejected. `Dry` and `เคมีแห้ง` are accepted as the same dry-chemical type, including the existing 50 lb rule; master FTYPE values are not rewritten. CO2 GAGE and other types' WEIGHT must remain null/omitted.
 It rechecks existing HEAD inside the transaction. HEAD and all DETAIL rows are inserted
 using gpreportConnection and the existing BaseRepository transaction context, with ID
 1..N restarting per form/AREA. A failure rolls back this AREA, not preceding successful

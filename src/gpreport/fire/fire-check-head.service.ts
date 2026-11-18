@@ -84,7 +84,10 @@ export class FireCheckHeadService {
                     (item) => item.AREA === dto.AREA,
                 );
                 const expected = new Map(masters.map((item) => [normalize(item.FIRE_CODE), item]));
-                const codes = items.map((item) => normalize(item.FIRE_CODE));
+                const orderedItems = [...items].sort((a, b) =>
+                    normalize(a.FIRE_CODE).localeCompare(normalize(b.FIRE_CODE), 'en'),
+                );
+                const codes = orderedItems.map((item) => normalize(item.FIRE_CODE));
                 if (
                     dto.AREA === 'UNKNOWN' ||
                     !expected.size ||
@@ -95,7 +98,7 @@ export class FireCheckHeadService {
                     throw new BadRequestException('FIRE_INSPECTION_MASTER_CHANGED: รหัสอุปกรณ์ไม่ครบ มีรหัสซ้ำ หรือไม่ตรง Master Active ของ AREA นี้ กรุณาตรวจสอบไฟล์กับ Master อีกครั้ง');
                 }
                 const details = [];
-                for (const [index, item] of items.entries()) {
+                for (const [index, item] of orderedItems.entries()) {
                     const master = expected.get(codes[index]);
                     const type = normalize(master.FTYPE ?? '').toUpperCase();
                     if (!['DRY', 'เคมีแห้ง', 'CO2', 'ABFFC'].includes(type)) {

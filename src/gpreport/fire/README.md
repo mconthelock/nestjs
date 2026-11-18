@@ -444,7 +444,7 @@ set of active master codes for that AREA: missing, extra or duplicate codes are 
 Unknown AREA/type is rejected. `Dry` and `เคมีแห้ง` are accepted as the same dry-chemical type, including the existing 50 lb rule; master FTYPE values are not rewritten. CO2 GAGE and other types' WEIGHT must remain null/omitted.
 It rechecks existing HEAD inside the transaction. HEAD and all DETAIL rows are inserted
 using gpreportConnection and the existing BaseRepository transaction context, with ID
-1..N restarting per form/AREA. A failure rolls back this AREA, not preceding successful
+1..N restarting per form/AREA after sorting by normalized FIRE_CODE ascending. Existing records are not renumbered. A failure rolls back this AREA, not preceding successful
 AREAs. The existing AREA/month unique constraint handles simultaneous inserts; a winning
 HEAD is returned as SKIP. No schema, lock or numbering mechanism is added.
 

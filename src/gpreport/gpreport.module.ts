@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FireChecksheetModule } from './fire_checksheet/fire-checksheet.module';
 import { FireModule } from './fire/fire.module';
 import { NewsModule } from './news/news.module';
 import { BuslineModule } from './busline/busline.module';
@@ -27,6 +28,7 @@ import { BeneficiaryModule } from './beneficiary/beneficiary.module';
 
 @Module({
     imports: [
+        FireChecksheetModule,
         FireModule,
         NewsModule,
         BuslineModule,

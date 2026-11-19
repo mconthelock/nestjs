@@ -441,16 +441,16 @@ per item. CHECK_DATE is required for this operation and must be in FMONTH/FYEAR.
 The example key is illustrative; use the actual key returned by `createForm`.
 The server validates nested fields and UTF-8 byte limits, then rechecks the complete
 set of active master codes for that AREA: missing, extra or duplicate codes are rejected.
-Unknown AREA/type is rejected. CO2 GAGE and other types' WEIGHT must remain null/omitted.
+Unknown AREA/type is rejected. `Dry` and `เคมีแห้ง` are accepted as the same dry-chemical type, including the existing 50 lb rule; master FTYPE values are not rewritten. CO2 GAGE and other types' WEIGHT must remain null/omitted.
 It rechecks existing HEAD inside the transaction. HEAD and all DETAIL rows are inserted
 using gpreportConnection and the existing BaseRepository transaction context, with ID
-1..N restarting per form/AREA. A failure rolls back this AREA, not preceding successful
+1..N restarting per form/AREA after sorting by normalized FIRE_CODE ascending. Existing records are not renumbered. A failure rolls back this AREA, not preceding successful
 AREAs. The existing AREA/month unique constraint handles simultaneous inserts; a winning
 HEAD is returned as SKIP. No schema, lock or numbering mechanism is added.
 
 Success: `{"status":true,"data":{"status":"CREATED","head":{},"detail_count":1}}`.
 Existing: `{"status":true,"data":{"status":"SKIP","head":{}}}`.
-400: FIRE_INSPECTION_INVALID_DATA or FIRE_INSPECTION_MASTER_CHANGED.
+400: FIRE_INSPECTION_INVALID_DATA or FIRE_INSPECTION_MASTER_CHANGED. Messages retain the code prefix and append a human-readable reason, including equipment code or nested DTO field path when available. Dry and เคมีแห้ง use identical validation; the master value is preserved.
 500 after work fails in an owned transaction: FIRE_INSPECTION_SAVE_ROLLED_BACK.
 500 when the commit response is uncertain: FIRE_INSPECTION_SAVE_UNCONFIRMED; do not delete
 the form until persistence is reconciled.

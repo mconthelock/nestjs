@@ -56,9 +56,11 @@ export class FireCheckHeadService {
     async createInspection(input: CreateFireInspectionDto) {
         let dto: CreateFireInspectionDto;
         try {
-            dto = await validateCheckDto(CreateFireInspectionDto, input);
-        } catch {
-            throw new BadRequestException('FIRE_INSPECTION_INVALID_DATA');
+            dto = await validateCheckDto(CreateFireInspectionDto, input, true);
+        } catch (error) {
+            const response = error instanceof BadRequestException ? error.getResponse() : null;
+            const reason = typeof response === 'object' ? response['message'] : response;
+            throw new BadRequestException(`FIRE_INSPECTION_INVALID_DATA: ข้อมูลฟอร์มหรือรายการตรวจไม่ถูกต้อง: ${Array.isArray(reason) ? reason.join('; ') : reason ?? 'ตรวจสอบรูปแบบข้อมูล'}`);
         }
         const { items, ...headData } = dto;
         const existing = await this.headRepository.findInspectionHead(
@@ -82,7 +84,10 @@ export class FireCheckHeadService {
                     (item) => item.AREA === dto.AREA,
                 );
                 const expected = new Map(masters.map((item) => [normalize(item.FIRE_CODE), item]));
-                const codes = items.map((item) => normalize(item.FIRE_CODE));
+                const orderedItems = [...items].sort((a, b) =>
+                    normalize(a.FIRE_CODE).localeCompare(normalize(b.FIRE_CODE), 'en'),
+                );
+                const codes = orderedItems.map((item) => normalize(item.FIRE_CODE));
                 if (
                     dto.AREA === 'UNKNOWN' ||
                     !expected.size ||
@@ -90,17 +95,17 @@ export class FireCheckHeadService {
                     new Set(codes).size !== codes.length ||
                     codes.some((code) => !expected.has(code))
                 ) {
-                    throw new BadRequestException('FIRE_INSPECTION_MASTER_CHANGED');
+                    throw new BadRequestException('FIRE_INSPECTION_MASTER_CHANGED: รหัสอุปกรณ์ไม่ครบ มีรหัสซ้ำ หรือไม่ตรง Master Active ของ AREA นี้ กรุณาตรวจสอบไฟล์กับ Master อีกครั้ง');
                 }
                 const details = [];
-                for (const [index, item] of items.entries()) {
+                for (const [index, item] of orderedItems.entries()) {
                     const master = expected.get(codes[index]);
                     const type = normalize(master.FTYPE ?? '').toUpperCase();
-                    if (
-                        !['DRY', 'CO2', 'ABFFC'].includes(type) ||
-                        (type === 'CO2' ? item.GAGE != null : item.WEIGHT != null)
-                    ) {
-                        throw new BadRequestException('FIRE_INSPECTION_INVALID_DATA');
+                    if (!['DRY', 'เคมีแห้ง', 'CO2', 'ABFFC'].includes(type)) {
+                        throw new BadRequestException(`FIRE_INSPECTION_INVALID_DATA: รหัสเครื่อง ${master.FIRE_CODE}: ประเภท ${master.FTYPE} ไม่รองรับ (รองรับ Dry, เคมีแห้ง, CO2, ABFFC)`);
+                    }
+                    if (type === 'CO2' ? item.GAGE != null : item.WEIGHT != null) {
+                        throw new BadRequestException(`FIRE_INSPECTION_INVALID_DATA: รหัสเครื่อง ${master.FIRE_CODE}: ${type === 'CO2' ? 'เกจวัดความดัน (GAGE)' : 'น้ำหนัก (WEIGHT)'} ไม่ใช้กับประเภท ${master.FTYPE} ต้องเป็น null`);
                     }
                     let detail: CreateFireCheckDetailDto;
                     try {
@@ -109,15 +114,17 @@ export class FireCheckHeadService {
                             ...headData,
                             ID: index + 1,
                             FIRE_CODE: master.FIRE_CODE,
-                        });
-                    } catch {
-                        throw new BadRequestException('FIRE_INSPECTION_INVALID_DATA');
+                        }, true);
+                    } catch (error) {
+                        const response = error instanceof BadRequestException ? error.getResponse() : null;
+                        const reason = typeof response === 'object' ? response['message'] : response;
+                        throw new BadRequestException(`FIRE_INSPECTION_INVALID_DATA: รหัสเครื่อง ${master.FIRE_CODE}: ${Array.isArray(reason) ? reason.join('; ') : reason ?? 'ข้อมูลรายการตรวจไม่ถูกต้อง'}`);
                     }
                     if (
                         !detail.CHECK_DATE ||
                         detail.CHECK_DATE.slice(0, 7) !== `${dto.FYEAR}-${dto.FMONTH}`
                     ) {
-                        throw new BadRequestException('FIRE_INSPECTION_INVALID_DATA');
+                        throw new BadRequestException(`FIRE_INSPECTION_INVALID_DATA: รหัสเครื่อง ${master.FIRE_CODE}: วันที่ตรวจ (CHECK_DATE) ต้องอยู่ในเดือน ${dto.FMONTH}/${dto.FYEAR}`);
                     }
                     const { AREA, FMONTH, FYEAR, ...key } = headData;
                     details.push({

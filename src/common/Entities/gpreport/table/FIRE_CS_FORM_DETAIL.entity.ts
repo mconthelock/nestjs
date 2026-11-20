@@ -32,6 +32,6 @@ export class FireCsFormDetail {
     @Column()
     ROLE_CODE: string;
 
-    @Column()
-    ROUND_NO: number;
+    @Column({ type: 'varchar2', length: 30, nullable: true })
+    INSPECTION_FREQUENCY?: string | null;
 }

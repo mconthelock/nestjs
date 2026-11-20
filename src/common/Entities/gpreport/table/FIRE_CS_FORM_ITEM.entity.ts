@@ -27,11 +27,5 @@ export class FireCsFormItem {
     GROUP_CODE?: string;
 
     @Column()
-    VALUE_TYPE: string;
-
-    @Column()
-    UNIT?: string;
-
-    @Column()
     DISPLAY_ORDER: number;
 }

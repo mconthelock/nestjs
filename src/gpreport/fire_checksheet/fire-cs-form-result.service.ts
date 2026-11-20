@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { FireCsFormResult } from 'src/common/Entities/gpreport/table/FIRE_CS_FORM_RESULT.entity';
 import { FireCsFormResultRepository } from './fire-cs-form-result.repository';
 import { FireCsFormResultKeyDto } from './dto/fire-checksheet-key.dto';
@@ -26,8 +26,7 @@ export class FireCsFormResultService {
 
     async create(input: CreateFireCsFormResultDto) {
         const dto = await validateDto(CreateFireCsFormResultDto, input);
-        this.validateState(dto);
-        return database(() => this.repository.create(entityData<FireCsFormResult>(dto, ['VALUE_DATE'])));
+        return database(() => this.repository.create(entityData<FireCsFormResult>(dto)));
     }
 
     async update(input: FireCsFormResultKeyDto, body: UpdateFireCsFormResultDto) {
@@ -35,9 +34,8 @@ export class FireCsFormResultService {
         const patch = await validateDto(UpdateFireCsFormResultDto, body);
         requireChanges(patch);
         const current = await this.findOne(key);
-        const merged = await validateDto(CreateFireCsFormResultDto, { ...current, ...patch } as unknown as CreateFireCsFormResultDto);
-        this.validateState(merged);
-        const result = await database(() => this.repository.update(key, entityData<Partial<FireCsFormResult>>(patch, ['VALUE_DATE'])));
+        await validateDto(CreateFireCsFormResultDto, { ...current, ...patch } as unknown as CreateFireCsFormResultDto);
+        const result = await database(() => this.repository.update(key, entityData<Partial<FireCsFormResult>>(patch)));
         if (!result.affected) throw new NotFoundException('FIRE_CS_FORM_RESULT_NOT_FOUND');
         return this.findOne(key);
     }
@@ -47,15 +45,5 @@ export class FireCsFormResultService {
         const result = await database(() => this.repository.delete(key));
         if (!result.affected) throw new NotFoundException('FIRE_CS_FORM_RESULT_NOT_FOUND');
         return { message: 'FIRE_CS_FORM_RESULT_DELETED', ...key };
-    }
-
-    private validateState(data: CreateFireCsFormResultDto) {
-        const hasText = data.VALUE_TEXT != null;
-        const hasNumber = data.VALUE_NUMBER != null;
-        const hasDate = data.VALUE_DATE != null;
-        const valid = (['TEXT', 'CHOICE'].includes(data.VALUE_TYPE) && hasText && !hasNumber && !hasDate)
-            || (data.VALUE_TYPE === 'NUMBER' && !hasText && hasNumber && !hasDate)
-            || (data.VALUE_TYPE === 'DATE' && !hasText && !hasNumber && hasDate);
-        if (!valid) throw new BadRequestException('RESULT_VALUE_MUST_MATCH_VALUE_TYPE');
     }
 }

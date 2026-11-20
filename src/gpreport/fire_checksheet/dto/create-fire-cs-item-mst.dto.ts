@@ -23,12 +23,6 @@ export class CreateFireCsItemMstDto extends FireCsItemMstKeyDto {
     @MaxBytes(100)
     GROUP_CODE?: string | null;
 
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(10)
-    @MaxBytes(10)
-    VALUE_TYPE: string;
-
     @Transform(({ value }) => numberInput(value))
     @IsNumber({ allowNaN: false, allowInfinity: false })
     DISPLAY_ORDER: number;

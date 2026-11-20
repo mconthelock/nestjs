@@ -27,16 +27,7 @@ export class FireCsFormResult {
     TYPE_ID: number;
 
     @Column()
-    VALUE_TYPE: string;
-
-    @Column()
     VALUE_TEXT?: string;
-
-    @Column()
-    VALUE_NUMBER?: number;
-
-    @Column()
-    VALUE_DATE?: Date;
 
     @Column()
     REMARK?: string;

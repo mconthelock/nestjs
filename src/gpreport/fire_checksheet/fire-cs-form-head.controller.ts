@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { FireCsFormHeadService } from './fire-cs-form-head.service';
+import { FireCsFormHeadService, FireCsUploadInput } from './fire-cs-form-head.service';
 import { FireCsFormHeadKeyDto } from './dto/fire-checksheet-key.dto';
 import { CreateFireCsFormHeadDto } from './dto/create-fire-cs-form-head.dto';
 import { UpdateFireCsFormHeadDto } from './dto/update-fire-cs-form-head.dto';
@@ -17,6 +17,11 @@ export class FireCsFormHeadController {
     @Get(':NFRMNO/:VORGNO/:CYEAR/:CYEAR2/:NRUNNO')
     findOne(@Param() key: FireCsFormHeadKeyDto) {
         return this.service.findOne(key);
+    }
+
+    @Post('upload')
+    upload(@Body() input: FireCsUploadInput) {
+        return this.service.upload(input);
     }
 
     @Post()

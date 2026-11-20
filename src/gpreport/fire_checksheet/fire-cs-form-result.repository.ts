@@ -16,7 +16,7 @@ export class FireCsFormResultRepository extends BaseRepository {
     async search(query: SearchFireCsFormResultDto) {
         const { page = 1, limit = 20, ...filters } = query;
         const [data, total] = await this.getRepository(FireCsFormResult).findAndCount({
-            where: entityData<FindOptionsWhere<FireCsFormResult>>(filters, ['VALUE_DATE']),
+            where: entityData<FindOptionsWhere<FireCsFormResult>>(filters),
             order: { NFRMNO: 'ASC', VORGNO: 'ASC', CYEAR: 'ASC', CYEAR2: 'ASC', NRUNNO: 'ASC', DID: 'ASC', ITEM_ID: 'ASC' },
             skip: (page - 1) * limit,
             take: limit,

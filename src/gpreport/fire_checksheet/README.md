@@ -295,7 +295,7 @@ DTO: `create-fire-cs-form-detail.dto.ts`, `update-fire-cs-form-detail.dto.ts`, `
 | INSPECTOR_CODE | VARCHAR2(30) | ไม่ | ได้ |
 | INSPECTOR_NAME | VARCHAR2(100) | ไม่ | ได้ |
 | INSPECTED_AT | DATE / ISO 8601 | ใช่ | ได้ |
-| ROLE_CODE | VARCHAR2(30) | ใช่ | ได้ |
+| ROLE_CODE | VARCHAR2(100) | ใช่ | ได้ |
 | ROUND_NO | NUMBER(6) | ใช่ | ได้ |
 
 ```text

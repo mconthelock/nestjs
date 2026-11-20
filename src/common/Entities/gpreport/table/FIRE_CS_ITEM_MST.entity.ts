@@ -18,9 +18,6 @@ export class FireCsItemMst {
     GROUP_CODE?: string;
 
     @Column()
-    VALUE_TYPE: string;
-
-    @Column()
     DISPLAY_ORDER: number;
 
     @Column()

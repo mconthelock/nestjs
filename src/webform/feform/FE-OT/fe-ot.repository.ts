@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { ConectionService } from 'src/as400/conection/conection.service';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource } from 'typeorm';
 import { CreatefeotDetails } from './dto/create-fe-ot.dto';
@@ -31,7 +30,7 @@ export class FEOTRepository extends BaseRepository {
         });
     }
 
-    async getDataOTall(){
+    async getDataOTall() {
         return this.getRepository(FEOT_DETAILS).find();
     }
 
@@ -88,4 +87,26 @@ export class FEOTRepository extends BaseRepository {
             })
             .execute();
     }
+
+    async findOneByKeys(dto: {
+        PLANYEAR: number;
+        PLANMONTH: number;
+        SEMPNO: string;
+        WORKDATE: string;
+    }) {
+        return this.getRepository(FEOT_DETAILS)
+            .createQueryBuilder('feot')
+            .where('feot.PLANYEAR = :planyear', { planyear: dto.PLANYEAR })
+            .andWhere('feot.PLANMONTH = :planmonth', {
+                planmonth: dto.PLANMONTH,
+            })
+            .andWhere('feot.SEMPNO = :sempno', { sempno: dto.SEMPNO })
+            .andWhere(
+                `   feot.WORKDATE >= TO_DATE(:workdate, 'YYYY-MM-DD')
+                    AND feot.WORKDATE < TO_DATE(:workdate, 'YYYY-MM-DD') + 1`,
+                { workdate: dto.WORKDATE },
+            )
+            .getOne();
+    }
+
 }

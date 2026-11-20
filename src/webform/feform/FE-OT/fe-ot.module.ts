@@ -5,13 +5,18 @@ import { FEOTController } from './fe-ot.controller';
 import { FEOTService } from './fe-ot.service';
 import { FEOTRepository } from './fe-ot.repository';
 import { FEOT_REQUESTS } from 'src/common/Entities/webform/table/FEOT_REQUESTS.entity';
+import { FormmstModule } from 'src/webform/formmst/formmst.module';
+import { FormModule } from 'src/webform/form/form.module';
+import { FlowModule } from 'src/webform/flow/flow.module';
+import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-form.module';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature(
-            [FEOT_DETAILS],
-            'webformConnection',
-        ),
+        TypeOrmModule.forFeature([FEOT_DETAILS], 'webformConnection'),
+        FormmstModule,
+        FormModule,
+        FlowModule,
+        HandleFileFormModule,
     ],
     controllers: [FEOTController],
     providers: [FEOTService, FEOTRepository],

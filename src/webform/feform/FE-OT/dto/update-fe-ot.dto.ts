@@ -57,4 +57,8 @@ export class UpdatefeotDto {
     @IsString()
     @Type(() => String)
     WORKDESC?: string;
+
+    @IsOptional()
+    @Type(() => String)
+    WORKFILE?: string;
 }

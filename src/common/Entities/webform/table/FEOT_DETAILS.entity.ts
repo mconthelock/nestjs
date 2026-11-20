@@ -34,4 +34,7 @@ export class FEOT_DETAILS{
 
     @Column()
     WORKDESC: string;
+
+    @Column()
+    WORKFILE: string;
 }

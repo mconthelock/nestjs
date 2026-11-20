@@ -8,12 +8,17 @@ import {
     Patch,
     Post,
     Req,
+    Res,
+    UploadedFile,
     UseInterceptors,
 } from '@nestjs/common';
-import { UseForceTransaction, UseTransaction } from 'src/common/decorator/transaction.decorator';
-import { CreatefeotDetails } from './dto/create-fe-ot.dto';
+import {
+    UseForceTransaction,
+    UseTransaction,
+} from 'src/common/decorator/transaction.decorator';
+import { CreatefeotDetails, CreatefeotForm } from './dto/create-fe-ot.dto';
 import { getClientIP } from 'src/common/utils/ip.utils';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { FEOTService } from './fe-ot.service';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 import { UpdatefeotDto } from './dto/update-fe-ot.dto';
@@ -24,10 +29,12 @@ export class FEOTController {
 
     @Post()
     @UseTransaction('webformConnection')
-    @UseInterceptors(getFileUploadInterceptor())
-    create(@Body() dto: CreatefeotDetails, @Req() req: Request) {
-        const ip = getClientIP(req);
-        return this.feotService.create(dto, ip);
+    @UseInterceptors(getFileUploadInterceptor('attachfile'))
+    create(
+        @Body() dto: CreatefeotDetails,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        return this.feotService.create(dto, file);
     }
 
     @Get('/:planyear/:planmonth/:sempno')
@@ -44,7 +51,7 @@ export class FEOTController {
     }
 
     @Get()
-    getDataOTall(){
+    getDataOTall() {
         return this.feotService.getDataOTall();
     }
 
@@ -66,7 +73,39 @@ export class FEOTController {
     @Patch('/update')
     @UseTransaction('webformConnection')
     @UseForceTransaction()
-        update(@Body() dto: UpdatefeotDto, @Req() req: Request) {
-            return this.feotService.update(dto, getClientIP(req));
-        }
+    @UseInterceptors(getFileUploadInterceptor('attachfile'))
+    update(
+        @Body() dto: UpdatefeotDto,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        console.log('dto', dto);
+        console.log('file', file);
+        return this.feotService.update(dto, file);
+    }
+
+    @Get('/:planyear/:planmonth/:sempno/:workdate/download')
+    download(
+        @Param('planyear', ParseIntPipe) planyear: number,
+        @Param('planmonth', ParseIntPipe) planmonth: number,
+        @Param('sempno') sempno: string,
+        @Param('workdate') workdate: string,
+        @Res() res: Response,
+    ) {
+        return this.feotService.download(
+            {
+                PLANYEAR: planyear,
+                PLANMONTH: planmonth,
+                SEMPNO: sempno,
+                WORKDATE: workdate,
+            },
+            res,
+        );
+    }
+
+    @Post('/createForm')
+    @UseTransaction('webformConnection')
+    createForm(@Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.feotService.createForm(ip);
+    }
 }

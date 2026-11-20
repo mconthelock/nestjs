@@ -1,19 +1,51 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { CreatefeotDetails } from './dto/create-fe-ot.dto';
+import {
+    Injectable,
+    InternalServerErrorException,
+    NotFoundException,
+} from '@nestjs/common';
+import { CreatefeotDetails, CreatefeotForm } from './dto/create-fe-ot.dto';
 import { FEOTRepository } from './fe-ot.repository';
 import { UpdatefeotDto } from './dto/update-fe-ot.dto';
+import { existsSync } from 'node:fs';
+import { Response } from 'express';
+import {
+    joinPaths,
+    moveFileFormPath,
+    moveFileFromMulter,
+} from 'src/common/utils/files.utils';
+import { FormmstService } from 'src/webform/formmst/formmst.service';
+import { FormCreateService } from 'src/webform/form/create-form.service';
+import { DoactionFlowService } from 'src/webform/flow/doaction.service';
+import { FormService } from 'src/webform/form/form.service';
+import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
 
 @Injectable()
 export class FEOTService {
-    constructor(private readonly repo: FEOTRepository) {}
+    constructor(
+        private readonly repo: FEOTRepository,
+        private readonly formmstService: FormmstService,
+        private readonly formCreateService: FormCreateService,
+        private readonly doactionService: DoactionFlowService,
+        private readonly formService: FormService,
+        private readonly handleFileFormService: HandleFileFormService,
+    ) {}
 
-    async create(dto: CreatefeotDetails, ip: string) {
+    private readonly path = `\\\\amecnas\\AMECWEB\\File\\${process.env.STATE == 'production' ? 'production' : 'development'}\\Form\\FE\\FE-OT`;
+
+    async create(dto: CreatefeotDetails, file: Express.Multer.File) {
         try {
-            const result = await this.repo.createDetails(dto);
-
+            const result = await this.repo.createDetails({
+                ...dto,
+                WORKFILE: file.originalname,
+            });
+            moveFileFromMulter({
+                file,
+                destination: await joinPaths(this.path, 'tmp'),
+                newName: file.originalname,
+            });
             return {
                 status: true,
-                message: 'Create FE OT successfully',
+                message: 'Create FE OT details successfully',
                 data: result,
             };
         } catch (error) {
@@ -25,6 +57,76 @@ export class FEOTService {
         }
     }
 
+    async createForm(ip: string) {
+        try {
+            // ดึงข้อมูล Form Master
+            const formmst =
+                await this.formmstService.getFormMasterByVaname('FE-OT');
+            if (!formmst) {
+                throw new Error(
+                    'Form master not found for FE-OT. Check FORMMST table.',
+                );
+            }
+            const form: any = {
+                NFRMNO: formmst.NNO,
+                VORGNO: formmst.VORGNO,
+                CYEAR: formmst.CYEAR,
+            };
+            // สร้าง Form
+            const createForm = await this.formCreateService.create(
+                {
+                    ...form,
+                    REQBY: '25006',
+                    INPUTBY: '25006',
+                },
+                ip,
+            );
+            form.CYEAR2 = createForm.data.CYEAR2;
+            form.NRUNNO = createForm.data.NRUNNO;
+            const formno = await this.formService.getFormno(form);
+            const data = [];
+            const files = await this.repo.getDataOTall();
+            for (const file of files) {
+                moveFileFormPath({
+                    originalPath: await joinPaths(
+                        this.path,
+                        'tmp',
+                        file.WORKFILE,
+                    ),
+                    destination: await joinPaths(this.path, formno),
+                });
+
+                // if (file) {
+                //     const save = await this.handleFileFormService.insertFiles(
+                //         {
+                //             ...form,
+                //             FORM_TYPE: 'FE',
+                //             CREATEBY: '25006',
+                //         },
+                //         file,
+                //     );
+                // }
+            }
+            // ตรวจสอบผลการสร้าง Form
+            if (!createForm?.status) {
+                const errMsg =
+                    createForm?.message?.message ||
+                    createForm?.message ||
+                    'Unknown error';
+                throw new Error(`Form creation failed: ${errMsg}`);
+            }
+            return {
+                status: true,
+                message: 'FE-OT form created successfully',
+                data: {
+                    createForm,
+                },
+            };
+        } catch (error) {
+            throw error;
+        }
+    }
+
     async getDataOT(dto: {
         PLANYEAR: number;
         PLANMONTH: number;
@@ -33,7 +135,7 @@ export class FEOTService {
         return this.repo.getDataOT(dto);
     }
 
-    async getDataOTall(){
+    async getDataOTall() {
         return this.repo.getDataOTall();
     }
 
@@ -53,14 +155,21 @@ export class FEOTService {
         }
         return {
             status: true,
-            message: 'Delete OT data successfully',
+            message: 'Delete FE OT detail successfully',
             data: result,
         };
     }
 
-    async update(dto: UpdatefeotDto, ip: string) {
+    async update(dto: UpdatefeotDto, file: Express.Multer.File) {
         try {
-            const result = await this.repo.update(dto);
+            const changes = { ...dto };
+            delete changes.WORKFILE;
+
+            if (file) {
+                changes.WORKFILE = file.originalname;
+            }
+
+            const result = await this.repo.update(changes);
 
             if (!result.affected) {
                 return {
@@ -68,18 +177,54 @@ export class FEOTService {
                     message: 'OT data not found',
                 };
             }
+            if (file) {
+                await moveFileFromMulter({
+                    file,
+                    destination: await joinPaths(this.path, 'tmp'),
+                    newName: file.originalname,
+                });
+            }
 
             return {
                 status: true,
-                message: 'Update FE OT successfully',
+                message: 'Update FE OT detail successfully',
                 data: result,
             };
         } catch (error) {
             throw new InternalServerErrorException({
                 status: false,
-                message: 'Update FE OT failed',
+                message: 'Update FE OT detail failed',
                 error: error.message,
             });
         }
+    }
+
+    async download(
+        dto: {
+            PLANYEAR: number;
+            PLANMONTH: number;
+            SEMPNO: string;
+            WORKDATE: string;
+        },
+        res: Response,
+    ) {
+        const record = await this.repo.findOneByKeys(dto);
+        const fileName = record?.WORKFILE;
+
+        if (!fileName) {
+            throw new NotFoundException('FILE_NOT_FOUND');
+        }
+
+        if (/[\\/:]/.test(fileName) || fileName === '.' || fileName === '..') {
+            throw new NotFoundException('FILE_NOT_FOUND');
+        }
+
+        const fullPath = await joinPaths(this.path, 'tmp', fileName);
+
+        if (!existsSync(fullPath)) {
+            throw new NotFoundException('FILE_NOT_FOUND');
+        }
+
+        return res.download(fullPath, fileName);
     }
 }

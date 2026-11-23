@@ -1,0 +1,63 @@
+import { Injectable } from '@nestjs/common';
+import { BaseRepository } from 'src/common/repositories/base-repository';
+import { DataSource } from 'typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { FormDto } from 'src/webform/form/dto/form.dto';
+import { IEMDW_FORM } from 'src/common/Entities/webform/table/IEMDW_FORM.entity';
+
+@Injectable()
+export class IEMDWFormRepository extends BaseRepository {
+    constructor(@InjectDataSource('mitsuConnection') private ds: DataSource) {
+        super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
+    }
+
+    async findByCondition(con: FormDto) {
+        return this.getRepository(IEMDW_FORM).find({
+            where: { ...con },
+            relations: { FORM: true },
+        });
+    }
+
+    async getMDW_SUMMON_REPORT(month: string) {
+        try {
+            // หมายเหตุ: สัญลักษณ์ Parameter ขึ้นอยู่กับ Database ที่คุณใช้
+            // - หากเป็น Oracle (มักจะใช้คู่กับ @DBLINK): ให้ใช้ :1
+            // - หากเป็น SQL Server: ให้ใช้ @0
+            // - หากเป็น MySQL: ให้ใช้ ?
+            // - หากเป็น PostgreSQL: ให้ใช้ $1
+
+            const sql = `SELECT * FROM MDW_SUMMON_REPORT@MITSU WHERE MDW_MON = :1`;
+
+            // ส่งตัวแปร month เข้าไปใน Array เป็น Parameter ตัวที่ 1
+            const result = await this.ds.query(sql, [month]);
+
+            return result;
+        } catch (error) {
+            console.error('Error fetching MDW_SUMMON_REPORT:', error);
+            throw error;
+        }
+    }
+
+    async getSR_REPORT(year: string) {
+        try {
+            const nextYear = (Number(year) + 1).toString();
+            const startMon = `04${year}`; // เช่น 042026
+            const endMon = `03${nextYear}`; // เช่น 032027
+
+            const sql = `
+            SELECT MDW_MON, MDW_SEC, MDW_TMH, MDW_TMH_LT, MDW_TMH_LT_OT, MDW_TMH_LT_OT_IN,
+                   MDW_TOTOT_DI_HR, MDW_TOTLT_DI_HR, MDW_NWT, MDW_AWT,
+                   MDW_TSSCANID, MDW_TOPCOAT, MDW_MFGTRIAL, MDW_IEACCEPT, MDW_MFGADJUST
+            FROM MDW_SUMMON_REPORT@MITSU
+            WHERE TO_DATE(MDW_MON, 'MMYYYY') BETWEEN TO_DATE(:1, 'MMYYYY') AND TO_DATE(:2, 'MMYYYY')
+        `;
+
+            const result = await this.ds.query(sql, [startMon, endMon]);
+
+            return result;
+        } catch (error) {
+            console.error('Error fetching SR_REPORT:', error);
+            throw error;
+        }
+    }
+}

@@ -107,7 +107,7 @@ GET {{BASE_URL}}/fire_checksheet/form-heads?TYPE_ID=1&FMONTH=11&FYEAR=2026
   TYPE_ID และคู่ (ITEM_ID, TYPE_ID) ถ้ามี ต้องอ้างถึง master ที่ถูกต้อง
   TARGET_FIELD รับรหัสข้อความตามความยาว DDL ไม่จำกัดเพิ่มเฉพาะตัวอย่าง INSPECTED_AT/INSPECTOR_NAME
 - FORM_HEAD: FMONTH ต้องเป็น '01'..'12', FYEAR ต้องเป็นตัวเลข 4 หลัก
-  TYPE_ID ต้องมีอยู่ และ (TYPE_ID, FMONTH, FYEAR) ต้องไม่ซ้ำโดยไม่รวม SCOPE_CODE
+  TYPE_ID ต้องมีอยู่ และ (TYPE_ID, FMONTH, FYEAR) ต้องไม่ซ้ำ
 - FORM_ITEM: ต้องมี HEAD เดิม เป็นข้อมูลรายการของฟอร์มที่ผู้เรียกส่งมาเอง
   ไม่มี FK ไป ITEM_MST ใน DDL จึงไม่ได้เพิ่มกฎบังคับว่าต้องมีรายการ master
   unique key รวม VALUE_TYPE ใช้รองรับการอ้างอิงจาก RESULT
@@ -251,7 +251,6 @@ DTO: `create-fire-cs-form-head.dto.ts`, `update-fire-cs-form-head.dto.ts`, `sear
 | TYPE_ID | NUMBER | ใช่ | ได้ |
 | FMONTH | VARCHAR2(2); '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12' | ใช่ | ได้ |
 | FYEAR | VARCHAR2(4); ตามรูปแบบใน CHECK | ใช่ | ได้ |
-| SCOPE_CODE | VARCHAR2(100) | ไม่ | ได้ |
 
 ```text
 POST {{BASE_URL}}/fire_checksheet/form-heads
@@ -266,8 +265,7 @@ POST {{BASE_URL}}/fire_checksheet/form-heads
   "NRUNNO": 1,
   "TYPE_ID": 1,
   "FMONTH": "11",
-  "FYEAR": "2026",
-  "SCOPE_CODE": null
+  "FYEAR": "2026"
 }
 ```
 
@@ -528,3 +526,18 @@ const updated = await this.results.update(
 ต้องมีตารางและ constraint ตาม DDL ที่ให้ไว้ พร้อมสิทธิ์ของ mitsuConnection ใน schema GPREPORT
 กรณีต้องการสร้างหลายตารางพร้อมกันหรือออกเลขอัตโนมัติ ควรกำหนด contract และ transaction
 ของ operation นั้นเพิ่มแยกจาก CRUD รายตารางนี้
+
+### Missing or out-of-period inspection dates
+
+INSPECTED_AT is required and must be a valid ISO date. The Checksheet importer
+skips rows whose inspection date cannot be parsed or does not match the selected
+month/year, including their answers. Skip counts are shown in the upload summary.
+The upload API rejects null/missing dates and nonmatching periods before saving.
+Existing records and database schema are unchanged; no ALTER TABLE is executed.
+
+FIRE_CS_FORM_HEAD no longer contains SCOPE_CODE. Head DTOs and entity metadata
+use the form key, TYPE_ID, FMONTH and FYEAR only. Duplicate checks remain per
+TYPE_ID/FMONTH/FYEAR. The frontend uploads directly without a table preview;
+duplicate outcomes are displayed with SweetAlert. FIRST AID header labels use
+the stored INSPECTION_FREQUENCY without a default daily label or a duplicate
+frequency line. Database schema changes are not executed by this update.

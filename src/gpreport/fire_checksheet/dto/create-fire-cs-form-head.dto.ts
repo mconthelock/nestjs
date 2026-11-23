@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsNumber, IsString, Matches, MaxLength } from 'class-validator';
 import { MaxBytes, numberInput } from '../fire-checksheet.utils';
 import { FireCsFormHeadKeyDto } from './fire-checksheet-key.dto';
 
@@ -21,11 +21,4 @@ export class CreateFireCsFormHeadDto extends FireCsFormHeadKeyDto {
     @MaxBytes(4)
     @Matches(/^[0-9]{4}$/)
     FYEAR: string;
-
-    @IsOptional()
-    @Transform(({ value }) => value === '' ? null : value)
-    @IsString()
-    @MaxLength(100)
-    @MaxBytes(100)
-    SCOPE_CODE?: string | null;
 }

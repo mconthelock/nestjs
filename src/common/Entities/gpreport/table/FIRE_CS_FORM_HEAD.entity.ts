@@ -25,7 +25,4 @@ export class FireCsFormHead {
 
     @Column()
     FYEAR: string;
-
-    @Column()
-    SCOPE_CODE?: string;
 }

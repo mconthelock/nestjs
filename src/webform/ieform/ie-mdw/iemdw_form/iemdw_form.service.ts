@@ -3,6 +3,7 @@ import { CreateIemdwFormDto } from './dto/create-iemdw_form.dto';
 import { UpdateIemdwFormDto } from './dto/update-iemdw_form.dto';
 import { IEMDWFormRepository } from './iemdw_form.repository';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import { log } from 'node:console';
 
 @Injectable()
 export class IemdwFormService {
@@ -83,7 +84,13 @@ export class IemdwFormService {
 
         const targetMonths = [formatMMYYYY(prevDate), formatMMYYYY(currDate)];
 
-        const srdata = await this.repoform.getSR_REPORT_ByMonths(targetMonths);
+        const yearStr = String(year);
+        const monthStr = String(month).padStart(2, '0');
+
+        const [srdata, comments] = await Promise.all([
+            this.repoform.getSR_REPORT_ByMonths(targetMonths),
+            this.repoform.getComment(yearStr, monthStr),
+        ]);
 
         const dataMap = new Map<string, any>();
         for (const row of srdata) {
@@ -91,8 +98,22 @@ export class IemdwFormService {
             dataMap.set(key, row);
         }
 
+        const commentMap = new Map<string, { week: string; remark: string }[]>();
+        for (const row of comments) {
+            const secKey = String(row.DRSENDH_SECT || '').trim();
+            if (!secKey) continue;
+            if (!commentMap.has(secKey)) {
+                commentMap.set(secKey, []);
+            }
+            commentMap.get(secKey)!.push({
+                week: row.DRSENDH_WEEK,
+                remark: row.VREMARK,
+            });
+        }
+
         return secs.map((sec) => ({
             sec,
+            comments: commentMap.get(sec) || [],
             months: targetMonths.map((mon) => ({
                 month: mon,
                 data: dataMap.get(`${sec}_${mon}`) || null,

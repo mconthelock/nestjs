@@ -82,4 +82,32 @@ export class IEMDWFormRepository extends BaseRepository {
             throw error;
         }
     }
+
+    async getComment(year: string, month: string) {
+        try {
+            const sql = `
+            SELECT F.VREMARK, H.*
+            FROM WEBFORM.FLOW@MITSU F
+            INNER JOIN DRSENDWF_HEAD@MITSU H
+                ON H.DRSENDH_ID LIKE F.CYEAR2 || '%'
+               AND H.DRSENDH_FRMNO = F.NRUNNO
+              WHERE F.NFRMNO = '2'
+              AND F.VORGNO = '050401'
+              AND F.CYEAR = '12'
+              AND F.CSTEPNO = '06'
+              AND H.DRSENDH_YEAR = :1
+              AND H.DRSENDH_MONTH = :2
+              AND F.VREMARK IS NOT NULL ORDER BY TO_NUMBER(H.DRSENDH_WEEK) ASC
+        `;
+            // 👇 แสดง SQL ที่แทนค่าจริงแล้ว ก๊อปไปรันเทสต์ได้เลย
+            const debugSql = sql.replace(':1', `'${year}'`).replace(':2', `'${month}'`);
+            console.log('=== getComment SQL ===\n', debugSql);
+            const res = await this.ds.query(sql, [year, month]);
+            console.log('=== getComment result count ===', res.length);
+            return res;
+        } catch (error) {
+            console.error('Error fetching Comment:', error);
+            throw error;
+        }
+    }
 }

@@ -1,4 +1,5 @@
 import {
+    BadRequestException,
     Injectable,
     InternalServerErrorException,
     NotFoundException,
@@ -18,6 +19,7 @@ import { FormCreateService } from 'src/webform/form/create-form.service';
 import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 import { FormService } from 'src/webform/form/form.service';
 import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
+import { AmeccalendarService } from 'src/amecmfg/ameccalendar/ameccalendar.service';
 
 @Injectable()
 export class FEOTService {
@@ -28,6 +30,7 @@ export class FEOTService {
         private readonly doactionService: DoactionFlowService,
         private readonly formService: FormService,
         private readonly handleFileFormService: HandleFileFormService,
+        private readonly amecCalendarService: AmeccalendarService,
     ) {}
 
     private readonly path = `\\\\amecnas\\AMECWEB\\File\\${process.env.STATE == 'production' ? 'production' : 'development'}\\Form\\FE\\FE-OT`;
@@ -57,6 +60,35 @@ export class FEOTService {
         }
     }
 
+    async isLastFiveWorkingDays(date: Date = new Date()): Promise<boolean> {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Bangkok',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(date);
+
+        const year = Number(parts.find((part) => part.type === 'year')?.value);
+        const month = Number(
+            parts.find((part) => part.type === 'month')?.value,
+        );
+        const day = Number(parts.find((part) => part.type === 'day')?.value);
+
+        const monthPrefix = year * 10000 + month * 100;
+        const workId = monthPrefix + day;
+        const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+        const calendar = await this.amecCalendarService.listCalendar(
+            monthPrefix + 1,
+            monthPrefix + lastDay,
+        );
+
+        return calendar
+            .filter((entry) => entry.DAYOFF === 0)
+            .slice(-5)
+            .some((entry) => entry.WORKID === workId);
+    }
+
     async createForm(ip: string) {
         try {
             // ดึงข้อมูล Form Master
@@ -72,6 +104,12 @@ export class FEOTService {
                 VORGNO: formmst.VORGNO,
                 CYEAR: formmst.CYEAR,
             };
+            if (!(await this.isLastFiveWorkingDays())) {
+                throw new BadRequestException(
+                    'สร้างฟอร์ม FE-OT ได้เฉพาะ 5 วันทำงานสุดท้ายของเดือน',
+                );
+            }
+            const isLastFiveWorkingDays = await this.isLastFiveWorkingDays();
             // สร้าง Form
             const createForm = await this.formCreateService.create(
                 {
@@ -81,32 +119,22 @@ export class FEOTService {
                 },
                 ip,
             );
-            form.CYEAR2 = createForm.data.CYEAR2;
-            form.NRUNNO = createForm.data.NRUNNO;
-            const formno = await this.formService.getFormno(form);
-            const data = [];
-            const files = await this.repo.getDataOTall();
-            for (const file of files) {
-                moveFileFormPath({
-                    originalPath: await joinPaths(
-                        this.path,
-                        'tmp',
-                        file.WORKFILE,
-                    ),
-                    destination: await joinPaths(this.path, formno),
-                });
-
-                // if (file) {
-                //     const save = await this.handleFileFormService.insertFiles(
-                //         {
-                //             ...form,
-                //             FORM_TYPE: 'FE',
-                //             CREATEBY: '25006',
-                //         },
-                //         file,
-                //     );
-                // }
-            }
+            // form.CYEAR2 = createForm.data.CYEAR2;
+            // form.NRUNNO = createForm.data.NRUNNO;
+            // const formno = await this.formService.getFormno(form);
+            // const data = [];
+            // const files = await this.repo.getDataOTall();
+            // for (const file of files) {
+            //     if (!file.WORKFILE?.trim()) continue;
+            //     moveFileFormPath({
+            //         originalPath: await joinPaths(
+            //             this.path,
+            //             'tmp',
+            //             file.WORKFILE ?? null,
+            //         ),
+            //         destination: await joinPaths(this.path, formno),
+            //     });
+            // }
             // ตรวจสอบผลการสร้าง Form
             if (!createForm?.status) {
                 const errMsg =
@@ -135,8 +163,8 @@ export class FEOTService {
         return this.repo.getDataOT(dto);
     }
 
-    async getDataOTall() {
-        return this.repo.getDataOTall();
+    async getDataOTall(dto: { PLANYEAR: number; PLANMONTH: number }) {
+        return this.repo.getDataOTall(dto);
     }
 
     async remove(dto: {

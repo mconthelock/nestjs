@@ -30,8 +30,13 @@ export class FEOTRepository extends BaseRepository {
         });
     }
 
-    async getDataOTall() {
-        return this.getRepository(FEOT_DETAILS).find();
+    async getDataOTall(dto: { PLANYEAR: number; PLANMONTH: number }) {
+        return this.getRepository(FEOT_DETAILS).find({
+            where: {
+                PLANYEAR: dto.PLANYEAR,
+                PLANMONTH: dto.PLANMONTH,
+            },
+        });
     }
 
     async remove(dto: {
@@ -108,5 +113,4 @@ export class FEOTRepository extends BaseRepository {
             )
             .getOne();
     }
-
 }

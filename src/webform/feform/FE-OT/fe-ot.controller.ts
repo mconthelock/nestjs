@@ -50,9 +50,15 @@ export class FEOTController {
         });
     }
 
-    @Get()
-    getDataOTall() {
-        return this.feotService.getDataOTall();
+    @Get('/:planyear/:planmonth')
+    getDataOTall(
+        @Param('planyear') planyear: number,
+        @Param('planmonth') planmonth: number,
+    ) {
+        return this.feotService.getDataOTall({
+            PLANYEAR: planyear,
+            PLANMONTH: planmonth,
+        });
     }
 
     @Delete('/:planyear/:planmonth/:sempno/:wdate')

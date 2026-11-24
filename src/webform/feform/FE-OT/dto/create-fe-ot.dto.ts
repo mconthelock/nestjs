@@ -1,7 +1,7 @@
 import { PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsDate, IsNotEmpty, IsNumber, IsOptional, IsString } from "class-validator";
-import { CreateFormDto } from "src/webform/form/dto/create-form.dto";
+import { FormDto } from "src/webform/form/dto/form.dto";
 
 export class CreatefeotDetails {
     @IsNumber()
@@ -55,14 +55,16 @@ export class CreatefeotDetails {
     WORKFILE?: string;
 }
 
-export class CreatefeotForm extends PickType(CreateFormDto, [
-    'NFRMNO',
-    'VORGNO',
-    'CYEAR',
-] as const){
-    @IsString()
-    REQBY: string;
+export class CreatefeotForm {
+    @IsNumber()
+    @Type(() => Number)
+    PLANYEAR: number;
 
-    @IsString()
-    INPUTBY: string;
+    @IsNumber()
+    @Type(() => Number)
+    PLANMONTH: number;
+
+    @IsOptional()
+    @Type(() => String)
+    PLANREMARK?: string;
 }

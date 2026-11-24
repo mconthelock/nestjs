@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource } from 'typeorm';
-import { CreatefeotDetails } from './dto/create-fe-ot.dto';
+import { CreatefeotDetails, CreatefeotForm } from './dto/create-fe-ot.dto';
 import { FEOT_DETAILS } from 'src/common/Entities/webform/table/FEOT_DETAILS.entity';
 import { UpdatefeotDto } from './dto/update-fe-ot.dto';
+import { FEOT_REQUESTS } from 'src/common/Entities/webform/table/FEOT_REQUESTS.entity';
+import { FormDto } from 'src/webform/form/dto/form.dto';
 
 @Injectable()
 export class FEOTRepository extends BaseRepository {
@@ -37,6 +39,14 @@ export class FEOTRepository extends BaseRepository {
                 PLANMONTH: dto.PLANMONTH,
             },
         });
+    }
+
+    async getshowdataOT() {
+        return this.getRepository(FEOT_DETAILS).find();
+    }
+
+    async createOTrequest(dto: CreatefeotForm) {
+        return this.getRepository(FEOT_REQUESTS).save(dto);
     }
 
     async remove(dto: {
@@ -112,5 +122,18 @@ export class FEOTRepository extends BaseRepository {
                 { workdate: dto.WORKDATE },
             )
             .getOne();
+    }
+
+    async findOne(dto: FormDto) {
+        const qb = this.manager
+            .createQueryBuilder(FEOT_REQUESTS, 'req')
+            .leftJoinAndSelect('req.form', 'form')
+            .leftJoinAndSelect('req.formmaster', 'formmst')
+            .where('req.NFRMNO = :NFRMNO', { NFRMNO: dto.NFRMNO })
+            .andWhere('req.VORGNO = :VORGNO', { VORGNO: dto.VORGNO })
+            .andWhere('req.CYEAR = :CYEAR', { CYEAR: dto.CYEAR })
+            .andWhere('req.CYEAR2 = :CYEAR2', { CYEAR2: dto.CYEAR2 })
+            .andWhere('req.NRUNNO = :NRUNNO', { NRUNNO: dto.NRUNNO });
+        return qb.getOne();
     }
 }

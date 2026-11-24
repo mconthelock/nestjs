@@ -13,7 +13,7 @@ import { AmeccalendarModule } from 'src/amecmfg/ameccalendar/ameccalendar.module
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([FEOT_DETAILS], 'webformConnection'),
+        TypeOrmModule.forFeature([FEOT_DETAILS, FEOT_REQUESTS], 'webformConnection'),
         FormmstModule,
         FormModule,
         FlowModule,

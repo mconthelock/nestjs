@@ -61,6 +61,11 @@ export class FEOTController {
         });
     }
 
+    @Get()
+    getshowdataOT() {
+        return this.feotService.getshowdataOT();
+    }
+
     @Delete('/:planyear/:planmonth/:sempno/:wdate')
     remove(
         @Param('planyear', ParseIntPipe) planyear: number,
@@ -113,5 +118,22 @@ export class FEOTController {
     createForm(@Req() req: Request) {
         const ip = getClientIP(req);
         return this.feotService.createForm(ip);
+    }
+
+    @Get('/:fno/:orgno/:cyear/:cyear2/:nrunno')
+    findOne(
+        @Param('fno') fno: number,
+        @Param('orgno') orgno: string,
+        @Param('cyear') cyear: string,
+        @Param('cyear2') cyear2: string,
+        @Param('nrunno') nrunno: number,
+    ) {
+        return this.feotService.findOne({
+            NFRMNO: fno,
+            VORGNO: orgno,
+            CYEAR: cyear,
+            CYEAR2: cyear2,
+            NRUNNO: nrunno,
+        });
     }
 }

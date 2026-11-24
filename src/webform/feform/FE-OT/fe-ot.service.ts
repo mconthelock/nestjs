@@ -20,6 +20,7 @@ import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 import { FormService } from 'src/webform/form/form.service';
 import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
 import { AmeccalendarService } from 'src/amecmfg/ameccalendar/ameccalendar.service';
+import { FormDto } from 'src/webform/form/dto/form.dto';
 
 @Injectable()
 export class FEOTService {
@@ -60,7 +61,7 @@ export class FEOTService {
         }
     }
 
-    async isLastFiveWorkingDays(date: Date = new Date()): Promise<boolean> {
+    async isLastFiveWorkingDays(date: Date = new Date()) {
         const parts = new Intl.DateTimeFormat('en-GB', {
             timeZone: 'Asia/Bangkok',
             year: 'numeric',
@@ -83,10 +84,22 @@ export class FEOTService {
             monthPrefix + lastDay,
         );
 
-        return calendar
+        // return calendar
+        //     .filter((entry) => entry.DAYOFF === 0)
+        //     .slice(-5)
+        //     .some((entry) => entry.WORKID === workId);
+        const canCreateForm = calendar
             .filter((entry) => entry.DAYOFF === 0)
             .slice(-5)
             .some((entry) => entry.WORKID === workId);
+
+        const nextMonth = new Date(Date.UTC(year, month, 1));
+
+        return {
+            canCreateForm,
+            PLANYEAR: nextMonth.getUTCFullYear(),
+            PLANMONTH: nextMonth.getUTCMonth() + 1,
+        };
     }
 
     async createForm(ip: string) {
@@ -104,23 +117,32 @@ export class FEOTService {
                 VORGNO: formmst.VORGNO,
                 CYEAR: formmst.CYEAR,
             };
-            if (!(await this.isLastFiveWorkingDays())) {
+            // const isLastFiveWorkingDays = await this.isLastFiveWorkingDays();
+            const { canCreateForm, PLANYEAR, PLANMONTH } =
+                await this.isLastFiveWorkingDays();
+
+            if (!canCreateForm) {
                 throw new BadRequestException(
                     'สร้างฟอร์ม FE-OT ได้เฉพาะ 5 วันทำงานสุดท้ายของเดือน',
                 );
             }
-            const isLastFiveWorkingDays = await this.isLastFiveWorkingDays();
             // สร้าง Form
             const createForm = await this.formCreateService.create(
                 {
                     ...form,
-                    REQBY: '25006',
-                    INPUTBY: '25006',
+                    REQBY: '13246',
+                    INPUTBY: '13246',
                 },
                 ip,
             );
-            // form.CYEAR2 = createForm.data.CYEAR2;
-            // form.NRUNNO = createForm.data.NRUNNO;
+            form.CYEAR2 = createForm.data.CYEAR2;
+            form.NRUNNO = createForm.data.NRUNNO;
+
+            const insertOTrequest = await this.repo.createOTrequest({
+                ...form,
+                PLANYEAR,
+                PLANMONTH,
+            });
             // const formno = await this.formService.getFormno(form);
             // const data = [];
             // const files = await this.repo.getDataOTall();
@@ -147,7 +169,8 @@ export class FEOTService {
                 status: true,
                 message: 'FE-OT form created successfully',
                 data: {
-                    createForm,
+                    form: createForm,
+                    otRequest: insertOTrequest,
                 },
             };
         } catch (error) {
@@ -165,6 +188,10 @@ export class FEOTService {
 
     async getDataOTall(dto: { PLANYEAR: number; PLANMONTH: number }) {
         return this.repo.getDataOTall(dto);
+    }
+
+    async getshowdataOT() {
+        return this.repo.getshowdataOT();
     }
 
     async remove(dto: {
@@ -254,5 +281,9 @@ export class FEOTService {
         }
 
         return res.download(fullPath, fileName);
+    }
+
+    async findOne(dto: FormDto) {
+        return this.repo.findOne(dto);
     }
 }

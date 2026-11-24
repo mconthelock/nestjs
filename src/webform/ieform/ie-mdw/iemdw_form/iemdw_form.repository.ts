@@ -43,6 +43,7 @@ export class IEMDWFormRepository extends BaseRepository {
             const nextYear = (Number(year) + 1).toString();
             const startMon = `04${year}`; // เช่น 042026
             const endMon = `03${nextYear}`; // เช่น 032027
+            const params = [startMon, endMon];
 
             const sql = `
             SELECT MDW_MON, MDW_SEC, MDW_TMH, MDW_TMH_LT, MDW_TMH_LT_OT, MDW_TMH_LT_OT_IN,
@@ -57,6 +58,27 @@ export class IEMDWFormRepository extends BaseRepository {
             return result;
         } catch (error) {
             console.error('Error fetching SR_REPORT:', error);
+            throw error;
+        }
+    }
+
+    async getSR_REPORT_ByMonths(months: string[]) {
+        const sql = `
+            SELECT MDW_MON, MDW_SEC, MDW_TMH, MDW_TMH_LT, MDW_TMH_LT_OT, MDW_TMH_LT_OT_IN,
+                   MDW_TOTOT_DI_HR, MDW_TOTLT_DI_HR, MDW_NWT, MDW_AWT,
+                   MDW_TSSCANID, MDW_TOPCOAT, MDW_MFGTRIAL, MDW_IEACCEPT, MDW_MFGADJUST
+            FROM MDW_SUMMON_REPORT@MITSU
+            WHERE MDW_MON IN (:1, :2)`;
+        return await this.ds.query(sql, months);
+    }
+
+    async getWrkDTBYMONTR(my: string) {
+        try {
+            const sql = `SELECT COUNT(*) AS CNT FROM DRMASDATE@MITSU WHERE MASDATE_HOLIDAY = '0' and  MASDATE_DATE LIKE  :1`;
+            const result = await this.ds.query(sql, [`${my}%`]);
+            return Number(result[0]?.CNT ?? 0);
+        } catch (error) {
+            console.error('Error fetching Work date By month:', error);
             throw error;
         }
     }

@@ -65,6 +65,40 @@ export class IemdwFormService {
         return result;
     }
 
+    async searchSR_REPORT_CurrentAndPrev(
+        secs: string[],
+        targetYear?: number,
+        targetMonth?: number,
+    ) {
+        const now = new Date();
+        const year = targetYear ?? now.getFullYear();
+        const month = targetMonth ?? now.getMonth() + 1;
+
+        const currDate = new Date(year, month - 1, 1);
+        const prevDate = new Date(year, month - 2, 1);
+
+        // สำหรับ MDW_MON -> "112026"
+        const formatMMYYYY = (d: Date) =>
+            `${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}`;
+
+        const targetMonths = [formatMMYYYY(prevDate), formatMMYYYY(currDate)];
+
+        const srdata = await this.repoform.getSR_REPORT_ByMonths(targetMonths);
+
+        const dataMap = new Map<string, any>();
+        for (const row of srdata) {
+            const key = `${row.MDW_SEC}_${row.MDW_MON}`;
+            dataMap.set(key, row);
+        }
+
+        return secs.map((sec) => ({
+            sec,
+            months: targetMonths.map((mon) => ({
+                month: mon,
+                data: dataMap.get(`${sec}_${mon}`) || null,
+            })),
+        }));
+    }
     findAll() {
         return `This action returns all iemdwForm`;
     }

@@ -34,6 +34,17 @@ export class IemdwFormController {
         return await this.iemdwFormService.searchSR_REPORT(body.syear, body.secs);
     }
 
+    @Post('sr-report/current-prev')
+    async searchSR_REPORT_CurrentAndPrev(
+        @Body() body: { secs: string[]; syear?: number; smonth?: number },
+    ) {
+        return await this.iemdwFormService.searchSR_REPORT_CurrentAndPrev(
+            body.secs,
+            body.syear,
+            body.smonth,
+        );
+    }
+
     @Get()
     findAll() {
         return this.iemdwFormService.findAll();

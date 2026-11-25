@@ -1,9 +1,4 @@
-import {
-    BadRequestException,
-    Injectable,
-    Logger,
-    NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -20,7 +15,6 @@ import { BatchActionPurPoDto, PurPoFormKeyDto } from './dto/batch-action-purpo.d
 import { RecreatePurPoDto } from './dto/recreate-purpo.dto';
 
 @Injectable()
-export class PurPoService {
 export class PurPoService {
     private readonly logger = new Logger(PurPoService.name);
 

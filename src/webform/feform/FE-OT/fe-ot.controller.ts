@@ -7,6 +7,7 @@ import {
     ParseIntPipe,
     Patch,
     Post,
+    Query,
     Req,
     Res,
     UploadedFile,
@@ -16,12 +17,16 @@ import {
     UseForceTransaction,
     UseTransaction,
 } from 'src/common/decorator/transaction.decorator';
-import { CreatefeotDetails, CreatefeotForm } from './dto/create-fe-ot.dto';
+import {
+    CreatefeotDetails,
+    CreatefeotForm,
+    CreateFileOTDto,
+} from './dto/create-fe-ot.dto';
 import { getClientIP } from 'src/common/utils/ip.utils';
 import { Request, Response } from 'express';
 import { FEOTService } from './fe-ot.service';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
-import { UpdatefeotDto } from './dto/update-fe-ot.dto';
+import { UpdatefeotDto, UpdateFEOTRequests } from './dto/update-fe-ot.dto';
 
 @Controller('feform/fe-ot')
 export class FEOTController {
@@ -135,5 +140,29 @@ export class FEOTController {
             CYEAR2: cyear2,
             NRUNNO: nrunno,
         });
+    }
+
+    @Patch('/updateotrequest')
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
+    updateRequest(@Body() dto: UpdateFEOTRequests, @Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.feotService.doaction(dto, ip);
+    }
+
+    @Post('/uploadfile')
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
+    @UseInterceptors(getFileUploadInterceptor('upfile'))
+    uploadfileOT(
+        @Body() dto: CreateFileOTDto,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        return this.feotService.uploadfileOT(dto, file);
+    }
+
+    @Delete('/deleteAttachmentRecord/:fileId')
+    deletefileOTrequest(@Query('fileId', ParseIntPipe) fileId: number) {
+        return this.feotService.deleteAttachmentRecord(fileId);
     }
 }

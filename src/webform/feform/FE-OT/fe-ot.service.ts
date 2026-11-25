@@ -4,23 +4,19 @@ import {
     InternalServerErrorException,
     NotFoundException,
 } from '@nestjs/common';
-import { CreatefeotDetails, CreatefeotForm } from './dto/create-fe-ot.dto';
+import { CreatefeotDetails } from './dto/create-fe-ot.dto';
 import { FEOTRepository } from './fe-ot.repository';
-import { UpdatefeotDto } from './dto/update-fe-ot.dto';
+import { UpdatefeotDto, UpdateFEOTRequests } from './dto/update-fe-ot.dto';
 import { existsSync } from 'node:fs';
 import { Response } from 'express';
-import {
-    joinPaths,
-    moveFileFormPath,
-    moveFileFromMulter,
-} from 'src/common/utils/files.utils';
+import { joinPaths, moveFileFromMulter } from 'src/common/utils/files.utils';
 import { FormmstService } from 'src/webform/formmst/formmst.service';
 import { FormCreateService } from 'src/webform/form/create-form.service';
 import { DoactionFlowService } from 'src/webform/flow/doaction.service';
-import { FormService } from 'src/webform/form/form.service';
 import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
 import { AmeccalendarService } from 'src/amecmfg/ameccalendar/ameccalendar.service';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import { FeFileService } from '../fe-file/fe-file.service';
 
 @Injectable()
 export class FEOTService {
@@ -29,9 +25,9 @@ export class FEOTService {
         private readonly formmstService: FormmstService,
         private readonly formCreateService: FormCreateService,
         private readonly doactionService: DoactionFlowService,
-        private readonly formService: FormService,
         private readonly handleFileFormService: HandleFileFormService,
         private readonly amecCalendarService: AmeccalendarService,
+        private readonly feFileService: FeFileService,
     ) {}
 
     private readonly path = `\\\\amecnas\\AMECWEB\\File\\${process.env.STATE == 'production' ? 'production' : 'development'}\\Form\\FE\\FE-OT`;
@@ -132,6 +128,7 @@ export class FEOTService {
                     ...form,
                     REQBY: '13246',
                     INPUTBY: '13246',
+                    DRAFT: '1',
                 },
                 ip,
             );
@@ -285,5 +282,67 @@ export class FEOTService {
 
     async findOne(dto: FormDto) {
         return this.repo.findOne(dto);
+    }
+
+    async doaction(dto: UpdateFEOTRequests, ip: string) {
+        try {
+            const form = {
+                NFRMNO: dto.NFRMNO,
+                VORGNO: dto.VORGNO,
+                CYEAR: dto.CYEAR,
+                CYEAR2: dto.CYEAR2,
+                NRUNNO: dto.NRUNNO,
+            };
+
+            const updateResult = await this.repo.updateRequest(
+                form,
+                dto.PLANREMARK,
+            );
+            if (!updateResult.affected) {
+                throw new BadRequestException('FE-OT request not found');
+            }
+            const doAction = await this.doactionService.doAction(
+                {
+                    ...form,
+                    EMPNO: dto.EMPNO,
+                    ACTION: dto.ACTION,
+                    REMARK: dto.REMARK,
+                },
+                ip,
+            );
+            if (!doAction.status) {
+                throw new Error(doAction.message);
+            }
+            return {
+                status: true,
+                message: 'PLANREMARK updated successfully',
+            };
+        } catch (error) {
+            throw new Error(`Failed to action: ${error.message}`);
+        }
+    }
+
+    async uploadfileOT(dto: FormDto, file: Express.Multer.File) {
+        const form = {
+            NFRMNO: dto.NFRMNO,
+            VORGNO: dto.VORGNO,
+            CYEAR: dto.CYEAR,
+            CYEAR2: dto.CYEAR2,
+            NRUNNO: dto.NRUNNO,
+        };
+        if (file) {
+            const save = await this.handleFileFormService.insertFiles(
+                {
+                    ...form,
+                    FORM_TYPE: 'FE',
+                    CREATEBY: '13246',
+                },
+                file,
+            );
+        }
+    }
+
+    async deleteAttachmentRecord(fileId: number) {
+        return this.feFileService.deleteFileByID(fileId);
     }
 }

@@ -136,4 +136,10 @@ export class FEOTRepository extends BaseRepository {
             .andWhere('req.NRUNNO = :NRUNNO', { NRUNNO: dto.NRUNNO });
         return qb.getOne();
     }
+
+    async updateRequest(form: FormDto, planremark: string) {
+        return this.getRepository(FEOT_REQUESTS).update(form, {
+            PLANREMARK: planremark,
+        });
+    }
 }

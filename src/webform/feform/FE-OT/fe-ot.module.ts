@@ -10,6 +10,7 @@ import { FormModule } from 'src/webform/form/form.module';
 import { FlowModule } from 'src/webform/flow/flow.module';
 import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-form.module';
 import { AmeccalendarModule } from 'src/amecmfg/ameccalendar/ameccalendar.module';
+import { FeFileModule } from '../fe-file/fe-file.module';
 
 @Module({
     imports: [
@@ -19,6 +20,7 @@ import { AmeccalendarModule } from 'src/amecmfg/ameccalendar/ameccalendar.module
         FlowModule,
         HandleFileFormModule,
         AmeccalendarModule,
+        FeFileModule,
     ],
     controllers: [FEOTController],
     providers: [FEOTService, FEOTRepository],

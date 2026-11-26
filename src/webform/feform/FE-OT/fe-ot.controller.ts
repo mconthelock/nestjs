@@ -7,7 +7,6 @@ import {
     ParseIntPipe,
     Patch,
     Post,
-    Query,
     Req,
     Res,
     UploadedFile,
@@ -162,7 +161,7 @@ export class FEOTController {
     }
 
     @Delete('/deleteAttachmentRecord/:fileId')
-    deletefileOTrequest(@Query('fileId', ParseIntPipe) fileId: number) {
+    deletefileOTrequest(@Param('fileId', ParseIntPipe) fileId: number) {
         return this.feotService.deleteAttachmentRecord(fileId);
     }
 }

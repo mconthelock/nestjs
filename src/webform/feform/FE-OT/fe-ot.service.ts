@@ -34,15 +34,19 @@ export class FEOTService {
 
     async create(dto: CreatefeotDetails, file: Express.Multer.File) {
         try {
-            const result = await this.repo.createDetails({
-                ...dto,
-                WORKFILE: file.originalname,
-            });
-            moveFileFromMulter({
-                file,
-                destination: await joinPaths(this.path, 'tmp'),
-                newName: file.originalname,
-            });
+            const details = { ...dto };
+            delete details.WORKFILE;
+            if (file) {
+                details.WORKFILE = file.originalname;
+            }
+            const result = await this.repo.createDetails(details);
+            if (file) {
+                await moveFileFromMulter({
+                    file,
+                    destination: await joinPaths(this.path, 'tmp'),
+                    newName: file.originalname,
+                });
+            }
             return {
                 status: true,
                 message: 'Create FE OT details successfully',

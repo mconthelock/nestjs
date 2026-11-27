@@ -11,14 +11,14 @@ import { ScrapDrumDto } from './dto/scrap-drum.dto';
 @Injectable()
 export class WireHarnessDrumStockRepository extends BaseRepository {
     constructor(
-        @InjectDataSource('innovatConnection')
+        @InjectDataSource('mitsuConnection')
         private readonly ds: DataSource,
     ) {
         super(ds);
     }
 
     list(condition: FiltersDto) {
-        const allowedFields = ['ITEMCODE', 'LENREMAIN', 'DRUMTYPE', 'RECIVEDATE', 'GRPID'];
+        const allowedFields = ['ITEMCODE', 'LENREMAIN', 'DRUMTYPE', 'RECIVEDATE', 'GROUPID'];
         const qb = this.getRepository(WHN_DRUMSTOCK)
             .createQueryBuilder('A');
 
@@ -37,6 +37,7 @@ export class WireHarnessDrumStockRepository extends BaseRepository {
     scrapDrum(dto: ScrapDrumDto) {
         return this.getRepository(WHN_DRUM_STOCK).update(
             {
+                GRP_ID: dto.groupId,
                 ST_ITEMCODE: dto.itemCode,
                 ST_PROD: dto.prodNo,
                 ST_ID: dto.drumId,
@@ -44,7 +45,7 @@ export class WireHarnessDrumStockRepository extends BaseRepository {
             {
                 ST_DRUMTYPE: 3,
                 ST_USERUPDATE: dto.empNo,
-                ST_DATEUPDATE: new Date(),
+                ST_DATEUPDATE: () => 'SYSDATE',
             },
         );
     }

@@ -9,7 +9,7 @@ import { DrumMasterDto } from './dto/drum-master.dto';
 @Injectable()
 export class WireHarnessDrumMasterRepository extends BaseRepository {
     constructor(
-        @InjectDataSource('innovatConnection')
+        @InjectDataSource('mitsuConnection')
         private readonly ds: DataSource,
     ) {
         super(ds);
@@ -32,26 +32,21 @@ export class WireHarnessDrumMasterRepository extends BaseRepository {
 
     async save(dto: DrumMasterDto[]) {
         const repo = this.getRepository(WHN_DRUM_MASTER);
-        const groupId   = dto[0].groupId;
-        const itemCodes = dto.map(item => item.itemCode);
+        const groupId = dto[0].groupId;
 
-        await repo.createQueryBuilder()
-            .delete()
-            .from(WHN_DRUM_MASTER)
-            .where('GRP_ID = :groupId', { groupId })
-            .andWhere('MT_ITEMCODE NOT IN (:...itemCodes)', { itemCodes })
-            .execute();
+        await repo.delete({
+            GRP_ID: groupId,
+        });
 
         const data = dto.map(item => ({
-            MT_ITEMCODE: item.itemCode,
             GRP_ID: item.groupId,
+            MT_ITEMCODE: item.itemCode,
             MT_CABLECODE: item.cableCode,
             MT_LENGTH: item.length,
             MT_LSLSPEC: item.lslSpec,
             MT_USERUPDATE: item.empNo,
-            MT_DATEUPDATE: new Date(),
         }));
 
-        return repo.save(data);
+        return repo.insert(data);
     }
 }

@@ -7,14 +7,14 @@ import { SaveQcTargetDto } from './dto/save-qc-target.dto';
 
 @Injectable()
 export class QcTargetRepository extends BaseRepository {
-    constructor(@InjectDataSource('escsConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 
     async find() {
         return this.manager.query(`
             SELECT ltm.*, ps.SSEC AS SEC_NAME
-            FROM LOSS_TARGET_MASTER ltm
+            FROM ESCCHKSHT.LOSS_TARGET_MASTER ltm
             LEFT JOIN AMEC.PSECTION ps ON ltm.SSEC = ps.SSECCODE
         `);
     }

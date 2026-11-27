@@ -6,7 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LOSS_TARGET_MASTER } from 'src/common/Entities/escs/table/LOSS_TARGET_MASTER.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([LOSS_TARGET_MASTER], 'escsConnection')],
+  imports: [TypeOrmModule.forFeature([LOSS_TARGET_MASTER], 'mitsuConnection')],
   controllers: [QcTargetController],
   providers: [QcTargetService, QcTargetRepository],
 })

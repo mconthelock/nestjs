@@ -1,15 +1,15 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity({ name: 'LOSS_TARGET_MASTER', schema: 'ESCCHKSHT' })
 export class LOSS_TARGET_MASTER {
     @PrimaryGeneratedColumn()
     ID: number;
 
-    @Column({ nullable: true })
+    @PrimaryColumn()
     SSEC: string;
 
     @Column({ nullable: true })
-    REJECT_TARGER: number;
+    REJECT_TARGET: number;
 
     @Column({ nullable: true })
     REJECT_LOSS: number;

@@ -72,13 +72,24 @@ export class IEMDWFormRepository extends BaseRepository {
         return await this.ds.query(sql, months);
     }
 
-    async getWrkDTBYMONTR(my: string) {
+    async getWrkDTBYMONTR(fiscalYear: number | string) {
         try {
-            const sql = `SELECT COUNT(*) AS CNT FROM DRMASDATE@MITSU WHERE MASDATE_HOLIDAY = '0' and  MASDATE_DATE LIKE  :1`;
-            const result = await this.ds.query(sql, [`${my}%`]);
-            return Number(result[0]?.CNT ?? 0);
+            const year = Number(fiscalYear);
+            const startDate = `${year}0401`;
+            const endDate = `${year + 1}0331`;
+            const sql = `
+            SELECT COUNT(*) AS CNT, SUBSTR(MASDATE_DATE, 1, 6) AS MON
+            FROM DRMASDATE@MITSU
+            WHERE MASDATE_HOLIDAY = '0'
+              AND MASDATE_DATE >= :1
+              AND MASDATE_DATE <= :2
+            GROUP BY SUBSTR(MASDATE_DATE, 1, 6)
+            ORDER BY MON
+        `;
+            const result = await this.ds.query(sql, [startDate, endDate]);
+            return result; // [{ CNT: 20, MON: '202604' }, ...]
         } catch (error) {
-            console.error('Error fetching Work date By month:', error);
+            console.error('Error fetching Work date by fiscal year:', error);
             throw error;
         }
     }

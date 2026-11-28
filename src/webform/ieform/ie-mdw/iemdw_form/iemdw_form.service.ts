@@ -66,6 +66,10 @@ export class IemdwFormService {
         return result;
     }
 
+    async getWrkDTBYMONTR(year: string) {
+        return await this.repoform.getWrkDTBYMONTR(year);
+    }
+
     async searchSR_REPORT_CurrentAndPrev(
         secs: string[],
         targetYear?: number,

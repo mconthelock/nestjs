@@ -45,6 +45,11 @@ export class IemdwFormController {
         );
     }
 
+    @Post('workday')
+    async getWrkDTBYMONTR(@Body() body: { year: string }) {
+        return await this.iemdwFormService.getWrkDTBYMONTR(body.year);
+    }
+
     @Get()
     findAll() {
         return this.iemdwFormService.findAll();

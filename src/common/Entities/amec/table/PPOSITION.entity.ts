@@ -1,5 +1,5 @@
 import { Column, Entity, JoinColumn, OneToOne, PrimaryColumn } from 'typeorm';
-@Entity({ name: 'PPOSITION', schema: 'AMEC' })
+@Entity({ name: 'PPOSITION', schema: 'AMEC', database: 'amec' })
 export class PPOSITION {
     @PrimaryColumn()
     SPOSCODE: string;

@@ -9,7 +9,7 @@ import { Accesslog } from 'src/common/Entities/docinv/table/accesslog.entity';
 import { Appsuser } from '../../docinv/table/appsuser.entity';
 import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
 
-@Entity({ name: 'AMECUSERALL', schema: 'AMEC' })
+@Entity({ name: 'AMECUSERALL', schema: 'AMEC', database: 'amec' })
 export class User {
     @PrimaryColumn()
     SEMPNO: string;

@@ -4,6 +4,7 @@ import { ISDEV_REQUEST } from './ISDEV_REQUEST.entity';
 @Entity({
     name: 'IS_FILE',
     schema: 'WEBFORM',
+    database: 'webform',
 })
 export class IS_FILE {
     @PrimaryColumn()

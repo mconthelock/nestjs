@@ -91,4 +91,10 @@ export class FormmstController {
     ) {
         return await this.formmstService.upsertFormAuth(authData);
     }
+
+    //Step Master
+    @Get('step/all')
+    async getAllStep() {
+        return await this.formmstService.getAllStep();
+    }
 }

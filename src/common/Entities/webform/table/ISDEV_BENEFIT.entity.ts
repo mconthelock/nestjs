@@ -18,7 +18,7 @@ export class ISDEV_BENEFIT {
     NRUNNO: number;
 
     @PrimaryColumn()
-    BENEFIT: number;
+    BENEFIT_TYPE: number;
 
     @Column()
     BENEFIT_CURRENT: number;

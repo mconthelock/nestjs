@@ -7,6 +7,7 @@ import { getSafeFields } from 'src/common/utils/Fields.utils';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
 import { FORMMST_GROUP } from 'src/common/Entities/webform/table/FORMMST_GROUP.entity';
 import { USRAUTH } from 'src/common/Entities/webform/table/USRAUTH.entity';
+import { STEPMST } from 'src/common/Entities/webform/table/STEPMST.entity';
 
 import { FiltersDto } from 'src/common/dto/filter.dto';
 import { SearchFormmstDto } from './dto/searchFormmst.dto';
@@ -136,5 +137,9 @@ export class FormmstRepository extends BaseRepository {
             { NFRMNO, VORGNO, CYEAR, VEMPNO },
             { CAUTHNO: authData },
         );
+    }
+
+    async findAllStep() {
+        return await this.getRepository(STEPMST).find();
     }
 }

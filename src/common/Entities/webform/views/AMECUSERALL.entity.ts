@@ -3,6 +3,7 @@ import { ViewEntity, PrimaryColumn, ViewColumn, OneToOne, JoinColumn, OneToMany 
 @ViewEntity({
     name: 'AMECUSERALL',
     schema: 'WEBFORM',
+    database: 'webform',
 })
 export class User {
     @PrimaryColumn()

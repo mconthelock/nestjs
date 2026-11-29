@@ -152,4 +152,9 @@ export class FormmstService {
             return this.repo.createAuth(authData);
         }
     }
+
+    //Step Master methods
+    async getAllStep() {
+        return await this.repo.findAllStep();
+    }
 }

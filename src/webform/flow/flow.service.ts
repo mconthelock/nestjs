@@ -63,7 +63,17 @@ export class FlowService {
     }
 
     async getFlowTree(form: FormDto) {
-        return await this.repo.getFlowTree(form);
+        if (process.env.HOST == 'AMEC') {
+            return await this.repo.getFlowTree(form);
+        }
+        return await this.repo.getFlowTreeNosql(form);
+    }
+
+    async updateStepNextExeToNormal(form: FormDto, cextdata: string) {
+        if (process.env.HOST == 'AMEC') {
+            return await this.repo.updateStepNextExeToNormal(form, cextdata);
+        }
+        return await this.repo.updateStepNextExeToNormalNosql(form, cextdata);
     }
 
     async updateFlow(dto: UpdateFlowDto) {

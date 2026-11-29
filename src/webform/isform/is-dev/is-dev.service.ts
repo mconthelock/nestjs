@@ -6,6 +6,8 @@ import { copyFile, deleteFile, joinPaths, moveFileFromMulter } from 'src/common/
 
 import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
 import { FormCreateService } from 'src/webform/form/create-form.service';
+import { FlowService } from 'src/webform/flow/flow.service';
+import { UsersService } from 'src/amec/users/users.service';
 
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
@@ -30,6 +32,8 @@ export class IsDevService {
         protected readonly formcreateservice: FormCreateService,
         private readonly repo: IsDevFormRepository,
         private readonly fileService: HandleFileFormService,
+        private readonly flowService: FlowService,
+        private readonly usersService: UsersService,
     ) {}
 
     async search(q: SearchIsDevDto) {
@@ -84,6 +88,23 @@ export class IsDevService {
                     },
                     file,
                 );
+            }
+
+            if (dto.SYSTEM_TYPE == '2') {
+                const users = await this.usersService.search({
+                    SPOSCODE: '30',
+                    SSECCODE: '050604',
+                    CSTATUS: '1',
+                });
+                if (users && users.length > 0) {
+                    await this.flowService.updateFlow({
+                        condition: {
+                            ...form,
+                            CEXTDATA: '01',
+                        },
+                        VAPVNO: users[0].SEMPNO,
+                    });
+                }
             }
 
             if (dto.benefit) {

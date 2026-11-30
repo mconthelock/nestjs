@@ -128,6 +128,14 @@ export class CreateIsDevDto extends PickType(CreateFormDto, [
     SYSTEM_TYPE?: string;
 
     @IsOptional()
+    @IsString()
+    AS400?: string;
+
+    @IsOptional()
+    @IsString()
+    WINDOWS?: string;
+
+    @IsOptional()
     @ValidateNested()
     @Type(() => CreateBenefitDto)
     benefit?: CreateBenefitDto[];

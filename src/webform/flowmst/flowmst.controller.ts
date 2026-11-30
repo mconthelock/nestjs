@@ -66,7 +66,7 @@ export class FlowmstController {
         return this.flowmstService.updateFlowMaster(body);
     }
 
-    @Delete('delete/:NFRMNO/:VORGNO/:CYEAR')
+    @Delete('delete/:NFRMNO/:VORGNO/:CYEAR/:CSTEPNO')
     @ApiOperation({
         summary: 'Delete an existing flow master',
     })
@@ -77,7 +77,8 @@ export class FlowmstController {
         @Param('NFRMNO') NFRMNO: number,
         @Param('VORGNO') VORGNO: string,
         @Param('CYEAR') CYEAR: string,
+        @Param('CSTEPNO') CSTEPNO: string,
     ) {
-        return this.flowmstService.deleteFlowMaster(NFRMNO, VORGNO, CYEAR);
+        return this.flowmstService.deleteFlowMaster(NFRMNO, VORGNO, CYEAR, CSTEPNO);
     }
 }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { S011mpRepository } from './s011mp.repository';
 import { FiltersDto } from 'src/common/dto/filter.dto';
 import { S011MP } from 'src/common/Entities/datacenter/table/S011MP.entity';
+import { V_S011MP } from 'src/common/Entities/datacenter/views/V_S011MP.entity';
 
 @Injectable()
 export class S011mpService {
@@ -42,10 +43,7 @@ export class S011mpService {
                 data: res,
             };
         } catch (error) {
-            throw new Error(
-                `Search S011MP by id ${S11M01}, ${S11M02} Error: ` +
-                    error.message,
-            );
+            throw new Error(`Search S011MP by id ${S11M01}, ${S11M02} Error: ` + error.message);
         }
     }
 
@@ -80,26 +78,31 @@ export class S011mpService {
         combine?: boolean;
     }) {
         try {
-            let res: S011MP[];
+            let origin: S011MP[] | V_S011MP[];
+            let view: S011MP[] | V_S011MP[];
             if (combine) {
-                res = await this.repo.findByOrderCombine(order, item);
+                origin = await this.repo.findByOrderCombine({ order, item });
+                view = await this.repo.findByOrderCombine({ order, item, view: true });
             } else if (item) {
-                res = await this.repo.findOrderItems(order, item);
+                origin = await this.repo.findOrderItems({ order, item });
+                view = await this.repo.findOrderItems({ order, item, view: true });
             } else {
-                res = await this.repo.findByOrder(order);
+                origin = await this.repo.findByOrder({ order });
+                view = await this.repo.findByOrder({ order, view: true });
             }
-            if (res.length === 0) {
+            if (origin.length === 0) {
                 return {
                     status: false,
                     message: `No packing data found for order: ${order}`,
                     data: [],
                 };
             }
-            const data = await this.mappingLevel(res);
+            const data = await this.mappingLevel(view);
             return {
                 status: true,
                 message: `Found ${data.length} packing data(s) for order: ${order}`,
-                res: res,
+                origin: origin,
+                view: view,
                 data: data,
             };
         } catch (error) {
@@ -109,7 +112,7 @@ export class S011mpService {
 
     async findPackingDiff(order: string) {
         try {
-            const res = await this.repo.findQtyDiff(order);
+            const res = await this.repo.findQtyDiff({ order });
             if (res.length === 0) {
                 return {
                     status: false,
@@ -261,7 +264,6 @@ export class S011mpService {
                 //     const selectedLevels = remainingLevels.filter(
                 //         (level) => level.S11M09 == max || level.S11M09 == value,
                 //     );
-                    
 
                 //     const result = {
                 //         ...main,

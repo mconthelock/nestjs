@@ -4,6 +4,7 @@ import { DataSource, Like, Not } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { FiltersDto } from 'src/common/dto/filter.dto';
 import { S011MP } from 'src/common/Entities/datacenter/table/S011MP.entity';
+import { V_S011MP } from 'src/common/Entities/datacenter/views/V_S011MP.entity';
 
 @Injectable()
 export class S011mpRepository extends BaseRepository {
@@ -31,16 +32,18 @@ export class S011mpRepository extends BaseRepository {
         return qb.getMany();
     }
 
-    findByOrder(order: string) {
-        return this.getRepository(S011MP).find({
+    findByOrder({ order, view }: { order: string, view?: boolean }) {
+        const entity = view ? V_S011MP : S011MP;
+        return this.getRepository(entity).find({
             where: {
                 S11M01: order,
             },
         });
     }
 
-    findOrderItems(order: string, item: string) {
-        return this.getRepository(S011MP).find({
+    findOrderItems({ order, item, view }: { order: string; item: string; view?: boolean }) {
+        const entity = view ? V_S011MP : S011MP;
+        return this.getRepository(entity).find({
             where: {
                 S11M01: order,
                 S11M02: item,
@@ -48,32 +51,34 @@ export class S011mpRepository extends BaseRepository {
         });
     }
 
-    findByOrderCombine(order: string, item?: string) {
+    findByOrderCombine({ order, item, view }: { order: string; item?: string; view?: boolean }) {
+        const entity = view ? 'V_S011MP' : 'S011MP';
         return this.manager.query(`
             SELECT 
                 B.*
-            FROM S011MP B
+            FROM ${entity} B
             WHERE B.S11M01 = '${order}'
             ${item ? `AND B.S11M02 = '${item}'` : ''}
             UNION ALL
             SELECT 
                 B.*
             FROM S020KP A
-            JOIN S011MP B ON A.S20K01 = B.S11M01 AND TRIM(A.S20K02) = B.S11M02
+            JOIN ${entity} B ON A.S20K01 = B.S11M01 AND TRIM(A.S20K02) = B.S11M02
             WHERE A.S20K03 = '${order}'
             ${item ? `AND B.S11M02 = '${item}'` : ''}
             `);
     }
 
-    findQtyDiff(order: string) {
+    findQtyDiff({ order, view }: { order: string; view?: boolean }) {
+        const entity = view ? 'V_S011MP' : 'S011MP';
         return this.manager.query(
             `
             SELECT  *
-            FROM S011MP A
+            FROM ${entity} A
             WHERE A.S11M01 = :1
             AND EXISTS (
                 SELECT 1
-                FROM S011MP B
+                FROM ${entity} B
                 WHERE B.S11M01 = A.S11M01
                     AND B.S11M02 = A.S11M02
                     AND B.S11M03 = A.S11M03

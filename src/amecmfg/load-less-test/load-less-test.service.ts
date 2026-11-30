@@ -1,6 +1,5 @@
 ﻿import * as fs from 'fs';
 import * as path from 'path';
-import * as readline from 'readline';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -14,12 +13,9 @@ export class LoadLessTestService {
         private readonly db: Repository<SYS_FOLDER_PATH>,
     ) {}
 
-    async getLoadLessTestResult(
-        serial: string,
-        order: string,
-    ): Promise<LoadLessTestResponseDto | null> {
-        serial = serial?.trim();
-        order = order?.trim();
+    async getLoadLessTestResult(serial: string, order: string): Promise<LoadLessTestResponseDto | null> {
+        serial = serial.trim();
+        order  = order.trim();
         const basePath = await this.getPath('TSTM-001');
 
         // Check last 7 days for the test result
@@ -27,49 +23,52 @@ export class LoadLessTestService {
             const targetDate = new Date();
             targetDate.setDate(targetDate.getDate() - i);
 
-            const year = targetDate.getFullYear();
+            const year  = targetDate.getFullYear();
             const month = targetDate.getMonth() + 1;
-            const day = targetDate.getDate();
-            const folderPath = path.join(
-                basePath,
-                `Year ${year}`,
-                this.formatMonth(month, year),
-                'Load less',
-            );
+            const day   = targetDate.getDate();
+            const baseFolder  = path.join(basePath, `Year ${year}`, this.formatMonth(month, year));
+            const fileConfigs = [
+                ['Load less1', `01_${year}_${this.pad(month)}${this.pad(day)}.csv`],
+                ['Load less1', `${year}_${this.pad(month)}${this.pad(day)}.csv`],
+                ['Load less2', `02_${year}_${this.pad(month)}${this.pad(day)}.csv`],
+                ['Load less2', `${year}_${this.pad(month)}${this.pad(day)}.csv`],
+            ];
 
-            const fileName = `${year}_${this.pad(month)}${this.pad(day)}.csv`;
-            const fullPath = path.join(folderPath, fileName);
-            if (!fs.existsSync(fullPath)) {
-                continue;
-            }
+            for (const [folder, fileName] of fileConfigs) {
+                const fullPath = path.join(baseFolder, folder, fileName);
+                if (!fs.existsSync(fullPath)) {
+                    continue;
+                }
 
-            const content = fs.readFileSync(fullPath, 'utf-8');
-            const lines = content.split(/\r?\n/).reverse();
-            for (const line of lines) {
-                if (!line.trim()) continue;
+                const content = fs.readFileSync(fullPath, 'utf-8');
+                const lines = content.split(/\r?\n/).reverse();
+                for (const line of lines) {
+                    if (!line.trim()) continue;
 
-                const cols = line.split(',');
-                const header = cols[0]?.trim();
-                if (!header) continue;
+                    const cols = line.split(',');
+                    const header = cols[0]?.trim();
+                    if (!header) continue;
 
-                const parts = header.split(/\s*[|-]\s*/);
-                if (parts.length < 3) continue;
+                    const parts = header.split(/\s*[|-]\s*/);
+                    if (parts.length < 3) continue;
 
-                const serialCol = parts[1]?.trim();
-                const orderCol = parts[2]?.trim();
-                const statusCol = cols[cols.length - 1]?.trim();
-                if (serialCol === serial && orderCol === order && statusCol === 'OK') {
-                    return {
-                        status: 'SUCCESS',
-                        message: null,
-                        data: {
-                            suctionSoundDb: cols[5],
-                            fallingSoundDb: cols[6],
-                            runningSoundDb: cols[7],
-                            housingTemp: cols[8],
-                            inducedVoltageConstant: cols[9],
-                        },
-                    };
+                    const serialCol = parts[1]?.trim();
+                    const orderCol  = parts[2]?.trim();
+                    const statusCol = cols[cols.length - 1]?.trim();
+
+                    if (serialCol === serial && orderCol === order && statusCol === 'OK') {
+                        return {
+                            status: 'SUCCESS',
+                            message: null,
+                            data: {
+                                suctionSoundDb: cols[5],
+                                fallingSoundDb: cols[6],
+                                runningSoundDb: cols[7],
+                                housingTemp: cols[8],
+                                inducedVoltageConstant: cols[9],
+                            },
+                        };
+                    }
                 }
             }
         }

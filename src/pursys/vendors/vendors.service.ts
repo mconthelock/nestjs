@@ -170,8 +170,7 @@ export class VendorsService {
                 .addOrderBy('vmm.NRUNNO', 'DESC')
                 .getMany();
 
-            latestVmm =
-                vmmForms.find((f) => String(f.FORM?.CST) === '2') || vmmForms[0] || null;
+            latestVmm = vmmForms.find((f) => String(f.FORM?.CST) === '2') || vmmForms[0] || null;
         } catch {
             latestVmm = null;
         }
@@ -239,7 +238,9 @@ export class VendorsService {
                         VND_NAME: mv?.VND_NAME || '',
                         VND_CURRENCY: mv?.VND_CURRENCY || row.CODE_CURRENCY || '-',
                         VND_TERM: mv?.VND_TERM || row.CODE_PAY || '-',
-                        VND_STATUS: mv?.VND_STATUS || (Number(row.CODE_STATUS) === 1 ? 'ACTIVE' : 'INACTIVE'),
+                        VND_STATUS:
+                            mv?.VND_STATUS ||
+                            (Number(row.CODE_STATUS) === 1 ? 'ACTIVE' : 'INACTIVE'),
                         IS_PRIMARY: Number(row.CODE_SHIP) === 1 ? 'Y' : 'N',
                     };
                 });
@@ -348,19 +349,18 @@ export class VendorsService {
             ACCNUMBER: latestVmm?.ACCNUMBER || null,
             EVANO: latestVmm?.EVANO || null,
             VENDOR_GROUP: groupInfo,
-            VENDOR_ADDRESS:
-                latestVmm?.ADDRESSES?.length
-                    ? latestVmm.ADDRESSES
-                    : pursysAddresses.map((a) => ({
-                          ADDR_TYPE: a.ADDR_TYPE,
-                          ADDR_LINE1: a.ADDR_LINE1,
-                          ADDR_LINE2: a.ADDR_LINE2 || a.ADDR_SUB_CITY || '',
-                          ADDR_LINE3: a.ADDR_LINE3 || '',
-                          ADDR_CITY: a.ADDR_CITY || '',
-                          ADDR_STATE: a.ADDR_STATE || '',
-                          ADDR_COUNTRY: a.ADDR_COUNTRY || '',
-                          ADDR_ZIPCODE: a.ADDR_ZIPCODE || '',
-                      })),
+            VENDOR_ADDRESS: latestVmm?.ADDRESSES?.length
+                ? latestVmm.ADDRESSES
+                : pursysAddresses.map((a) => ({
+                      ADDR_TYPE: a.ADDR_TYPE,
+                      ADDR_LINE1: a.ADDR_LINE1,
+                      ADDR_LINE2: a.ADDR_LINE2 || a.ADDR_SUB_CITY || '',
+                      ADDR_LINE3: a.ADDR_LINE3 || '',
+                      ADDR_CITY: a.ADDR_CITY || '',
+                      ADDR_STATE: a.ADDR_STATE || '',
+                      ADDR_COUNTRY: a.ADDR_COUNTRY || '',
+                      ADDR_ZIPCODE: a.ADDR_ZIPCODE || '',
+                  })),
             PURVMM_SCMUSR: sharedScmUsers,
             VENDOR_ATTFILE: files.map((f) => ({
                 ...f,
@@ -372,7 +372,8 @@ export class VendorsService {
                     CODE_NUM: rv.VND_CODE,
                     CODE_CURRENCY: rv.VND_CURRENCY || '-',
                     CODE_PAY: rv.VND_TERM || '-',
-                    CODE_STATUS: rv.VND_STATUS === 'INACTIVE' || rv.VND_STATUS === 'DELETED' ? 0 : 1,
+                    CODE_STATUS:
+                        rv.VND_STATUS === 'INACTIVE' || rv.VND_STATUS === 'DELETED' ? 0 : 1,
                     IS_PRIMARY: gm?.IS_PRIMARY || 'N',
                 };
             }),
@@ -412,9 +413,9 @@ export class VendorsService {
                 lastApprovedSnapshot = currSnapshot;
             }
 
-            const flowList = (vmm.FORM?.flow || []).slice().sort((a, b) =>
-                String(a.CSTEPNO || '').localeCompare(String(b.CSTEPNO || '')),
-            );
+            const flowList = (vmm.FORM?.flow || [])
+                .slice()
+                .sort((a, b) => String(a.CSTEPNO || '').localeCompare(String(b.CSTEPNO || '')));
 
             const pendingFlow = flowList.find((fl) => String(fl.CSTEPST) === '3');
             const approvals = flowList
@@ -428,8 +429,8 @@ export class VendorsService {
                             String(fl.CAPVSTNO) === '2'
                                 ? 'Rejected'
                                 : String(fl.CSTEPST) === '5'
-                                    ? 'Approved'
-                                    : 'Processed',
+                                  ? 'Approved'
+                                  : 'Processed',
                         timestamp: fl.DAPVDATE || vmm.FORM?.DREQDATE || null,
                     };
                 });
@@ -570,7 +571,8 @@ export class VendorsService {
                 VND_NAME: mv?.VND_NAME || '',
                 VND_CURRENCY: mv?.VND_CURRENCY || row.CODE_CURRENCY || '-',
                 VND_TERM: mv?.VND_TERM || row.CODE_PAY || '-',
-                VND_STATUS: mv?.VND_STATUS || (Number(row.CODE_STATUS) === 1 ? 'ACTIVE' : 'INACTIVE'),
+                VND_STATUS:
+                    mv?.VND_STATUS || (Number(row.CODE_STATUS) === 1 ? 'ACTIVE' : 'INACTIVE'),
                 VND_TAXNO: mv?.VND_TAXNO || '',
             });
         }

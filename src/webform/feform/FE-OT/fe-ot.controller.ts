@@ -18,7 +18,6 @@ import {
 } from 'src/common/decorator/transaction.decorator';
 import {
     CreatefeotDetails,
-    CreatefeotForm,
     CreateFileOTDto,
 } from './dto/create-fe-ot.dto';
 import { getClientIP } from 'src/common/utils/ip.utils';

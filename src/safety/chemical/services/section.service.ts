@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { SectionRepository } from '../repository/section.repository';
 import { UpdateChemicalSectionDto } from '../dto/update-chemical-section.dto';
 import { RevService } from './rev.service';
+import { FindOneSectionDto } from '../dto/section.dto';
 @Injectable()
 export class SectionService {
     constructor(
@@ -17,11 +18,34 @@ export class SectionService {
                 OWNERCODE: dto.OWNERCODE,
             };
             await this.repo.update(condition, data);
-            const revResult = await this.revService.updateRevision(dto.OWNERCODE);
+            const revResult = await this.revService.updateRevision(
+                dto.OWNERCODE,
+            );
             return {
                 status: true,
                 message: 'Update Chemical Section Successfully',
-                revision: revResult.data
+                revision: revResult.data,
+            };
+        } catch (error) {
+            throw error;
+        }
+    }
+
+    async findOne(dto: FindOneSectionDto) {
+        try {
+            const { AMEC_SDS_ID, OWNERCODE } = dto;
+            const condition = {
+                AMEC_SDS_ID,
+                OWNERCODE,
+            };
+            const res = await this.repo.findOne(condition);
+            if (!res) {
+                throw new NotFoundException('Chemical List Not Found');
+            }
+            return {
+                status: true,
+                message: `Chemical found`,
+                data: res,
             };
         } catch (error) {
             throw error;

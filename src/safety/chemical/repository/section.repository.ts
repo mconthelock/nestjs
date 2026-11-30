@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { STY_CHM_SEC } from 'src/common/Entities/gpreport/views/STY_CHM_SEC.entity';
 import { STY_CHEMICAL_SECTION } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_SECTION.entity';
 import { ORGPOS } from 'src/common/Entities/webform/table/ORGPOS.entity';
 import { User as WebformUser } from 'src/common/Entities/webform/views/AMECUSERALL.entity';
 import { SectionSubscriber } from '../subscriber/section.subscriber';
-import type { UpdateChemicalSectionDto } from '../dto/update-chemical-section.dto';
+import { UpdateChemicalSectionDto } from '../dto/update-chemical-section.dto';
+import { FindOneSectionDto } from '../dto/section.dto';
 
 @Injectable()
 export class SectionRepository extends BaseRepository {
@@ -123,12 +123,19 @@ export class SectionRepository extends BaseRepository {
     }
 
     update(
-        condition: Pick<
-            UpdateChemicalSectionDto,
-            'AMEC_SDS_ID' | 'OWNERCODE'
-        >,
+        condition: Pick<UpdateChemicalSectionDto, 'AMEC_SDS_ID' | 'OWNERCODE'>,
         data: Omit<UpdateChemicalSectionDto, 'AMEC_SDS_ID' | 'OWNERCODE'>,
     ) {
         return this.getRepository(STY_CHEMICAL_SECTION).update(condition, data);
+    }
+
+    findOne(dto: FindOneSectionDto) {
+        const { AMEC_SDS_ID, OWNERCODE } = dto;
+        return this.getRepository(STY_CHEMICAL_SECTION).findOne({
+            where: {
+                AMEC_SDS_ID,
+                OWNERCODE,
+            },
+        });
     }
 }

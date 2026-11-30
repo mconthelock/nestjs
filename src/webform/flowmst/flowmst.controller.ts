@@ -60,11 +60,13 @@ export class FlowmstController {
     @ApiParam({ name: 'NFRMNO', example: 13, required: true })
     @ApiParam({ name: 'VORGNO', example: '000101', required: true })
     @ApiParam({ name: 'CYEAR', example: '25', required: true })
+    @ApiParam({ name: 'CSTEPNO', example: '91', required: true })
+    @ApiParam({ name: 'CSTEPNEXTNO', example: '25', required: false })
     updateFlowMaster(@Body() body: UpdateFlowmstDto) {
         return this.flowmstService.updateFlowMaster(body);
     }
 
-    @Delete('delete/:NFRMNO/:VORGNO/:CYEAR')
+    @Delete('delete/:NFRMNO/:VORGNO/:CYEAR/:CSTEPNO')
     @ApiOperation({
         summary: 'Delete an existing flow master',
     })
@@ -75,7 +77,8 @@ export class FlowmstController {
         @Param('NFRMNO') NFRMNO: number,
         @Param('VORGNO') VORGNO: string,
         @Param('CYEAR') CYEAR: string,
+        @Param('CSTEPNO') CSTEPNO: string,
     ) {
-        return this.flowmstService.deleteFlowMaster(NFRMNO, VORGNO, CYEAR);
+        return this.flowmstService.deleteFlowMaster(NFRMNO, VORGNO, CYEAR, CSTEPNO);
     }
 }

@@ -98,6 +98,12 @@ export class ISDEV_REQUEST {
     @Column()
     IS_ITGC: string;
 
+    @Column()
+    AS400: string;
+
+    @Column()
+    WINDOWS: string;
+
     @OneToOne(() => FORM)
     @JoinColumn([
         { name: 'NFRMNO', referencedColumnName: 'NFRMNO' },

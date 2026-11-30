@@ -117,7 +117,7 @@ export class FEOTController {
     }
 
     @Post('/createForm')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     createForm(@Req() req: Request) {
         const ip = getClientIP(req);
         return this.feotService.createForm(ip);
@@ -141,7 +141,7 @@ export class FEOTController {
     }
 
     @Patch('/updateotrequest')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     updateRequest(@Body() dto: UpdateFEOTRequests, @Req() req: Request) {
         const ip = getClientIP(req);
@@ -149,7 +149,7 @@ export class FEOTController {
     }
 
     @Post('/uploadfile')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor('upfile'))
     uploadfileOT(

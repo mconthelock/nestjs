@@ -88,10 +88,13 @@ export class FEOTService {
         //     .filter((entry) => entry.DAYOFF === 0)
         //     .slice(-5)
         //     .some((entry) => entry.WORKID === workId);
-        const canCreateForm = calendar
-            .filter((entry) => entry.DAYOFF === 0)
-            .slice(-5)
-            .some((entry) => entry.WORKID === workId);
+        // const canCreateForm = calendar
+        //     .filter((entry) => entry.DAYOFF === 0)
+        //     .slice(-5)
+        //     .some((entry) => entry.WORKID === workId);
+        const workingDays = calendar.filter((entry) => entry.DAYOFF === 0);
+        const firstOfLastFive = workingDays[workingDays.length - 5];
+        const canCreateForm = firstOfLastFive?.WORKID === workId;
 
         const nextMonth = new Date(Date.UTC(year, month, 1));
 
@@ -123,7 +126,7 @@ export class FEOTService {
 
             if (!canCreateForm) {
                 throw new BadRequestException(
-                    'สร้างฟอร์ม FE-OT ได้เฉพาะ 5 วันทำงานสุดท้ายของเดือน',
+                    'สร้างฟอร์ม FE-OT ได้เฉพาะวันแรกของช่วง 5 วันทำงานสุดท้ายของเดือน',
                 );
             }
             // สร้าง Form

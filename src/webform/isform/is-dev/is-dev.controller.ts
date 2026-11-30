@@ -37,6 +37,19 @@ export class IsDevController {
         return this.dev.create(ip, dto, files);
     }
 
+    @Post('update')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    @UseInterceptors(getFileUploadInterceptor())
+    update(
+        @Req() req: Request,
+        @Body() dto: CreateIsDevDto,
+        @UploadedFiles() files?: Express.Multer.File[],
+    ) {
+        const ip = getClientIP(req);
+        return this.dev.update(ip, dto, files);
+    }
+
     // ISDEV_DEVELOPER: Set Developer
     @Post('assignment/add')
     async addDeveloper(@Body() dto: CreateDeveloperDto) {

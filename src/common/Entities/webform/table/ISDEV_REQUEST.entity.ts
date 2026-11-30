@@ -17,6 +17,9 @@ import { User } from 'src/common/Entities/amec/views/user.entity';
 import { ISDEV_DEVELOPER } from './ISDEV_DEVELOPER.entity';
 import { IS_FILE } from './IS_FILE.entity';
 import { FORM } from './FORM.entity';
+import { ISDEV_BENEFIT } from './ISDEV_BENEFIT.entity';
+import { ISDEV_MANHOURS } from './ISDEV_MANHOURS.entity';
+import { ISDEV_INVESTMENT } from './ISDEV_INVESTMENT.entity';
 
 @Entity({ name: 'ISDEV_REQUEST', schema: 'WEBFORM', database: 'webform' })
 export class ISDEV_REQUEST {
@@ -153,4 +156,34 @@ export class ISDEV_REQUEST {
         { name: 'NRUNNO', referencedColumnName: 'NRUNNO' },
     ])
     files: IS_FILE[];
+
+    @OneToMany(() => ISDEV_BENEFIT, (benf) => benf.request)
+    @JoinColumn([
+        { name: 'NFRMNO', referencedColumnName: 'NFRMNO' },
+        { name: 'VORGNO', referencedColumnName: 'VORGNO' },
+        { name: 'CYEAR', referencedColumnName: 'CYEAR' },
+        { name: 'CYEAR2', referencedColumnName: 'CYEAR2' },
+        { name: 'NRUNNO', referencedColumnName: 'NRUNNO' },
+    ])
+    benefits: ISDEV_BENEFIT[];
+
+    @OneToMany(() => ISDEV_MANHOURS, (man) => man.request)
+    @JoinColumn([
+        { name: 'NFRMNO', referencedColumnName: 'NFRMNO' },
+        { name: 'VORGNO', referencedColumnName: 'VORGNO' },
+        { name: 'CYEAR', referencedColumnName: 'CYEAR' },
+        { name: 'CYEAR2', referencedColumnName: 'CYEAR2' },
+        { name: 'NRUNNO', referencedColumnName: 'NRUNNO' },
+    ])
+    manhours: ISDEV_MANHOURS[];
+
+    @OneToMany(() => ISDEV_INVESTMENT, (invest) => invest.request)
+    @JoinColumn([
+        { name: 'NFRMNO', referencedColumnName: 'NFRMNO' },
+        { name: 'VORGNO', referencedColumnName: 'VORGNO' },
+        { name: 'CYEAR', referencedColumnName: 'CYEAR' },
+        { name: 'CYEAR2', referencedColumnName: 'CYEAR2' },
+        { name: 'NRUNNO', referencedColumnName: 'NRUNNO' },
+    ])
+    investments: ISDEV_INVESTMENT[];
 }

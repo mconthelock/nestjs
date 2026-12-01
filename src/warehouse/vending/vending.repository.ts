@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, Repository, In, IsNull, Or, Equal, Between } from 'typeorm';
 import { AddToolsVendingDto } from './dto/addtools-vending.dto';
+import { DeleteToolVendingDto } from './dto/delete-tool-vending.dto';
 import { CreateImportDto } from './dto/import-vending.dto';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -49,6 +50,28 @@ export class VendingRepository extends BaseRepository {
 
             return results;
         });
+    }
+
+    async deleteTool(dto: DeleteToolVendingDto) {
+        const product = await this.pur.getRepository(Products).findOne({
+            where: { SPRODID: dto.SPRODID },
+        });
+
+        if (!product) {
+            throw new NotFoundException(`ไม่พบสินค้ารหัส ${dto.SPRODID}`);
+        }
+
+        const updatePayload: Partial<Products> = {
+            IS_VENDING: '0',
+            UPDATE_AT: new Date(),
+        };
+        if (dto.UPDATED_BY) {
+            updatePayload.UPDATE_BY = dto.UPDATED_BY;
+        }
+
+        await this.pur.getRepository(Products).update({ SPRODID: dto.SPRODID }, updatePayload);
+
+        return { success: true, SPRODID: dto.SPRODID };
     }
 
     async getTools() {

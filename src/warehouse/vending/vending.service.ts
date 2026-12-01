@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { CreateVendingDto } from './dto/create-vending.dto';
 import { UpdateVendingDto } from './dto/update-vending.dto';
 import { AddToolsVendingDto } from './dto/addtools-vending.dto';
+import { DeleteToolVendingDto } from './dto/delete-tool-vending.dto';
 import { VendingRepository } from './vending.repository';
 import { CreateImportDto } from './dto/import-vending.dto';
 import { VENDING_USER } from 'src/common/Entities/skid/table/VENDING_USER.entity';
@@ -13,7 +14,7 @@ export class VendingService {
     constructor(
         private readonly vendingrepo: VendingRepository,
         private readonly formService: FormService,
-        private readonly stocksService: StocksService,
+        private readonly stocksService: StocksService
     ) {}
 
     async getProduct() {
@@ -27,6 +28,14 @@ export class VendingService {
     async addTools(dto: AddToolsVendingDto) {
         try {
             return await this.vendingrepo.addTools(dto);
+        } catch (error) {
+            throw error;
+        }
+    }
+
+    async deleteTool(dto: DeleteToolVendingDto) {
+        try {
+            return await this.vendingrepo.deleteTool(dto);
         } catch (error) {
             throw error;
         }

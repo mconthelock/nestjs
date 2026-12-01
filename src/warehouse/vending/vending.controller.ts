@@ -1,10 +1,21 @@
-import { Controller, Get, Post, Body, Param, Query, Delete } from '@nestjs/common';
+import {
+    Controller,
+    Get,
+    Post,
+    Body,
+    Param,
+    Query,
+    Delete,
+    UploadedFiles,
+    UseInterceptors,
+} from '@nestjs/common';
 import { VendingService } from './vending.service';
 import { CreateVendingDto } from './dto/create-vending.dto';
 import { UpdateVendingDto } from './dto/update-vending.dto';
 import { AddToolsVendingDto } from './dto/addtools-vending.dto';
 import { CreateImportDto } from './dto/import-vending.dto';
 import { VENDING_USER } from 'src/common/Entities/skid/table/VENDING_USER.entity';
+import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 
 @Controller('vending')
 export class VendingController {

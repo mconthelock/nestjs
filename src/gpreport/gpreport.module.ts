@@ -24,6 +24,7 @@ import { DiligentModule } from './diligent/diligent.module';
 import { ReportPermissionModule } from './report-permission/report-permission.module';
 import { BeneficiaryModule } from './beneficiary/beneficiary.module';
 import { StyFilesModule } from './sty-files/sty-files.module';
+import { StyFormFilesModule } from './sty-form-files/sty-form-files.module';
 
 @Module({
     imports: [
@@ -52,7 +53,8 @@ import { StyFilesModule } from './sty-files/sty-files.module';
         DiligentModule,
         ReportPermissionModule,
         BeneficiaryModule,
-        StyFilesModule
+        StyFilesModule,
+        StyFormFilesModule
     ],
 })
 export class gpreportModule {}

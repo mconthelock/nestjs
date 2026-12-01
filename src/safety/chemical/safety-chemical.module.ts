@@ -30,6 +30,12 @@ import { MailModule } from 'src/common/services/mail/mail.module';
 import { AmecUserAllModule } from 'src/amec/amecuserall/amecuserall.module';
 import { SectionService } from './services/section.service';
 import { SectionController } from './controllers/section.controller';
+import { FormService } from './services/form.service';
+import { FormController } from './controllers/form.controller';
+import { StyFormFilesModule } from 'src/gpreport/sty-form-files/sty-form-files.module';
+import { FormmstModule } from 'src/webform/formmst/formmst.module';
+import { FlowModule } from 'src/webform/flow/flow.module';
+import { FormRepository } from './repository/form.repository';
 
 @Module({
     imports: [
@@ -44,16 +50,20 @@ import { SectionController } from './controllers/section.controller';
             'gpreportConnection',
         ),
         FormModule,
+        FormmstModule,
+        FlowModule,
         OrganizationsModule,
         StyFilesModule,
         MailModule,
         AmecUserAllModule,
+        StyFormFilesModule,
     ],
     controllers: [
         FollowController,
         MasterController,
         RevController,
         SectionController,
+        FormController,
     ],
     providers: [
         // Services
@@ -63,6 +73,7 @@ import { SectionController } from './controllers/section.controller';
         RebuildService,
         CreateService,
         SectionService,
+        FormService,
 
         // Repository
         FollowRepository,
@@ -70,6 +81,7 @@ import { SectionController } from './controllers/section.controller';
         RevRepository,
         SectionRepository,
         FileRepository,
+        FormRepository,
     ],
 })
 export class SafetyChemicalModule {}

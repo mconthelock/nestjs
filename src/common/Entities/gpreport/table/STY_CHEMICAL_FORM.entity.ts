@@ -25,148 +25,148 @@ export class STY_CHEMICAL_FORM {
     OWNERCODE: string;
 
     @Column()
-    AMEC_SDS_ID: number;
+    AMEC_SDS_ID?: number;
 
     @Column()
-    RECEIVED_SDS_DATE: Date;
+    RECEIVED_SDS_DATE?: Date;
 
     @Column()
-    EFFECTIVE_DATE: Date;
+    EFFECTIVE_DATE?: Date;
 
     @Column()
-    CHEMICAL_NAME: string;
+    CHEMICAL_NAME?: string;
 
     @Column()
-    USED_FOR: string;
+    USED_FOR?: string;
 
     @Column()
-    USED_AREA: string;
+    USED_AREA?: string;
 
     @Column()
-    KEEPING_POINT: string;
+    KEEPING_POINT?: string;
 
     @Column()
-    QTY: number;
+    QTY?: number;
 
     @Column()
-    QUANTITY_KG: number;
+    QUANTITY_KG?: number;
 
     @Column()
-    QUANTITY_TYPE: number;
+    QUANTITY_TYPE?: number;
 
     @Column()
-    LAYOUT_FILE: number;
+    LAYOUT_FILE?: number;
 
     @Column()
-    LAW: string;
+    LAW?: string;
 
     @Column()
-    HEALTH: number;
+    HEALTH?: number;
 
     @Column()
-    BEI: string;
+    BEI?: string;
 
     @Column()
-    ENVIRONMENT: number;
+    ENVIRONMENT?: number;
 
     @Column()
-    EVM_PARAMETER: string;
+    EVM_PARAMETER?: string;
 
     @Column()
-    PPE: number;
+    PPE?: number;
 
     @Column()
-    PPE_EQUIPMENT: string;
+    PPE_EQUIPMENT?: string;
 
     @Column()
-    SPECIAL_CONTROLLER: number;
+    SPECIAL_CONTROLLER?: number;
 
     @Column()
-    FIRE_PROTECT: number;
+    FIRE_PROTECT?: number;
 
     @Column()
-    FIRE_EQUIPMENT: string;
+    FIRE_EQUIPMENT?: string;
 
     @Column()
-    EFC_WASTE: number;
+    EFC_WASTE?: number;
 
     @Column()
-    EFC_RESULT: number;
+    EFC_RESULT?: number;
 
     @Column()
-    EFC_REASON: string;
+    EFC_REASON?: string;
 
     @Column()
-    PUR_INCHARGE: string;
+    PUR_INCHARGE?: string;
 
     @Column()
-    PRODUCT_CODE: string;
+    PRODUCT_CODE?: string;
 
     @Column()
-    SDS_FILE: number;
+    SDS_FILE?: number;
 
     @Column()
-    VENDOR: string;
+    VENDOR?: string;
 
     @Column()
-    VENDOR_ADDRESS: string;
+    VENDOR_ADDRESS?: string;
 
     @Column()
-    VENDOR_TAX_NO: string;
+    VENDOR_TAX_NO?: string;
 
     @Column()
-    HAZARDOUS: number;
+    HAZARDOUS?: number;
 
     @Column()
-    CAS_NO: string;
+    CAS_NO?: string;
 
     @Column()
-    SUBSTANCE_NAME: string;
+    SUBSTANCE_NAME?: string;
 
     @Column()
-    SUBSTANCE_WEIGHT: number;
+    SUBSTANCE_WEIGHT?: number;
 
     @Column()
-    SUBSTANCE_TYPE: number;
+    SUBSTANCE_TYPE?: number;
 
     @Column()
-    CARCINOGENS: number;
+    CARCINOGENS?: number;
 
     @Column()
-    CARCINOGENS_DETAIL: string;
+    CARCINOGENS_DETAIL?: string;
 
     @Column()
-    CARCINOGENS_TYPE: number;
+    CARCINOGENS_TYPE?: number;
 
     @Column()
-    CLASS: number;
+    CLASS?: number;
 
     @Column()
-    NEW_CHEMICAL: number;
+    NEW_CHEMICAL?: number;
 
     @Column()
-    FORM_TYPE: number;
+    FORM_TYPE?: number;
 
     @Column()
-    USER_CREATE: string;
+    USER_CREATE?: string;
 
     @Column()
-    CREATE_DATE: Date;
+    CREATE_DATE?: Date;
 
     @Column()
-    VENDOR_NAME: string;
+    VENDOR_NAME?: string;
 
     @Column()
-    PUR_CODE: string;
+    PUR_CODE?: string;
 
     @Column()
-    REVISION: string;
+    REVISION?: string;
 
     @Column()
-    USER_CONTROL: string;
+    USER_CONTROL?: string;
 
     @Column()
-    REASON_CANCEL: string;
+    REASON_CANCEL?: string;
 
     @OneToOne(() => FORM)
     @JoinColumn({ name: 'NFRMNO', referencedColumnName: 'NFRMNO'})
@@ -174,5 +174,5 @@ export class STY_CHEMICAL_FORM {
     @JoinColumn({ name: 'CYEAR', referencedColumnName: 'CYEAR'})
     @JoinColumn({ name: 'CYEAR2', referencedColumnName: 'CYEAR2'})
     @JoinColumn({ name: 'NRUNNO', referencedColumnName: 'NRUNNO'})
-    FORM: FORM;
+    FORM?: FORM;
 }

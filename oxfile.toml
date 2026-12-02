@@ -5,14 +5,14 @@ cwd = "D:/wwwroot/api"
 restart_policy = "always"
 kill_timeout = 5000
 max_memory_restart = "1G"
-stdout = "./logs/oxmgr-out.log"
-stderr = "./logs/oxmgr-err.log"
-
-# Health Check
 health_cmd = "curl.exe -fsS http://127.0.0.1:3001/health"
 health_interval_secs = 30
 health_timeout_secs = 5
 health_max_failures = 3
+stdout = "./logs/oxmgr-out.log"
+stderr = "./logs/oxmgr-err.log"
+
+# Health Check
 
 [apps.env]
 NODE_ENV = "production"

@@ -16,6 +16,7 @@ import { AddToolsVendingDto } from './dto/addtools-vending.dto';
 import { CreateImportDto } from './dto/import-vending.dto';
 import { VENDING_USER } from 'src/common/Entities/skid/table/VENDING_USER.entity';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
+import { DeleteToolVendingDto } from './dto/delete-tool-vending.dto';
 
 @Controller('vending')
 export class VendingController {
@@ -34,6 +35,11 @@ export class VendingController {
     @Get('getTools')
     getTools() {
         return this.vendingService.getTools();
+    }
+
+    @Post('deleteTool')
+    deleteTool(@Body() dto: DeleteToolVendingDto) {
+        return this.vendingService.deleteTool(dto);
     }
 
     @Post('importVending')

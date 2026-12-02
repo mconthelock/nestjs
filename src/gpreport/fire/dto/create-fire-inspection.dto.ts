@@ -5,7 +5,7 @@ import { CreateFireCheckHeadDto } from './create-fire-check-head.dto';
 import { CreateFireCheckDetailDto } from './create-fire-check-detail.dto';
 
 export class FireInspectionItemDto extends PickType(CreateFireCheckDetailDto, [
-    'FIRE_CODE', 'GAGE', 'WEIGHT', 'PIN', 'HOSE', 'CLEAN', 'DETAIL', 'CHECK_DATE',
+    'FIRE_CODE', 'GAGE', 'WEIGHT', 'PIN', 'HOSE', 'CLEAN', 'DETAIL', 'CHECK_DATE', 'CHECKER',
 ] as const) {}
 
 export class CreateFireInspectionDto extends CreateFireCheckHeadDto {

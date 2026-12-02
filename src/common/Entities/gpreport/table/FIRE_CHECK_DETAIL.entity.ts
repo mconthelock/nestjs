@@ -43,4 +43,7 @@ export class FireCheckDetail {
 
     @Column({ type: 'date', nullable: true })
     CHECK_DATE: Date | null;
+
+    @Column({ type: 'varchar2', length: 5, nullable: true })
+    CHECKER?: string | null;
 }

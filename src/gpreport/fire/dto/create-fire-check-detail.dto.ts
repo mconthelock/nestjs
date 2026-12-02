@@ -1,4 +1,4 @@
-import { IsDateString, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { FireCheckDetailKeyDto } from './fire-check-key.dto';
 
 export class CreateFireCheckDetailDto extends FireCheckDetailKeyDto {
@@ -36,4 +36,9 @@ export class CreateFireCheckDetailDto extends FireCheckDetailKeyDto {
     @IsOptional()
     @IsDateString({ strict: true })
     CHECK_DATE?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @Matches(/^\d{5}$/)
+    CHECKER?: string | null;
 }

@@ -197,7 +197,7 @@ pipeline {
 
                             echo "================================================"
                             echo "⚠️  WARNING: package.json has changed!, Please install dependencies manually on ${REMOTE_HOST}"
-                            echo "Skipping automatic PM2 reload..."
+                            echo "Skipping automatic OXMGR reload..."
                             echo "================================================"
                         } else {
                             sh """
@@ -213,12 +213,12 @@ pipeline {
                                 Write-Host '🎉 [END] Extracting files สำเร็จ! ใช้เวลาทั้งหมด:' \$duration 'วินาที'
 
 
-                                \$startTimePm2 = Get-Date
+                                \$startTimeOxmgr = Get-Date
                                 oxmgr apply oxfile.toml
                                 oxmgr restart api
-                                \$endTimePm2 = Get-Date
-                                \$durationPm2 = (\$endTimePm2 - \$startTimePm2).TotalSeconds
-                                Write-Host '🎯 [END] PM2 reload สำเร็จ! ใช้เวลาทั้งหมด:' \$durationPm2 'วินาที'
+                                \$endTimeOxmgr = Get-Date
+                                \$durationOxmgr = (\$endTimeOxmgr - \$startTimeOxmgr).TotalSeconds
+                                Write-Host '🎯 [END] Oxmgr restart สำเร็จ! ใช้เวลาทั้งหมด:' \$durationOxmgr 'วินาที'
                                 "
                                 EOF
                             """

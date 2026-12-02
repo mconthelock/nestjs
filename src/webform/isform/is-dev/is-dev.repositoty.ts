@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { BaseRepository } from 'src/common/repositories/base-repository';
+import { FormDto } from 'src/webform/form/dto/form.dto';
 import { CreateIsDevDto } from './dto/create-is-dev.dto';
 import { CreateBenefitDto } from './dto/create-benefit.dto';
 import { CreateManhoursDto } from './dto/create-manhours.dto';
@@ -39,6 +40,18 @@ export class IsDevFormRepository extends BaseRepository {
 
     async createInvest(dto: CreateInvestDto) {
         return this.getRepository(ISDEV_INVESTMENT).save(dto);
+    }
+
+    async deleteBenefit(form: FormDto) {
+        return this.getRepository(ISDEV_BENEFIT).delete(form);
+    }
+
+    async deleteManhours(form: FormDto) {
+        return this.getRepository(ISDEV_MANHOURS).delete(form);
+    }
+
+    async deleteInvest(form: FormDto) {
+        return this.getRepository(ISDEV_INVESTMENT).delete(form);
     }
 
     //List Master Data

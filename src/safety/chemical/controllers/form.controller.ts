@@ -1,23 +1,25 @@
 import {
     Body,
     Controller,
-    Get,
-    Param,
     Post,
     Req,
     UploadedFiles,
     UseInterceptors,
 } from '@nestjs/common';
 import { FormService } from '../services/form.service';
+import { ModifyService } from '../services/modify.service';
 import { Request } from 'express';
 import { UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 import { getClientIP } from 'src/common/utils/ip.utils';
-import { CreateFormDto } from '../dto/form.dto';
+import { CreateFormDto, ModifyDto, CancelDto } from '../dto/form.dto';
 
 @Controller('safety/chemical/form')
 export class FormController {
-    constructor(private readonly service: FormService) {}
+    constructor(
+        private readonly service: FormService,
+        private readonly modifyService: ModifyService,
+    ) {}
 
     @Post()
     @UseTransaction('gpreportConnection')
@@ -28,5 +30,19 @@ export class FormController {
         @Req() req: Request,
     ) {
         return this.service.request(dto, files, getClientIP(req));
+    }
+
+    @Post('modify')
+    @UseTransaction('gpreportConnection')
+    @UseInterceptors(getFileUploadInterceptor())
+    update(@Body() dto: ModifyDto, @Req() req: Request) {
+        return this.modifyService.modify(dto, getClientIP(req));
+    }
+
+    @Post('cancel')
+    @UseTransaction('gpreportConnection')
+    @UseInterceptors(getFileUploadInterceptor())
+    cancel(@Body() dto: CancelDto, @Req() req: Request) {
+        return this.modifyService.cancel(dto, getClientIP(req));
     }
 }

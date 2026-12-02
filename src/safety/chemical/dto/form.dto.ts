@@ -1,5 +1,12 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+    IsNotEmpty,
+    IsNumber,
+    IsOptional,
+    IsString,
+    MaxLength,
+} from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { PickType } from '@nestjs/swagger';
 
 export class CreateFormDto {
     @IsOptional()
@@ -61,4 +68,33 @@ export class CreateFormDto {
     @IsString()
     @Type(() => String)
     USER_CREATE: string;
+}
+
+export class ModifyDto extends PickType(CreateFormDto, [
+    'AMEC_SDS_ID',
+    'OWNERCODE',
+    'USED_FOR',
+    'USED_AREA',
+    'KEEPING_POINT',
+    'USER_CREATE',
+] as const) {
+    @IsNotEmpty()
+    @Transform(({ value }) => (Array.isArray(value) ? value.join('|') : value))
+    @MaxLength(512)
+    @IsString()
+    @Type(() => String)
+    USER_CONTROL: string;
+}
+
+export class CancelDto extends PickType(ModifyDto, [
+    'AMEC_SDS_ID',
+    'OWNERCODE',
+    'USER_CREATE',
+] as const) {
+    @IsNotEmpty()
+    @Transform(({ value }) => (Array.isArray(value) ? value.join('|') : value))
+    @MaxLength(512)
+    @IsString()
+    @Type(() => String)
+    REASON_CANCEL: string;
 }

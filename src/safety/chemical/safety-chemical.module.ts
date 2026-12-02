@@ -36,6 +36,7 @@ import { StyFormFilesModule } from 'src/gpreport/sty-form-files/sty-form-files.m
 import { FormmstModule } from 'src/webform/formmst/formmst.module';
 import { FlowModule } from 'src/webform/flow/flow.module';
 import { FormRepository } from './repository/form.repository';
+import { ModifyService } from './services/modify.service';
 
 @Module({
     imports: [
@@ -74,6 +75,7 @@ import { FormRepository } from './repository/form.repository';
         CreateService,
         SectionService,
         FormService,
+        ModifyService,
 
         // Repository
         FollowRepository,

@@ -16,14 +16,14 @@ import { FormDto } from 'src/webform/form/dto/form.dto';
 @Injectable()
 export class FormService {
     constructor(
-        private readonly fileService: StyFilesService,
-        private readonly linkRepo: StyFormFilesRepository,
-        private readonly createFormService: FormCreateService,
-        private readonly formmstService: FormmstService,
-        private readonly repo: FormRepository,
-        private readonly revRepo: RevRepository,
-        private readonly deleteFlowService: DeleteFlowStepService,
-        private readonly flowService: FlowService,
+        protected readonly fileService: StyFilesService,
+        protected readonly linkRepo: StyFormFilesRepository,
+        protected readonly createFormService: FormCreateService,
+        protected readonly formmstService: FormmstService,
+        protected readonly repo: FormRepository,
+        protected readonly revRepo: RevRepository,
+        protected readonly deleteFlowService: DeleteFlowStepService,
+        protected readonly flowService: FlowService,
     ) {}
 
     protected fieldname: Partial<Record<string, string>> = {
@@ -40,7 +40,7 @@ export class FormService {
         // Implement the request logic here
         let movedTargets: string[] = [];
         try {
-            const form = await this.createForm(dto, ip);
+            const form = await this.createForm(dto.USER_CREATE, ip);
 
             const owner = await this.revRepo.findOneByCode(dto.OWNERCODE);
 
@@ -49,12 +49,11 @@ export class FormService {
                 ...form,
                 ...dto,
                 OWNER: owner.OWNER,
-                FORM_TYPE: 1
+                FORM_TYPE: 1,
             });
 
             // ตรวจสอบว่าเป็นสารเคมีใหม่หรือไม่ หากไม่ใช่ (NEW_CHEMICAL === 0) ให้ลบ ผู้ไม่เกี่ยวข้องออกจาก flow
             if (dto.NEW_CHEMICAL === 0) {
-                console.log('Deleting flow steps for form:');
                 await this.deleteFlowStep(form, ['04', '05', '06']);
             }
 
@@ -86,10 +85,7 @@ export class FormService {
      * @since 2026-12-01
      * @description สร้างฟอร์มใหม่ในระบบสำหรับสารเคมี
      */
-    protected async createForm(
-        dto: CreateFormDto,
-        ip: string,
-    ): Promise<FormDto> {
+    protected async createForm(empno: string, ip: string): Promise<FormDto> {
         // ดึงข้อมูล form master ของแบบฟอร์ม ST-CHM
         const formmst =
             await this.formmstService.getFormMasterByVaname('ST-CHM');
@@ -100,8 +96,8 @@ export class FormService {
                 NFRMNO: formmst.NNO,
                 VORGNO: formmst.VORGNO,
                 CYEAR: formmst.CYEAR,
-                REQBY: dto.USER_CREATE,
-                INPUTBY: dto.USER_CREATE,
+                REQBY: empno,
+                INPUTBY: empno,
             },
             ip,
         );

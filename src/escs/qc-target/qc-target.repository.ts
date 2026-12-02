@@ -22,4 +22,15 @@ export class QcTargetRepository extends BaseRepository {
     save(dto: SaveQcTargetDto) {
         return this.getRepository(LOSS_TARGET_MASTER).save(dto);
     }
+
+    delete(id: number) {
+        return this.getRepository(LOSS_TARGET_MASTER).delete({ ID: id });
+    }
+
+    getPinLayout(){
+        return this.manager.query(`
+            SELECT *
+            FROM ESCCHKSHT.PIN_LAYOUT
+        `);
+    }
 }

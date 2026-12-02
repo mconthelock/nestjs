@@ -2,13 +2,18 @@ import { Type } from 'class-transformer';
 import { IsInt, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class SaveQcTargetDto {
+    @Type(() => Number)
+    @IsInt()
+    @IsOptional()
+    ID?: number;
+
     @IsString()
     @MaxLength(10)
     SSEC: string;
 
     @Type(() => Number)
     @IsNumber()
-    REJECT_TARGER: number;
+    REJECT_TARGET: number;
 
     @Type(() => Number)
     @IsNumber()

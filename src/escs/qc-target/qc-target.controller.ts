@@ -15,4 +15,15 @@ export class QcTargetController {
   saveMaster(@Body() dto: SaveQcTargetDto) {
     return this.qcTargetService.saveMaster(dto);
   }
+
+  //Delete master
+  @Delete('delete-master/:id')
+  deleteMaster(@Param('id') id: number) {
+    return this.qcTargetService.deleteMaster(id);
+  }
+  
+  @Get('pin-layout')
+  getPinLayout() {
+    return this.qcTargetService.getPinLayout();
+  }
 }

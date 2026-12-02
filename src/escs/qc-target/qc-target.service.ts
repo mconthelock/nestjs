@@ -13,4 +13,12 @@ export class QcTargetService {
   saveMaster(dto: SaveQcTargetDto) {
     return this.qcTargetRepository.save(dto);
   }
+
+  deleteMaster(id: number) {
+    return this.qcTargetRepository.delete(id);
+  }
+  
+  getPinLayout() {
+    return this.qcTargetRepository.getPinLayout();
+  }
 }

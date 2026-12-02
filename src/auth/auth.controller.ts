@@ -130,4 +130,10 @@ export class AuthController {
         const ip = getClientIP(request);
         return { ip };
     }
+
+    @Get('check-ip-test')
+    async checkIpTest(@Req() request: ExpressRequest): Promise<{ ip: string }> {
+        const ip = getClientIP(request);
+        return { ip };
+    }
 }

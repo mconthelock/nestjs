@@ -181,48 +181,44 @@ pipeline {
                             echo "Skipping automatic OXMGR reload..."
                             echo "================================================"
                         } else {
-                            sh '''
-                                ssh -o StrictHostKeyChecking=no Administrator@amecwebtest1 "powershell -NoProfile -Command -" << 'EOF'
-                                $ErrorActionPreference = 'Stop'
-                                $startTime = Get-Date
-                                $env:NODE_ENV = 'development'
-                                Set-Location D:/wwwroot/api
-
-                                tar -xf dist.tar
-                                if ($LASTEXITCODE -ne 0) {
-                                    Write-Host "❌ tar extract failed (exit code: $LASTEXITCODE)"
-                                    exit $LASTEXITCODE
-                                }
-                                Remove-Item -Path dist.tar -Force
-                                $endTime = Get-Date
-                                $duration = ($endTime - $startTime).TotalSeconds
-                                Write-Host '🎉 [END] Extracting files สำเร็จ! ใช้เวลาทั้งหมด:' $duration 'วินาที'
-
-                                $startTimeOxmgr = Get-Date
-                                Write-Host "USER=$env:USERNAME LOCALAPPDATA=$env:LOCALAPPDATA"
-                                where.exe oxmgr
-                                oxmgr status api
-
-                                oxmgr apply oxfile.toml
-                                if ($LASTEXITCODE -ne 0) {
-                                    Write-Host "❌ oxmgr apply failed (exit code: $LASTEXITCODE)"
-                                    exit $LASTEXITCODE
-                                }
-
-                                oxmgr restart api
-                                if ($LASTEXITCODE -ne 0) {
-                                    Write-Host "❌ oxmgr restart failed (exit code: $LASTEXITCODE)"
-                                    exit $LASTEXITCODE
-                                }
-
-                                Start-Sleep -Seconds 2
-                                oxmgr status api
-
-                                $endTimeOxmgr = Get-Date
-                                $durationOxmgr = ($endTimeOxmgr - $startTimeOxmgr).TotalSeconds
-                                Write-Host '🎯 [END] Oxmgr restart สำเร็จ! ใช้เวลาทั้งหมด:' $durationOxmgr 'วินาที'
-                                EOF
-                            '''
+                            sh '''\
+                                |ssh -o StrictHostKeyChecking=no Administrator@amecwebtest1 "powershell -NoProfile -Command -" << 'EOF'
+                                |$ErrorActionPreference = 'Stop'
+                                |$startTime = Get-Date
+                                |$env:NODE_ENV = 'development'
+                                |Set-Location D:/wwwroot/api
+                                |
+                                |tar -xf dist.tar
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ tar extract failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |Remove-Item -Path dist.tar -Force
+                                |$endTime = Get-Date
+                                |$duration = ($endTime - $startTime).TotalSeconds
+                                |Write-Host '🎉 [END] Extracting files สำเร็จ! ใช้เวลาทั้งหมด:' $duration 'วินาที'
+                                |
+                                |$startTimeOxmgr = Get-Date
+                                |oxmgr apply oxfile.toml
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ oxmgr apply failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |
+                                |oxmgr restart api
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ oxmgr restart failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |
+                                |Start-Sleep -Seconds 2
+                                |oxmgr status api
+                                |
+                                |$endTimeOxmgr = Get-Date
+                                |$durationOxmgr = ($endTimeOxmgr - $startTimeOxmgr).TotalSeconds
+                                |Write-Host '🎯 [END] Oxmgr restart สำเร็จ! ใช้เวลาทั้งหมด:' $durationOxmgr 'วินาที'
+                                |EOF
+                            '''.stripMargin()
                         }
                         sh "rm -f dist.tar"
                     }

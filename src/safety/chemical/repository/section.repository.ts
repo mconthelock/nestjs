@@ -7,7 +7,7 @@ import { ORGPOS } from 'src/common/Entities/webform/table/ORGPOS.entity';
 import { User as WebformUser } from 'src/common/Entities/webform/views/AMECUSERALL.entity';
 import { SectionSubscriber } from '../subscriber/section.subscriber';
 import { UpdateChemicalSectionDto } from '../dto/update-chemical-section.dto';
-import { FindOneSectionDto } from '../dto/section.dto';
+import { FindOneSectionDto, FindSectionDto } from '../dto/section.dto';
 
 @Injectable()
 export class SectionRepository extends BaseRepository {
@@ -136,6 +136,19 @@ export class SectionRepository extends BaseRepository {
                 AMEC_SDS_ID,
                 OWNERCODE,
             },
+            relations: ['DETAIL']
+        });
+    }
+
+    find(dto: FindSectionDto, active?: boolean) {
+        const { AMEC_SDS_ID, OWNERCODE } = dto;
+        return this.getRepository(STY_CHEMICAL_SECTION).find({
+            where: {
+                AMEC_SDS_ID,
+                OWNERCODE,
+                ...(active !== undefined ? { STATUS: active ? 1 : 0, MASTER: { STATUS: active ? 1 : 0 } } : {}),
+            },
+            relations: ['DETAIL', 'MASTER']
         });
     }
 }

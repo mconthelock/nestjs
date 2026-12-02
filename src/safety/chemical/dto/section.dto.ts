@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class FindOneSectionDto {
     @IsNotEmpty()
@@ -11,4 +11,16 @@ export class FindOneSectionDto {
     @IsNumber()
     @Type(() => Number)
     AMEC_SDS_ID: number;
+}
+
+export class FindSectionDto {
+    @IsOptional()
+    @IsString()
+    @Type(() => String)
+    OWNERCODE?: string;
+
+    @IsOptional()
+    @IsNumber()
+    @Type(() => Number)
+    AMEC_SDS_ID?: number;
 }

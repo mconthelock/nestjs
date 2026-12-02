@@ -196,7 +196,8 @@ pipeline {
 
                                 \$startTimeOxmgr = Get-Date
                                 oxmgr apply oxfile.toml
-                                oxmgr restart api
+                                oxmgr stop api
+                                oxmgr start api
                                 \$endTimeOxmgr = Get-Date
                                 \$durationOxmgr = (\$endTimeOxmgr - \$startTimeOxmgr).TotalSeconds
                                 Write-Host '🎯 [END] Oxmgr restart สำเร็จ! ใช้เวลาทั้งหมด:' \$durationOxmgr 'วินาที'

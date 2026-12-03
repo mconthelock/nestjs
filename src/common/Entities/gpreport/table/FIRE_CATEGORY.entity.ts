@@ -10,4 +10,7 @@ export class FireCategory {
 
     @Column({ type: 'varchar2' })
     STATUS: string;
+
+    @Column({ type: 'varchar2', length: 31, nullable: true })
+    SHEET_NAME: string | null;
 }

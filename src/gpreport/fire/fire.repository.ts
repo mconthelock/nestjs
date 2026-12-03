@@ -14,7 +14,7 @@ export class FireRepository extends BaseRepository {
 
     activeCategories() {
         return this.getRepository(FireCategory).find({
-            select: { ID: true, DESCRIPTION: true },
+            select: { ID: true, DESCRIPTION: true, SHEET_NAME: true },
             where: { STATUS: '1' },
             order: { ID: 'ASC' },
         });

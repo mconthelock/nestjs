@@ -1,14 +1,28 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import {
+    BadRequestException,
+    Injectable,
+    InternalServerErrorException,
+    NotFoundException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
 import { DatabaseService } from '../shared/database.service';
-import { DataSource } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import * as oracledb from 'oracledb';
+import * as crypto from 'crypto';
+import { PasswordTokens } from 'src/common/Entities/webform/table/PASSWORD_RESET_TOKENS.entity';
+import { UsersService } from 'src/amec/users/users.service';
+import { MailService } from 'src/common/services/mail/mail.service';
 
 @Injectable()
 export class MasterkeyService {
     constructor(
         private jwtService: JwtService,
         private dbService: DatabaseService,
+        @InjectRepository(PasswordTokens, 'mitsuConnection')
+        private readonly passwordTokenRepo: Repository<PasswordTokens>,
+        private readonly usersService: UsersService,
+        private readonly mailService: MailService,
     ) {}
 
     async verify(user: string, pin: string) {
@@ -158,5 +172,173 @@ export class MasterkeyService {
         } finally {
             await this.dbService.closeConnection(hrAdminDataSource, conn);
         }
+    }
+
+    async requestResetPin(
+        empno: string,
+        meta?: { ipAddress?: string; userAgent?: string; resetUrl?: string },
+    ) {
+        const targetEmpno = empno?.trim();
+        if (!targetEmpno) {
+            throw new BadRequestException('empno is required.');
+        }
+
+        const code = await this.dbService.getMasterKey();
+        const targetKey = code.find((k) => k.KEY_OWNER === targetEmpno);
+        if (!targetKey) {
+            throw new NotFoundException(`Master key for ${targetEmpno} not found.`);
+        }
+
+        const user = await this.usersService.findEmp(targetEmpno);
+        const recipientEmail = user?.SRECMAIL?.trim() || process.env.MAIL_ADMIN;
+        if (!recipientEmail) {
+            throw new BadRequestException(`Email for ${targetEmpno} not found.`);
+        }
+
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        const resetTokenExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+        const now = new Date();
+
+        await this.passwordTokenRepo
+            .createQueryBuilder()
+            .update(PasswordTokens)
+            .set({
+                USED_AT: now,
+                STATUS: 'expired',
+                EXPIRES_AT: now,
+            })
+            .where('USER_ID = :userId', { userId: targetEmpno })
+            .andWhere('USED_AT IS NULL')
+            .andWhere('(EXPIRES_AT IS NULL OR EXPIRES_AT > :now)', { now })
+            .execute();
+
+        await this.passwordTokenRepo.save({
+            USER_ID: targetEmpno,
+            EMAIL: recipientEmail,
+            TOKEN_HASH: resetToken,
+            EXPIRES_AT: resetTokenExpiresAt,
+            STATUS: 'pending',
+            IP_ADDRESS: meta?.ipAddress || null,
+            USER_AGENT: meta?.userAgent || null,
+        });
+
+        const defaultBaseUrl = (
+            process.env.APP_HRADMIN ||
+            process.env.APP_FORM ||
+            process.env.APP_HOST ||
+            'http://localhost:3001'
+        ).replace(/\/$/, '');
+        const baseResetUrl = (meta?.resetUrl || `${defaultBaseUrl}/hradmin/reset-pin`).replace(
+            /\/$/,
+            '',
+        );
+        const separator = baseResetUrl.includes('?') ? '&' : '?';
+        const resetLink = `${baseResetUrl}${separator}token=${resetToken}`;
+
+        const recipientName = user?.SNAME || user?.STNAME || targetEmpno;
+        const recipientThaiName = user?.STNAME || user?.SNAME || targetEmpno;
+
+        await this.mailService.sendMail({
+            template: 'hradmin/reset-pin',
+            from: `System Admin <${process.env.MAIL_FROM}>`,
+            to: recipientEmail,
+            subject: 'PIN Code Reset Request',
+            context: {
+                recipientName,
+                recipientThaiName,
+                resetLink,
+                expiresAt: resetTokenExpiresAt.toLocaleString(),
+                companyName: 'AMEC HR Admin System',
+            },
+        });
+
+        return {
+            status: true,
+            message: 'PIN reset email sent',
+            email: recipientEmail,
+            expiresAt: resetTokenExpiresAt,
+        };
+    }
+
+    async confirmResetPin(token: string, newpin: string) {
+        const cleanToken = token?.trim();
+        const cleanNewPin = newpin?.trim();
+        if (!cleanToken) {
+            throw new BadRequestException('token is required.');
+        }
+        if (!cleanNewPin) {
+            throw new BadRequestException('newpin is required.');
+        }
+
+        const tokenRecord = await this.passwordTokenRepo.findOne({
+            where: { TOKEN_HASH: cleanToken },
+        });
+        if (!tokenRecord) {
+            throw new BadRequestException('Invalid reset token.');
+        }
+        if (tokenRecord.USED_AT || tokenRecord.STATUS !== 'pending') {
+            throw new BadRequestException('Reset token has already been used or expired.');
+        }
+
+        const now = new Date();
+        if (tokenRecord.EXPIRES_AT && new Date(tokenRecord.EXPIRES_AT) < now) {
+            await this.passwordTokenRepo.update(
+                { ID: tokenRecord.ID },
+                {
+                    USED_AT: now,
+                    STATUS: 'expired',
+                },
+            );
+            throw new BadRequestException('Reset token has expired.');
+        }
+
+        const code = await this.dbService.getMasterKey();
+        const targetKey = code.find((k) => k.KEY_OWNER === tokenRecord.USER_ID);
+        if (!targetKey) {
+            throw new NotFoundException(`Master key for ${tokenRecord.USER_ID} not found.`);
+        }
+
+        const users = this.dbService.decrypt(targetKey.KEY_CODE);
+        const [pinuser, , pincode, pdfkey, admin, pwd] = users.split(':');
+        const newCredentials = this.dbService.encrypt(
+            `${pinuser}:${cleanNewPin}:${pincode}:${pdfkey}:${admin}:${pwd}`,
+        );
+
+        let hrAdminDataSource: DataSource;
+        let conn: oracledb.Connection;
+        try {
+            const connection = await this.dbService.createConnection(targetKey.KEY_CODE);
+            hrAdminDataSource = connection.hrAdminDataSource;
+            conn = connection.conn;
+
+            await conn.execute(
+                `UPDATE MASTERKEY
+                SET KEY_CODE = :KEY_CODE, KEY_EXPIRE = SYSDATE + 180
+                WHERE KEY_OWNER = :KEY_OWNER`,
+                {
+                    KEY_CODE: newCredentials,
+                    KEY_OWNER: tokenRecord.USER_ID,
+                },
+            );
+            await conn.commit();
+        } catch (error) {
+            console.error('Error resetting Master key:', error);
+            throw new InternalServerErrorException('Failed to reset Master key.');
+        } finally {
+            await this.dbService.closeConnection(hrAdminDataSource, conn);
+        }
+
+        await this.passwordTokenRepo.update(
+            { ID: tokenRecord.ID },
+            {
+                USED_AT: new Date(),
+                STATUS: 'used',
+            },
+        );
+
+        return {
+            status: true,
+            message: 'PIN code has been reset successfully.',
+        };
     }
 }

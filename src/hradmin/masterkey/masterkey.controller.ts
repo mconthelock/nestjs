@@ -93,4 +93,20 @@ export class MasterkeyController {
     async delete(@Request() req, @Body() body: { empno: string }) {
         return await this.keys.deleteMasterKey(req.user.user, body.empno);
     }
+
+    @Post('forgot')
+    @UseGuards(AuthGuard('jwt'))
+    async forgot(@Request() req, @Body() body: { empno?: string; resetUrl?: string }) {
+        const empno = body?.empno || req.user?.user?.users || req.user?.userid;
+        return await this.keys.requestResetPin(empno, {
+            ipAddress: req.clientIp || req.ip,
+            userAgent: req.headers?.['user-agent'],
+            resetUrl: body?.resetUrl,
+        });
+    }
+
+    @Post('reset-pin')
+    async resetPin(@Body() body: { token: string; newpin: string }) {
+        return await this.keys.confirmResetPin(body.token, body.newpin);
+    }
 }

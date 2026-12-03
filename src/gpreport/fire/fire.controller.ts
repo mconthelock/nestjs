@@ -9,6 +9,11 @@ import { SearchFireItemDto } from './dto/search-fire-item.dto';
 export class FireController {
     constructor(private readonly fireService: FireService) {}
 
+    @Get('categories')
+    categories() {
+        return this.fireService.categories();
+    }
+
     @Get('items')
     items() {
         return this.fireService.items();

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { deleteFile } from 'src/common/utils/files.utils';
 import { StyFilesService } from 'src/gpreport/sty-files/sty-files.service';
 import { STY_FILES } from 'src/common/Entities/gpreport/table/STY_FILES.entity';
@@ -31,6 +31,22 @@ export class FormService {
         CHEMICAL_IMAGE: 'CHM_IMAGE',
         LAYOUT_FILE: 'CHM_F_LAYOUT',
     };
+
+    async detail(form: FormDto) {
+        try {
+            const detail = await this.repo.findOneByForm(form);
+            if (!detail) {
+                throw new NotFoundException('Form not found');
+            }
+            return {
+                status: true,
+                message: 'Form retrieved successfully',
+                data: detail,
+            };
+        } catch (error) {
+            throw error;
+        }
+    }
 
     async request(
         dto: CreateFormDto,

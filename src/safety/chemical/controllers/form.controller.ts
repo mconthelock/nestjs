@@ -13,6 +13,7 @@ import { UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 import { getClientIP } from 'src/common/utils/ip.utils';
 import { CreateFormDto, ModifyDto, CancelDto } from '../dto/form.dto';
+import { FormDto } from 'src/webform/form/dto/form.dto';
 
 @Controller('safety/chemical/form')
 export class FormController {
@@ -44,5 +45,10 @@ export class FormController {
     @UseInterceptors(getFileUploadInterceptor())
     cancel(@Body() dto: CancelDto, @Req() req: Request) {
         return this.modifyService.cancel(dto, getClientIP(req));
+    }
+
+    @Post('detail')
+    detail(@Body() form: FormDto){
+        return this.service.detail(form);
     }
 }

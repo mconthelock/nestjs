@@ -1,5 +1,12 @@
-import { Column, Entity, JoinColumn, OneToOne, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    OneToOne,
+    PrimaryColumn,
+} from 'typeorm';
 import { FORM } from '../../webform/table/FORM.entity';
+import { STY_CHEMICAL } from './STY_CHEMICAL.entity';
 
 @Entity({ name: 'STY_CHEMICAL_FORM', schema: 'GPREPORT' })
 export class STY_CHEMICAL_FORM {
@@ -169,10 +176,14 @@ export class STY_CHEMICAL_FORM {
     REASON_CANCEL?: string;
 
     @OneToOne(() => FORM)
-    @JoinColumn({ name: 'NFRMNO', referencedColumnName: 'NFRMNO'})
-    @JoinColumn({ name: 'VORGNO', referencedColumnName: 'VORGNO'})
-    @JoinColumn({ name: 'CYEAR', referencedColumnName: 'CYEAR'})
-    @JoinColumn({ name: 'CYEAR2', referencedColumnName: 'CYEAR2'})
-    @JoinColumn({ name: 'NRUNNO', referencedColumnName: 'NRUNNO'})
+    @JoinColumn({ name: 'NFRMNO', referencedColumnName: 'NFRMNO' })
+    @JoinColumn({ name: 'VORGNO', referencedColumnName: 'VORGNO' })
+    @JoinColumn({ name: 'CYEAR', referencedColumnName: 'CYEAR' })
+    @JoinColumn({ name: 'CYEAR2', referencedColumnName: 'CYEAR2' })
+    @JoinColumn({ name: 'NRUNNO', referencedColumnName: 'NRUNNO' })
     FORM?: FORM;
+
+    @OneToOne(() => STY_CHEMICAL)
+    @JoinColumn({ name: 'AMEC_SDS_ID', referencedColumnName: 'AMEC_SDS_ID' })
+    MASTER?: STY_CHEMICAL;
 }

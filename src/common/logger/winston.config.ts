@@ -23,7 +23,9 @@ function resolveLogDir(): string {
     const targetDir = path.join(normalizedBaseDir, hostName);
 
     try {
-        fs.mkdirSync(targetDir, { recursive: true });
+        if (!fs.existsSync(targetDir)) {
+            fs.mkdirSync(targetDir, { recursive: true });
+        }
         fs.accessSync(targetDir, fs.constants.W_OK);
         return targetDir;
     } catch (error) {

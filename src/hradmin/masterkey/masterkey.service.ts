@@ -16,6 +16,7 @@ import { MailService } from 'src/common/services/mail/mail.service';
 
 @Injectable()
 export class MasterkeyService {
+    private assetsDir: string;
     constructor(
         private jwtService: JwtService,
         private dbService: DatabaseService,
@@ -237,10 +238,10 @@ export class MasterkeyService {
 
         const recipientName = user?.SNAME || user?.STNAME || targetEmpno;
         const recipientThaiName = user?.STNAME || user?.SNAME || targetEmpno;
-
+        this.assetsDir = process.env.ASSETS_DIR || 'src/common/services/mail/templates/assets';
         await this.mailService.sendMail({
-            template: 'hradmin/reset-pin',
-            from: `System Admin <${process.env.MAIL_FROM}>`,
+            template: 'gpreport/pin-code/forgot',
+            from: `HR System Admin <${process.env.MAIL_FROM}>`,
             to: recipientEmail,
             subject: 'PIN Code Reset Request',
             context: {
@@ -250,6 +251,13 @@ export class MasterkeyService {
                 expiresAt: resetTokenExpiresAt.toLocaleString(),
                 companyName: 'AMEC HR Admin System',
             },
+            attachments: [
+                {
+                    filename: 'webflow-logo.png',
+                    path: `${this.assetsDir}/webflow-logo.png`,
+                    cid: 'brand-logo',
+                },
+            ],
         });
 
         return {

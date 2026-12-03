@@ -48,7 +48,7 @@ export class CmSmRepository extends BaseRepository {
             where: {
                 INQTY: Not('New construction'),
             },
-            take: 50,
+            // take: 50,
             order: {
                 RECDT: 'DESC',
             },

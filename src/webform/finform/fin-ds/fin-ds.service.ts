@@ -300,7 +300,6 @@ export class FinDsService {
                         CEXTDATA: '01',
                     },
                     CSTEPST: '3',
-                    VAPVNO: "92077"
                 });
             }
 

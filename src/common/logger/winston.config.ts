@@ -1,4 +1,6 @@
 import * as winston from 'winston';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import stripAnsi from 'strip-ansi'; // npm i strip-ansi
 import chalk from 'chalk';
@@ -6,10 +8,34 @@ import { requestNamespace } from '../../middleware/request-id.middleware';
 import { shouldIgnoreEndpoint } from './logger-ignore.config';
 const DailyRotateFile = require('winston-daily-rotate-file');
 const configuredLogDir = process.env.LOGGER_DIR?.trim();
+const fallbackLogDir = path.resolve(process.cwd(), 'logs');
 
-const logDir = configuredLogDir
-    ? path.win32.normalize(configuredLogDir)
-    : path.resolve(process.cwd(), 'logs');
+function resolveLogDir(): string {
+    if (!configuredLogDir) {
+        return fallbackLogDir;
+    }
+
+    const normalizedBaseDir =
+        process.platform === 'win32'
+            ? path.win32.normalize(configuredLogDir)
+            : path.normalize(configuredLogDir);
+    const hostName = os.hostname().replace(/[^a-zA-Z0-9._-]/g, '_');
+    const targetDir = path.join(normalizedBaseDir, hostName);
+
+    try {
+        fs.mkdirSync(targetDir, { recursive: true });
+        fs.accessSync(targetDir, fs.constants.W_OK);
+        return targetDir;
+    } catch (error) {
+        console.warn(
+            `[Winston] Cannot access LOGGER_DIR "${targetDir}" (${error instanceof Error ? error.message : String(error)}). Falling back to "${fallbackLogDir}".`,
+        );
+        fs.mkdirSync(fallbackLogDir, { recursive: true });
+        return fallbackLogDir;
+    }
+}
+
+const logDir = resolveLogDir();
 console.log('Winston log directory:', logDir);
 
 const addRequestId = winston.format((info) => {

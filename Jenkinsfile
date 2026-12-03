@@ -205,6 +205,22 @@ pipeline {
                                 |    exit $LASTEXITCODE
                                 |}
                                 |
+                                |oxmgr stop api
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ oxmgr stop failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |
+                                |$orphanPids = @(Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+                                |foreach ($p in $orphanPids) {
+                                |    if (-not $p) { continue }
+                                |    $proc = Get-Process -Id $p -ErrorAction SilentlyContinue
+                                |    if ($proc -and $proc.ProcessName -eq 'node') {
+                                |        Write-Host "⚠️ Killing orphaned node.exe (PID: $p) still holding port 3001"
+                                |        Stop-Process -Id $p -Force
+                                |    }
+                                |}
+                                |
                                 |oxmgr restart api
                                 |if ($LASTEXITCODE -ne 0) {
                                 |    Write-Host "❌ oxmgr restart failed (exit code: $LASTEXITCODE)"

@@ -72,6 +72,7 @@ export class CreateFormDto {
 
 export class ModifyDto extends PickType(CreateFormDto, [
     'AMEC_SDS_ID',
+    'CHEMICAL_NAME',
     'OWNERCODE',
     'USED_FOR',
     'USED_AREA',
@@ -88,7 +89,10 @@ export class ModifyDto extends PickType(CreateFormDto, [
 
 export class CancelDto extends PickType(ModifyDto, [
     'AMEC_SDS_ID',
+    'CHEMICAL_NAME',
     'OWNERCODE',
+    'USED_FOR',
+    'USED_AREA',
     'USER_CREATE',
 ] as const) {
     @IsNotEmpty()

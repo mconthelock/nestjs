@@ -263,14 +263,7 @@ export class FinDsService {
                         CSTEPNO: step,
                     });
                 }
-                await this.flowservice.updateFlow({
-                    condition: {
-                        ...form,
-                        CEXTDATA: '01',
-                    },
-                    CSTEPST: '3',
-                    VAPVNO: '92077',
-                });
+                await this.flowservice.resetFlow(form);
             }
 
             const headData = {

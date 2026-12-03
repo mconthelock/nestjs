@@ -1,6 +1,6 @@
 [[apps]]
 name = "api"
-command = "node --inspect ./dist/src/main.js"
+command = "node ./dist/src/main.js"
 cwd = "D:/wwwroot/api"
 restart_policy = "always"
 kill_timeout = 5000

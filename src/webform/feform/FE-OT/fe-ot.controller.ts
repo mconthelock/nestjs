@@ -8,26 +8,36 @@ import {
     Patch,
     Post,
     Req,
+    Res,
+    UploadedFile,
     UseInterceptors,
 } from '@nestjs/common';
-import { UseForceTransaction, UseTransaction } from 'src/common/decorator/transaction.decorator';
-import { CreatefeotDetails } from './dto/create-fe-ot.dto';
+import {
+    UseForceTransaction,
+    UseTransaction,
+} from 'src/common/decorator/transaction.decorator';
+import {
+    CreatefeotDetails,
+    CreateFileOTDto,
+} from './dto/create-fe-ot.dto';
 import { getClientIP } from 'src/common/utils/ip.utils';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { FEOTService } from './fe-ot.service';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
-import { UpdatefeotDto } from './dto/update-fe-ot.dto';
+import { UpdatefeotDto, UpdateFEOTRequests } from './dto/update-fe-ot.dto';
 
 @Controller('feform/fe-ot')
 export class FEOTController {
     constructor(private readonly feotService: FEOTService) {}
 
     @Post()
-    @UseTransaction('webformConnection')
-    @UseInterceptors(getFileUploadInterceptor())
-    create(@Body() dto: CreatefeotDetails, @Req() req: Request) {
-        const ip = getClientIP(req);
-        return this.feotService.create(dto, ip);
+    @UseTransaction('mitsuConnection')
+    @UseInterceptors(getFileUploadInterceptor('attachfile'))
+    create(
+        @Body() dto: CreatefeotDetails,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        return this.feotService.create(dto, file);
     }
 
     @Get('/:planyear/:planmonth/:sempno')
@@ -43,9 +53,20 @@ export class FEOTController {
         });
     }
 
+    @Get('/:planyear/:planmonth')
+    getDataOTall(
+        @Param('planyear') planyear: number,
+        @Param('planmonth') planmonth: number,
+    ) {
+        return this.feotService.getDataOTall({
+            PLANYEAR: planyear,
+            PLANMONTH: planmonth,
+        });
+    }
+
     @Get()
-    getDataOTall(){
-        return this.feotService.getDataOTall();
+    getshowdataOT()  {
+        return this.feotService.getshowdataOT();
     }
 
     @Delete('/:planyear/:planmonth/:sempno/:wdate')
@@ -64,9 +85,82 @@ export class FEOTController {
     }
 
     @Patch('/update')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
-        update(@Body() dto: UpdatefeotDto, @Req() req: Request) {
-            return this.feotService.update(dto, getClientIP(req));
-        }
+    @UseInterceptors(getFileUploadInterceptor('attachfile'))
+    update(
+        @Body() dto: UpdatefeotDto,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        console.log('dto', dto);
+        console.log('file', file);
+        return this.feotService.update(dto, file);
+    }
+
+    @Get('/:planyear/:planmonth/:sempno/:workdate/download')
+    download(
+        @Param('planyear', ParseIntPipe) planyear: number,
+        @Param('planmonth', ParseIntPipe) planmonth: number,
+        @Param('sempno') sempno: string,
+        @Param('workdate') workdate: string,
+        @Res() res: Response,
+    ) {
+        return this.feotService.download(
+            {
+                PLANYEAR: planyear,
+                PLANMONTH: planmonth,
+                SEMPNO: sempno,
+                WORKDATE: workdate,
+            },
+            res,
+        );
+    }
+
+    @Post('/createForm')
+    @UseTransaction('mitsuConnection')
+    createForm(@Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.feotService.createForm(ip);
+    }
+
+    @Get('/:fno/:orgno/:cyear/:cyear2/:nrunno')
+    findOne(
+        @Param('fno') fno: number,
+        @Param('orgno') orgno: string,
+        @Param('cyear') cyear: string,
+        @Param('cyear2') cyear2: string,
+        @Param('nrunno') nrunno: number,
+    ) {
+        return this.feotService.findOne({
+            NFRMNO: fno,
+            VORGNO: orgno,
+            CYEAR: cyear,
+            CYEAR2: cyear2,
+            NRUNNO: nrunno,
+        });
+    }
+
+    @Patch('/updateotrequest')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    updateRequest(@Body() dto: UpdateFEOTRequests, @Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.feotService.doaction(dto, ip);
+    }
+
+    @Post('/uploadfile')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    @UseInterceptors(getFileUploadInterceptor('upfile'))
+    uploadfileOT(
+        @Body() dto: CreateFileOTDto,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        return this.feotService.uploadfileOT(dto, file);
+    }
+
+    @Delete('/deleteAttachmentRecord/:fileId')
+    deletefileOTrequest(@Param('fileId', ParseIntPipe) fileId: number) {
+        return this.feotService.deleteAttachmentRecord(fileId);
+    }
 }

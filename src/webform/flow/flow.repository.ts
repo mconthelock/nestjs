@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { BaseRepository } from 'src/common/repositories/base-repository';
-import { DataSource, In, Not } from 'typeorm';
+import { Brackets, DataSource, In, Not } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { UpdateFlowDto } from './dto/update-flow.dto';
 import { SearchFlowDto } from './dto/search-flow.dto';
@@ -9,10 +9,16 @@ import { CreateFlowDto } from './dto/create-flow.dto';
 import { FormDto } from '../form/dto/form.dto';
 import { empnoFormDto } from '../form/dto/empno-form.dto';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
+import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
+import { STEPMST } from 'src/common/Entities/webform/table/STEPMST.entity';
+import { EMAILACK } from 'src/common/Entities/webform/table/EMAILACK.entity';
+import { AEmployee } from 'src/common/Entities/amec/table/AEMPLOYEE.entity';
+import { PPOSITION } from 'src/common/Entities/amec/table/PPOSITION.entity';
+import { AMECUSERALL } from 'src/common/Entities/amec/views/AMECUSERALL.entity';
 
 @Injectable()
 export class FlowRepository extends BaseRepository {
-    constructor(@InjectDataSource('webformConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 
@@ -95,8 +101,7 @@ export class FlowRepository extends BaseRepository {
                 }
             } else if (key === 'fields') {
                 const select = getSafeFields(dto.fields, this.FLOW_FIELDS);
-                select.length > 0 &&
-                    query.select(select.map((f) => `flow.${f}`));
+                select.length > 0 && query.select(select.map((f) => `flow.${f}`));
             } else {
                 query.andWhere(`flow.${key} = :${key}`, { [key]: dto[key] });
             }
@@ -122,34 +127,116 @@ export class FlowRepository extends BaseRepository {
         // );
         return this.manager.getRepository(FLOW).query(
             `
-            SELECT  F.LV AS "LEVEL", F.CSTEPNO, F.CSTEPNEXTNO, F.CSTEPST, F.CEXTDATA, F.CTYPE, F.VAPVNO, E.SRECMAIL, 
-                    F.NFRMNO, F.VORGNO, F.CYEAR, F.CYEAR2, F.NRUNNO, E.SNAME, S.VNAME, 
+            SELECT  F.LV AS "LEVEL", F.CSTEPNO, F.CSTEPNEXTNO, F.CSTEPST, F.CEXTDATA, F.CTYPE, F.VAPVNO, E.SRECMAIL,
+                    F.NFRMNO, F.VORGNO, F.CYEAR, F.CYEAR2, F.NRUNNO, E.SNAME, S.VNAME,
                     F.DAPVDATE, F.CAPVTIME, F.VREMARK, F.VREPNO, F.VREALAPV
             FROM (
                 SELECT LEVEL AS LV, FLOW.*
-                FROM FLOW
+                FROM WEBFORM.FLOW
                 START WITH
-                    NFRMNO = :1 
-                    AND VORGNO = :2 
-                    AND CYEAR = :3 
-                    AND CYEAR2 = :4 
-                    AND NRUNNO = :5 
+                    NFRMNO = :1
+                    AND VORGNO = :2
+                    AND CYEAR = :3
+                    AND CYEAR2 = :4
+                    AND NRUNNO = :5
                     AND CSTART = '1'
                 CONNECT BY
-                    NFRMNO = prior NFRMNO 
-                    AND VORGNO = prior VORGNO 
-                    AND CYEAR = prior CYEAR 
-                    AND CYEAR2 = prior CYEAR2 
-                    AND NRUNNO = prior NRUNNO  
+                    NFRMNO = prior NFRMNO
+                    AND VORGNO = prior VORGNO
+                    AND CYEAR = prior CYEAR
+                    AND CYEAR2 = prior CYEAR2
+                    AND NRUNNO = prior NRUNNO
                     AND CSTEPNO = PRIOR CSTEPNEXTNO
             ) F
             JOIN AMEC.AEMPLOYEE E ON E.SEMPNO = F.VAPVNO
             JOIN AMEC.PPOSITION P ON P.SPOSCODE = E.SPOSCODE
-            JOIN STEPMST S ON F.CSTEPNO = S.CNO
+            JOIN WEBFORM.STEPMST S ON F.CSTEPNO = S.CNO
             ORDER BY F.LV
         `,
             [form.NFRMNO, form.VORGNO, form.CYEAR, form.CYEAR2, form.NRUNNO],
         );
+    }
+
+    async getFlowTreeNosql(form: FormDto) {
+        const rows = await this.getRepository(FLOW)
+            .createQueryBuilder('F')
+            .innerJoin(AEmployee, 'E', 'E.SEMPNO = F.VAPVNO')
+            .innerJoin(PPOSITION, 'P', 'P.SPOSCODE = E.SPOSCODE')
+            .innerJoin(STEPMST, 'S', 'F.CSTEPNO = S.CNO')
+            .select([
+                'F.CSTEPNO AS CSTEPNO',
+                'F.CSTEPNEXTNO AS CSTEPNEXTNO',
+                'F.CSTEPST AS CSTEPST',
+                'F.CEXTDATA AS CEXTDATA',
+                'F.CTYPE AS CTYPE',
+                'F.VAPVNO AS VAPVNO',
+                'E.SRECMAIL AS SRECMAIL',
+                'F.NFRMNO AS NFRMNO',
+                'F.VORGNO AS VORGNO',
+                'F.CYEAR AS CYEAR',
+                'F.CYEAR2 AS CYEAR2',
+                'F.NRUNNO AS NRUNNO',
+                'E.SNAME AS SNAME',
+                'S.VNAME AS VNAME',
+                'F.DAPVDATE AS DAPVDATE',
+                'F.CAPVTIME AS CAPVTIME',
+                'F.VREMARK AS VREMARK',
+                'F.VREPNO AS VREPNO',
+                'F.VREALAPV AS VREALAPV',
+                'F.CSTART AS CSTART',
+            ])
+            .where('F.NFRMNO = :NFRMNO', { NFRMNO: form.NFRMNO })
+            .andWhere('F.VORGNO = :VORGNO', { VORGNO: form.VORGNO })
+            .andWhere('F.CYEAR = :CYEAR', { CYEAR: form.CYEAR })
+            .andWhere('F.CYEAR2 = :CYEAR2', { CYEAR2: form.CYEAR2 })
+            .andWhere('F.NRUNNO = :NRUNNO', { NRUNNO: form.NRUNNO })
+            .getRawMany();
+
+        if (rows.length === 0) {
+            return [];
+        }
+
+        const byStep = new Map<string, any[]>();
+        for (const row of rows) {
+            const list = byStep.get(row.CSTEPNO) ?? [];
+            list.push(row);
+            byStep.set(row.CSTEPNO, list);
+        }
+
+        const startSteps = Array.from(
+            new Set(rows.filter((r) => r.CSTART === '1').map((r) => r.CSTEPNO)),
+        );
+
+        const result: any[] = [];
+        const visitedSteps = new Set<string>();
+        const queue: Array<{ stepNo: string; level: number }> = startSteps.map((stepNo) => ({
+            stepNo,
+            level: 1,
+        }));
+
+        while (queue.length > 0) {
+            const { stepNo, level } = queue.shift()!;
+            if (!stepNo || visitedSteps.has(stepNo)) continue;
+            visitedSteps.add(stepNo);
+
+            const stepRows = byStep.get(stepNo) ?? [];
+            const nextSteps = new Set<string>();
+            for (const row of stepRows) {
+                const { CSTART, ...rest } = row;
+                result.push({
+                    LEVEL: level,
+                    ...rest,
+                });
+                if (row.CSTEPNEXTNO && !visitedSteps.has(row.CSTEPNEXTNO)) {
+                    nextSteps.add(row.CSTEPNEXTNO);
+                }
+            }
+            for (const nextStep of nextSteps) {
+                queue.push({ stepNo: nextStep, level: level + 1 });
+            }
+        }
+
+        return result;
     }
 
     async getEmpFlowStepReady(form: empnoFormDto) {
@@ -206,57 +293,99 @@ export class FlowRepository extends BaseRepository {
             .getMany();
     }
 
+    private parseApvDate(value: Date | string | null | undefined): Date | null {
+        if (!value) return null;
+        if (value instanceof Date) return value;
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+        if (match) {
+            return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+        }
+        const parsed = new Date(value);
+        return isNaN(parsed.getTime()) ? null : parsed;
+    }
+
     async doactionUpdateFlow(flow: any, params: any, excludeOtherStepsWithTag?: string) {
         // UPDATE APPROVAL STATUS
-        let apvClause: string = '';
-        params.stepNo = flow.CSTEPNO;
-        if (
-            flow.CAPVTYPE == this.APV_TYPE_SINGLE &&
-            flow.CAPPLYALL == this.APPLY_ALL_NONE
-        ) {
-            apvClause = `and CSTEPNO = :stepNo`;
+        const stepNo = flow.CSTEPNO;
+        const qb = this.getRepository(FLOW)
+            .createQueryBuilder()
+            .update(FLOW)
+            .set({
+                CAPVSTNO: params.whatAction,
+                CSTEPST: params.stepAction,
+                DAPVDATE: this.parseApvDate(params.DAPVDATE),
+                CAPVTIME: params.CAPVTIME,
+                VREMARK: params.VREMARK,
+                VREMOTE: params.VREMOTE,
+                VREALAPV: params.VREALAPV,
+            })
+            .where('NFRMNO = :NFRMNO', { NFRMNO: params.NFRMNO })
+            .andWhere('VORGNO = :VORGNO', { VORGNO: params.VORGNO })
+            .andWhere('CYEAR = :CYEAR', { CYEAR: params.CYEAR })
+            .andWhere('CYEAR2 = :CYEAR2', { CYEAR2: params.CYEAR2 })
+            .andWhere('NRUNNO = :NRUNNO', { NRUNNO: params.NRUNNO })
+            .andWhere('CAPVSTNO = :CAPVSTNO', { CAPVSTNO: params.CAPVSTNO });
+
+        if (flow.CAPVTYPE == this.APV_TYPE_SINGLE && flow.CAPPLYALL == this.APPLY_ALL_NONE) {
+            qb.andWhere('CSTEPNO = :stepNo', { stepNo });
         } else if (
             flow.CAPVTYPE == this.APV_TYPE_SINGLE &&
             (flow.CAPPLYALL == this.APPLY_ALL_APV ||
                 flow.CAPPLYALL == this.APPLY_ALL_REJ ||
                 flow.CAPPLYALL == this.APPLY_ALL_BOTH)
         ) {
-            apvClause = `and (CSTEPNO = :stepNo or (VAPVNO = :apv1 or VREPNO = :rep1))`;
-            params = {
-                ...params,
-                apv1: params.VREALAPV,
-                rep1: params.VREALAPV,
-            };
+            qb.andWhere(
+                new Brackets((qb2) => {
+                    qb2.where('CSTEPNO = :stepNo', { stepNo }).orWhere(
+                        '(VAPVNO = :apv1 OR VREPNO = :rep1)',
+                        {
+                            apv1: params.VREALAPV,
+                            rep1: params.VREALAPV,
+                        },
+                    );
+                }),
+            );
         } else if (
             flow.CAPVTYPE == this.APV_TYPE_MULTIPLE_CO &&
             flow.CAPPLYALL == this.APPLY_ALL_NONE
         ) {
-            apvClause = `and ((VAPVNO = :apv1 or VREPNO = :rep1) and CSTEPNO = :stepNo)`;
-            params = {
-                ...params,
-                apv1: params.VREALAPV,
-                rep1: params.VREALAPV,
-            };
+            qb.andWhere(
+                new Brackets((qb2) => {
+                    qb2.where('(VAPVNO = :apv1 OR VREPNO = :rep1)', {
+                        apv1: params.VREALAPV,
+                        rep1: params.VREALAPV,
+                    }).andWhere('CSTEPNO = :stepNo', { stepNo });
+                }),
+            );
         } else if (
             flow.CAPVTYPE == this.APV_TYPE_MULTIPLE_CO &&
-            (flow.CAPPLYALL == this.APPLY_ALL_APV ||
-                flow.CAPPLYALL == this.APPLY_ALL_BOTH)
+            (flow.CAPPLYALL == this.APPLY_ALL_APV || flow.CAPPLYALL == this.APPLY_ALL_BOTH)
         ) {
-            apvClause = `and ((VAPVNO = :apv1 or VREPNO = :rep1) or (CSTEPNO = :stepNo and (VAPVNO = :apv2 or VREPNO = :rep2)))`;
-            params = {
-                ...params,
-                apv1: params.VREALAPV,
-                rep1: params.VREALAPV,
-                apv2: params.VREALAPV,
-                rep2: params.VREALAPV,
-            };
+            qb.andWhere(
+                new Brackets((qb2) => {
+                    qb2.where('(VAPVNO = :apv1 OR VREPNO = :rep1)', {
+                        apv1: params.VREALAPV,
+                        rep1: params.VREALAPV,
+                    }).orWhere('(CSTEPNO = :stepNo AND (VAPVNO = :apv2 OR VREPNO = :rep2))', {
+                        stepNo,
+                        apv2: params.VREALAPV,
+                        rep2: params.VREALAPV,
+                    });
+                }),
+            );
         }
+
         if (excludeOtherStepsWithTag) {
-            apvClause += ` and (CSTEPNO = :stepNo or NVL(TRIM(CEXTDATA), ' ') <> :excludedStepTag)`;
-            params = { ...params, excludedStepTag: excludeOtherStepsWithTag };
+            qb.andWhere(
+                "(CSTEPNO = :stepNo OR COALESCE(TRIM(CEXTDATA), ' ') <> :excludedStepTag)",
+                {
+                    stepNo,
+                    excludedStepTag: excludeOtherStepsWithTag,
+                },
+            );
         }
-        const sql = `UPDATE FLOW SET CAPVSTNO = :whatAction, CSTEPST = :stepAction, DAPVDATE = TO_DATE(:DAPVDATE, 'YYYY-MM-DD'), CAPVTIME = :CAPVTIME, VREMARK = :VREMARK, VREMOTE = :VREMOTE, VREALAPV = :VREALAPV WHERE NFRMNO = :NFRMNO AND VORGNO = :VORGNO AND CYEAR = :CYEAR AND CYEAR2 = :CYEAR2 AND NRUNNO = :NRUNNO AND CAPVSTNO = :CAPVSTNO ${apvClause}`;
-        return this.manager.query(sql, params);
+
+        return qb.execute();
     }
 
     async updateStepNextStatus(form: FormDto, stepNext: string) {
@@ -290,11 +419,7 @@ export class FlowRepository extends BaseRepository {
 
     async getStepNextNo(
         form: FormDto,
-        {
-            cextdata,
-            step,
-            start,
-        }: { cextdata?: string; step?: string; start?: string },
+        { cextdata, step, start }: { cextdata?: string; step?: string; start?: string },
     ) {
         const where = {
             NFRMNO: form.NFRMNO,
@@ -404,11 +529,7 @@ export class FlowRepository extends BaseRepository {
                 CYEAR2: form.CYEAR2,
                 NRUNNO: form.NRUNNO,
                 CAPVSTNO: this.APV_NONE,
-                CSTEPST: In([
-                    this.STEP_NORMAL,
-                    this.STEP_WAIT,
-                    this.STEP_READY,
-                ]),
+                CSTEPST: In([this.STEP_NORMAL, this.STEP_WAIT, this.STEP_READY]),
             },
             { CAPVSTNO: this.APV_REJECT, CSTEPST: this.STEP_SKIP },
         );
@@ -663,22 +784,22 @@ export class FlowRepository extends BaseRepository {
 
     async updateStepNextExeToNormal(form: FormDto, cextdata: string) {
         const sql = `
-            UPDATE FLOW f 
-            SET f.CSTEPST = :stepNormal, f.VREALAPV = '', f.CAPVSTNO = :apvNone, f.DAPVDATE = '', f.CAPVTIME = '' 
-            WHERE (f.NFRMNO, f.VORGNO, f.CYEAR, f.CYEAR2, f.NRUNNO, f.CSTEPNO, f.CEXTDATA) 
+            UPDATE WEBFORM.FLOW f
+            SET f.CSTEPST = :stepNormal, f.VREALAPV = '', f.CAPVSTNO = :apvNone, f.DAPVDATE = '', f.CAPVTIME = ''
+            WHERE (f.NFRMNO, f.VORGNO, f.CYEAR, f.CYEAR2, f.NRUNNO, f.CSTEPNO, f.CEXTDATA)
             IN (
-                SELECT NFRMNO, VORGNO, CYEAR, CYEAR2, NRUNNO, CSTEPNO, CEXTDATA 
-                FROM FLOW 
-                START WITH  
-                    CEXTDATA = :cextdata AND NFRMNO = :NFRMNO 
-                    AND VORGNO = :VORGNO AND CYEAR = :CYEAR 
-                    AND CYEAR2 = :CYEAR2 AND NRUNNO = :NRUNNO 
-                CONNECT BY 
-                    NFRMNO = PRIOR NFRMNO 
-                    AND VORGNO = PRIOR VORGNO 
-                    AND CYEAR = PRIOR CYEAR 
-                    AND CYEAR2 = PRIOR CYEAR2 
-                    AND NRUNNO = PRIOR NRUNNO 
+                SELECT NFRMNO, VORGNO, CYEAR, CYEAR2, NRUNNO, CSTEPNO, CEXTDATA
+                FROM WEBFORM.FLOW
+                START WITH
+                    CEXTDATA = :cextdata AND NFRMNO = :NFRMNO
+                    AND VORGNO = :VORGNO AND CYEAR = :CYEAR
+                    AND CYEAR2 = :CYEAR2 AND NRUNNO = :NRUNNO
+                CONNECT BY
+                    NFRMNO = PRIOR NFRMNO
+                    AND VORGNO = PRIOR VORGNO
+                    AND CYEAR = PRIOR CYEAR
+                    AND CYEAR2 = PRIOR CYEAR2
+                    AND NRUNNO = PRIOR NRUNNO
                     AND CSTEPNO = PRIOR CSTEPNEXTNO
             )`;
         const params = {
@@ -689,6 +810,69 @@ export class FlowRepository extends BaseRepository {
         };
 
         return await this.execSql(sql, params);
+    }
+
+    async updateStepNextExeToNormalNosql(form: FormDto, cextdata: string) {
+        const rows = await this.getRepository(FLOW).find({
+            select: {
+                CSTEPNO: true,
+                CSTEPNEXTNO: true,
+                CEXTDATA: true,
+            },
+            where: {
+                NFRMNO: form.NFRMNO,
+                VORGNO: form.VORGNO,
+                CYEAR: form.CYEAR,
+                CYEAR2: form.CYEAR2,
+                NRUNNO: form.NRUNNO,
+            },
+        });
+
+        const byStep = new Map<string, FLOW[]>();
+        for (const row of rows) {
+            const list = byStep.get(row.CSTEPNO) ?? [];
+            list.push(row);
+            byStep.set(row.CSTEPNO, list);
+        }
+
+        const queue = Array.from(
+            new Set(rows.filter((r) => r.CEXTDATA === cextdata).map((r) => r.CSTEPNO)),
+        );
+        const visitedSteps = new Set<string>();
+
+        while (queue.length > 0) {
+            const stepNo = queue.shift()!;
+            if (!stepNo || visitedSteps.has(stepNo)) continue;
+            visitedSteps.add(stepNo);
+
+            for (const row of byStep.get(stepNo) ?? []) {
+                if (row.CSTEPNEXTNO && !visitedSteps.has(row.CSTEPNEXTNO)) {
+                    queue.push(row.CSTEPNEXTNO);
+                }
+            }
+        }
+
+        if (visitedSteps.size === 0) {
+            return;
+        }
+
+        return await this.getRepository(FLOW).update(
+            {
+                NFRMNO: form.NFRMNO,
+                VORGNO: form.VORGNO,
+                CYEAR: form.CYEAR,
+                CYEAR2: form.CYEAR2,
+                NRUNNO: form.NRUNNO,
+                CSTEPNO: In(Array.from(visitedSteps)),
+            },
+            {
+                CSTEPST: this.STEP_NORMAL,
+                VREALAPV: '',
+                CAPVSTNO: this.APV_NONE,
+                DAPVDATE: null,
+                CAPVTIME: '',
+            },
+        );
     }
 
     async updateStepExeToReady(form: FormDto, cextdata: string) {
@@ -763,6 +947,64 @@ export class FlowRepository extends BaseRepository {
         //     params,
         //     'Update Step Next Exe To Step Wait',
         // );
+    }
+
+    async getNameReq(form: FormDto) {
+        return await this.getRepository(FORM)
+            .createQueryBuilder('f')
+            .innerJoin(AMECUSERALL, 'a', 'a.SEMPNO = f.VREQNO')
+            .select(['a.SNAME AS SNAME', 'a.SRECMAIL AS SRECMAIL'])
+            .where('f.NFRMNO = :NFRMNO', { NFRMNO: form.NFRMNO })
+            .andWhere('f.VORGNO = :VORGNO', { VORGNO: form.VORGNO })
+            .andWhere('f.CYEAR = :CYEAR', { CYEAR: form.CYEAR })
+            .andWhere('f.CYEAR2 = :CYEAR2', { CYEAR2: form.CYEAR2 })
+            .andWhere('f.NRUNNO = :NRUNNO', { NRUNNO: form.NRUNNO })
+            .getRawMany();
+    }
+
+    async getEmailApvNext(form: FormDto, stepNo?: string) {
+        const where: Record<string, any> = {
+            NFRMNO: form.NFRMNO,
+            VORGNO: form.VORGNO,
+            CYEAR: form.CYEAR,
+            CYEAR2: form.CYEAR2,
+            NRUNNO: form.NRUNNO,
+        };
+        if (stepNo) {
+            where.CSTEPNO = stepNo;
+        } else {
+            where.CSTEPST = this.STEP_READY;
+        }
+
+        const readyFlows = await this.getRepository(FLOW).find({
+            select: {
+                VAPVNO: true,
+                VREPNO: true,
+            },
+            where,
+        });
+
+        const empNos = Array.from(
+            new Set(
+                readyFlows
+                    .flatMap((f) => [f.VAPVNO, f.VREPNO])
+                    .filter((empNo): empNo is string => Boolean(empNo)),
+            ),
+        );
+
+        if (empNos.length === 0) {
+            return [];
+        }
+
+        return await this.getRepository(EMAILACK)
+            .createQueryBuilder('e')
+            .select('DISTINCT e.VEMAIL', 'VEMAIL')
+            .where('e.NFRMNO = :NFRMNO', { NFRMNO: form.NFRMNO })
+            .andWhere('e.VORGNO = :VORGNO', { VORGNO: form.VORGNO })
+            .andWhere('e.CYEAR = :CYEAR', { CYEAR: form.CYEAR })
+            .andWhere('e.VEMPNO IN (:...empNos)', { empNos })
+            .andWhere('e.CSTNO = :cstno', { cstno: '1' })
+            .getRawMany();
     }
 
     async execSql(sql: string, params: any) {

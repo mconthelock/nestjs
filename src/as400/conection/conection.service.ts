@@ -3,8 +3,8 @@ import * as odbc from 'odbc';
 
 @Injectable()
 export class ConectionService {
-    private connection: odbc.Connection;
-    private isConnecting = false;
+    private connection: odbc.Connection | null = null;
+    private connectPromise: Promise<odbc.Connection> | null = null;
 
     private getConnectionConfig(): string {
         const dsn = process.env.AS400_ODBC_DSN;
@@ -12,8 +12,7 @@ export class ConectionService {
             return `DSN=${dsn};UID=${process.env.AS400_USER || ''};PWD=${process.env.AS400_PASSWORD || ''}`;
         }
 
-        const driver =
-            process.env.AS400_ODBC_DRIVER || 'iSeries Access ODBC Driver';
+        const driver = process.env.AS400_ODBC_DRIVER || 'iSeries Access ODBC Driver';
         const system = process.env.AS400_HOST || 'AMEC400';
         const uid = process.env.AS400_USER || 'OGGUSER';
         const pwd = process.env.AS400_PASSWORD || 'OGGUSER';
@@ -40,74 +39,71 @@ export class ConectionService {
         await this.close();
     }
 
-    private async connect(): Promise<void> {
-        if (this.isConnecting) {
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            return;
+    private async connect(): Promise<odbc.Connection> {
+        if (this.connectPromise) {
+            return this.connectPromise;
         }
 
-        try {
-            this.isConnecting = true;
-            this.connection = await odbc.connect(this.getConnectionConfig());
-            console.log('✅ Connected to IBM AS400');
-        } catch (error) {
-            console.error('❌ Connection failed:', error);
-            this.connection = null;
-            throw error;
-        } finally {
-            this.isConnecting = false;
-        }
+        this.connectPromise = (async () => {
+            try {
+                const conn = await odbc.connect(this.getConnectionConfig());
+                this.connection = conn;
+                console.log('✅ Connected to IBM AS400');
+                return conn;
+            } catch (error) {
+                console.error('❌ Connection failed:', error);
+                this.connection = null;
+                throw error;
+            } finally {
+                this.connectPromise = null;
+            }
+        })();
+
+        return this.connectPromise;
     }
 
-    private async ensureConnection(): Promise<void> {
+    private async ensureConnection(): Promise<odbc.Connection> {
         if (!this.connection) {
             console.log('🔄 No connection, attempting to connect...');
-            await this.connect();
-            return;
+            return await this.connect();
         }
 
         // ทดสอบ connection อย่างง่าย
         try {
-            await this.connection.query('SELECT 1 FROM SYSIBM.SYSDUMMY1');
+            const currentConn = this.connection;
+            await currentConn.query('SELECT 1 FROM SYSIBM.SYSDUMMY1');
+            return currentConn;
         } catch (error) {
             console.log('🔄 Connection test failed, reconnecting...');
             this.connection = null;
-            await this.connect();
+            return await this.connect();
         }
     }
 
-    async runQuery(
-        sql: string,
-        parameters: (string | number)[] = [],
-    ): Promise<any[]> {
+    async runQuery(sql: string, parameters: (string | number)[] = []): Promise<any[]> {
         const maxRetries = 2;
         let lastError: any;
 
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
-                await this.ensureConnection();
-                const result = await this.connection.query(sql, parameters);
+                const conn = await this.ensureConnection();
+                const result = await conn.query(sql, parameters);
                 return result;
             } catch (err) {
                 lastError = err;
 
                 // Log error details เพื่อ debug
-                console.error(
-                    `❌ Query error (attempt ${attempt}/${maxRetries}):`,
-                    {
-                        message: err?.message,
-                        name: err?.name,
-                        stack: err?.stack,
-                        odbcErrors: err?.odbcErrors,
-                        allKeys: Object.keys(err || {}),
-                    },
-                );
+                console.error(`❌ Query error (attempt ${attempt}/${maxRetries}):`, {
+                    message: err?.message,
+                    name: err?.name,
+                    stack: err?.stack,
+                    odbcErrors: err?.odbcErrors,
+                    allKeys: Object.keys(err || {}),
+                });
 
                 // ลอง reconnect ทุกครั้งที่ query error และยังมี retry เหลือ
                 if (attempt < maxRetries) {
-                    console.log(
-                        `🔄 Reconnecting and retrying (${attempt + 1}/${maxRetries})...`,
-                    );
+                    console.log(`🔄 Reconnecting and retrying (${attempt + 1}/${maxRetries})...`);
                     this.connection = null;
                     await new Promise((resolve) => setTimeout(resolve, 1000)); // รอ 1 วินาที
                     continue;
@@ -120,9 +116,7 @@ export class ConectionService {
         throw lastError;
     }
 
-    async withTransaction<T>(
-        work: (connection: odbc.Connection) => Promise<T>,
-    ): Promise<T> {
+    async withTransaction<T>(work: (connection: odbc.Connection) => Promise<T>): Promise<T> {
         const connection = await odbc.connect(this.getConnectionConfig());
         try {
             await connection.beginTransaction();
@@ -156,6 +150,6 @@ export class ConectionService {
     }
 
     isConnected(): boolean {
-        return this.connection !== null && !this.isConnecting;
+        return this.connection !== null && this.connectPromise === null;
     }
 }

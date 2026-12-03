@@ -9,7 +9,7 @@ import { QueryHandleFileFormDto } from 'src/webform/handle-file-form/dto/search-
 
 @Injectable()
 export class IsFileRepository extends BaseRepository {
-    constructor(@InjectDataSource('webformConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 
@@ -24,7 +24,13 @@ export class IsFileRepository extends BaseRepository {
 
     async getNextSeq(dto: SearchIsFileDto) {
         return this.getRepository(IS_FILE).find({
-            where: dto,
+            where: {
+                NFRMNO: dto.NFRMNO,
+                VORGNO: dto.VORGNO,
+                CYEAR: dto.CYEAR,
+                CYEAR2: dto.CYEAR2,
+                NRUNNO: dto.NRUNNO,
+            },
             order: {
                 FILE_ID: 'DESC',
             },

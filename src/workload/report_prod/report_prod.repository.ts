@@ -5,9 +5,7 @@ import { DataSource } from 'typeorm';
 
 @Injectable()
 export class ReportProdRepository extends BaseRepository {
-    constructor(
-        @InjectDataSource('workloadConnection') private readonly wk: DataSource,
-    ) {
+    constructor(@InjectDataSource('mitsuConnection') private readonly wk: DataSource) {
         super(wk);
     }
 
@@ -25,8 +23,8 @@ export class ReportProdRepository extends BaseRepository {
         return this.manager.query(
             `SELECT
                     PROD_MONTH,
-                    F_TYPE_NAME(ORDTYPE) AS TYP,
-                    F_TYPE_PRIORITY(ORDTYPE) AS PRIORITY,
+                    WORKLOAD.F_TYPE_NAME(ORDTYPE) AS TYP,
+                    WORKLOAD.F_TYPE_PRIORITY(ORDTYPE) AS PRIORITY,
                     E_BM,
                     E_ACC,
                     E_BM - E_ACC AS E_REM,
@@ -56,7 +54,7 @@ export class ReportProdRepository extends BaseRepository {
                                     ELSE 1
                                 END
                             ) AS ACC
-                        FROM DPMS_ORDERS_VIEW
+                        FROM WORKLOAD.DPMS_ORDERS_VIEW
                         WHERE PRODTYPE IN ('ELE', 'ESC', 'DUM', 'SUP', 'REC', 'TR')
                         AND REVISION != 'D'
                         AND SUBSTR(PROD, 1, 6) >= :1
@@ -71,7 +69,7 @@ export class ReportProdRepository extends BaseRepository {
                     )
                     GROUP BY PROD_MONTH, ORDTYPE
                 )
-                ORDER BY PROD_MONTH, F_TYPE_PRIORITY(ORDTYPE)`,
+                ORDER BY PROD_MONTH, WORKLOAD.F_TYPE_PRIORITY(ORDTYPE)`,
             [startMonth, endMonth],
         );
     }
@@ -88,7 +86,7 @@ export class ReportProdRepository extends BaseRepository {
                     MIN(CASE
                         WHEN DAYOFF = 0 THEN WORKID
                     END) AS FIRST_WORKDAY
-                FROM AMECCALENDAR
+                FROM WORKLOAD.AMECCALENDAR
                 WHERE WORKYEAR || LPAD(WORKMONTH, 2, '0')
                     BETWEEN :1 AND :2
                 GROUP BY
@@ -104,15 +102,15 @@ export class ReportProdRepository extends BaseRepository {
                         ORDER BY WORKYEAR, WORKMONTH
                     ) - 1 AS LAST_WORKDAY
 
-                FROM MONTH_BOUNDARY
+                FROM WORKLOAD.MONTH_BOUNDARY
             )
             SELECT
                 mr.PROD_MONTH,
                 mr.FIRST_WORKDAY,
                 mr.LAST_WORKDAY,
                 COUNT(dov.MFG_WORKDAY) AS CNT
-            FROM MONTH_RANGE mr
-            LEFT JOIN DPMS_ORDERS_VIEW dov
+            FROM WORKLOAD.MONTH_RANGE mr
+            LEFT JOIN WORKLOAD.DPMS_ORDERS_VIEW dov
                 ON dov.MFG_WORKDAY BETWEEN mr.FIRST_WORKDAY AND mr.LAST_WORKDAY
                 AND dov.PRODTYPE IN ('ELE', 'ESC')
             WHERE mr.PROD_MONTH BETWEEN :3 AND :4
@@ -137,7 +135,7 @@ export class ReportProdRepository extends BaseRepository {
                     MIN(CASE
                         WHEN DAYOFF = 0 THEN WORKID
                     END) AS FIRST_WORKDAY
-                FROM AMECCALENDAR
+                FROM WORKLOAD.AMECCALENDAR
                 WHERE WORKYEAR || LPAD(WORKMONTH, 2, '0')
                     BETWEEN :1 AND :2
                 GROUP BY
@@ -155,8 +153,8 @@ export class ReportProdRepository extends BaseRepository {
             SELECT
                 mr.PROD_MONTH,
                 COUNT(dov.MFGBM_NO) AS CNT
-            FROM MONTH_RANGE mr
-            LEFT JOIN DPMS_ORDERS_VIEW dov
+            FROM WORKLOAD.MONTH_RANGE mr
+            LEFT JOIN WORKLOAD.DPMS_ORDERS_VIEW dov
                 ON dov.PRODTYPE IN ('ELE', 'ESC')
                 AND dov.REVISION != 'D'
                 AND dov.MFGBM_NO <= mr.PROD_MONTH || '6'

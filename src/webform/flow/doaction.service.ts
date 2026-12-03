@@ -11,6 +11,7 @@ import { UsersService } from 'src/amec/users/users.service';
 import { Injectable, Inject } from '@nestjs/common';
 import { PERFORMANCE_LOGGER } from 'src/common/logger/performance-logger.provider';
 import { Logger } from 'winston';
+import { transactionContext } from 'src/common/interceptors/transaction-context';
 
 @Injectable()
 export class DoactionFlowService extends FlowService {
@@ -34,21 +35,10 @@ export class DoactionFlowService extends FlowService {
         status: boolean;
         message: string;
     }> {
-        let whatAction: string,
-            stepAction: string,
-            params: any,
-            updateFlow: boolean;
+        let whatAction: string, stepAction: string, params: any, updateFlow: boolean;
+        let mailStepNo: string | null = null;
         try {
-            const {
-                NFRMNO,
-                VORGNO,
-                CYEAR,
-                CYEAR2,
-                NRUNNO,
-                ACTION,
-                EMPNO,
-                REMARK = '',
-            } = dto;
+            const { NFRMNO, VORGNO, CYEAR, CYEAR2, NRUNNO, ACTION, EMPNO, REMARK = '' } = dto;
             const form = {
                 NFRMNO: NFRMNO,
                 VORGNO: VORGNO,
@@ -84,18 +74,21 @@ export class DoactionFlowService extends FlowService {
                 case 'approve':
                     whatAction = this.APV_APPROVE;
                     stepAction = this.STEP_APPROVE;
-                    await this.repo.doactionUpdateFlow(flow, {
-                        ...params,
-                        whatAction,
-                        stepAction,
-                    }, options.excludeOtherStepsWithTag);
+                    await this.repo.doactionUpdateFlow(
+                        flow,
+                        {
+                            ...params,
+                            whatAction,
+                            stepAction,
+                        },
+                        options.excludeOtherStepsWithTag,
+                    );
                     const checkNextStep = await this.repo.getFlow({
                         ...form,
                         CAPVSTNO: this.APV_NONE,
                         CSTEPNO: flow.CSTEPNO,
                     });
-                    const updateNextStep =
-                        checkNextStep.length == 0 ? true : false;
+                    const updateNextStep = checkNextStep.length == 0 ? true : false;
                     if (updateNextStep) {
                         const stepNext:
                             | ''
@@ -105,18 +98,12 @@ export class DoactionFlowService extends FlowService {
                               } = await this.getStepNext(form);
                         if (!stepNext) break;
                         //UPDATE STEP NEXT STATUS
-                        await this.repo.updateStepNextStatus(
-                            form,
-                            stepNext.stepno,
-                        );
+                        await this.repo.updateStepNextStatus(form, stepNext.stepno);
                         //UPDATE NEXT NEXT STEP (WAIT)
                         if (stepNext.stepNextNo != '00') {
-                            await this.repo.updateNextStepWait(
-                                form,
-                                stepNext.stepno,
-                            );
+                            await this.repo.updateNextStepWait(form, stepNext.stepno);
                         }
-                        await this.sendMailToApprover(form); // send email to approver
+                        mailStepNo = stepNext.stepno;
                     }
                     break;
                 case 'reject':
@@ -160,16 +147,10 @@ export class DoactionFlowService extends FlowService {
                         await this.repo.updateSingleStep(form);
                     } else {
                         //UPDATE STEP NEXT STATUS
-                        await this.repo.updateStepNextStatus(
-                            form,
-                            stepNext.stepno,
-                        );
+                        await this.repo.updateStepNextStatus(form, stepNext.stepno);
                         //UPDATE NEXT NEXT STEP (WAIT)
                         if (stepNext.stepNextNo != '00') {
-                            await this.repo.updateNextStepWait(
-                                form,
-                                stepNext.stepno,
-                            );
+                            await this.repo.updateNextStepWait(form, stepNext.stepno);
                         }
                     }
                     break;
@@ -211,9 +192,7 @@ export class DoactionFlowService extends FlowService {
                     break;
                 case 'returnE':
                     if (!dto.CEXTDATA) {
-                        throw new Error(
-                            'CEXTDATA is required for returnE action',
-                        );
+                        throw new Error('CEXTDATA is required for returnE action');
                     }
                     whatAction = this.APV_NONE;
                     stepAction = this.STEP_READY;
@@ -222,10 +201,7 @@ export class DoactionFlowService extends FlowService {
                         whatAction,
                         stepAction,
                     });
-                    await this.repo.updateStepNextExeToNormal(
-                        form,
-                        dto.CEXTDATA,
-                    ); // step ต่อจาก exe ทั้งหมดเป็น 1
+                    await this.updateStepNextExeToNormal(form, dto.CEXTDATA); // step ต่อจาก exe ทั้งหมดเป็น 1
                     await this.repo.updateStepExeToReady(form, dto.CEXTDATA); // step ที่ exe เป็น 3
                     await this.repo.updateStepNextExeToWait(form, dto.CEXTDATA); // step ต่อจาก exe เป็น 2
                     break;
@@ -234,6 +210,18 @@ export class DoactionFlowService extends FlowService {
             }
 
             await this.updateFromStatus(form);
+            if (mailStepNo) {
+                const targetStepNo = mailStepNo;
+                transactionContext.exit(() => {
+                    setImmediate(() => {
+                        this.sendMailToApprover(form, targetStepNo).catch((err) => {
+                            this.perfLogger.error('Send mail to approver error', {
+                                error: err instanceof Error ? err.message : err,
+                            });
+                        });
+                    });
+                });
+            }
             this.perfLogger.info('Performance Log', { test: 'test' });
             return {
                 status: true,
@@ -249,7 +237,7 @@ export class DoactionFlowService extends FlowService {
         params: any,
         message?: string,
     ): Promise<{ status: boolean; result?: any; message: string }> {
-        let msg = message || 'Update Flow ';
+        const msg = message || 'Update Flow ';
         try {
             const res = await this.repo.execSql(sql, params);
             if (!res) {
@@ -263,12 +251,9 @@ export class DoactionFlowService extends FlowService {
     }
 
     async getStepNext(form: FormDto) {
-        const flowTree = (await this.repo.getFlowTree(form)) ?? [];
+        const flowTree = (await this.getFlowTree(form)) ?? [];
         for (const step of flowTree) {
-            if (
-                step.CSTEPST == this.STEP_WAIT ||
-                step.CSTEPST == this.STEP_NORMAL
-            ) {
+            if (step.CSTEPST == this.STEP_WAIT || step.CSTEPST == this.STEP_NORMAL) {
                 return { stepno: step.CSTEPNO, stepNextNo: step.CSTEPNEXTNO };
             }
         }
@@ -290,7 +275,7 @@ export class DoactionFlowService extends FlowService {
             // ถ้าไม่มี reject step แสดงว่า flow ถูก approve ทั้งหมด
             if (reject.length == 0) {
                 flowStatus = this.FLOW_APPROVE;
-            } 
+            }
             // ถ้ามี reject step ให้ตรวจสอบว่าเป็น single approve หรือไม่
             else {
                 for (const step of reject) {
@@ -310,7 +295,7 @@ export class DoactionFlowService extends FlowService {
                         if (stepApv.length > 0) {
                             flowStatus = this.FLOW_REJECT;
                             break;
-                        } 
+                        }
                         // ถ้า step นี้ยังไม่ถูก approve ให้ถือว่า flow ถูก approve
                         else {
                             flowStatus = this.FLOW_APPROVE;
@@ -348,7 +333,7 @@ export class DoactionFlowService extends FlowService {
         return res.length > 0;
     }
 
-    async sendMailToApprover(form: FormDto) {
+    async sendMailToApprover(form: FormDto, stepNo?: string) {
         const res = await this.getNameReq(form);
         if (res.result.length > 0) {
             const req = res.result[0];
@@ -357,9 +342,10 @@ export class DoactionFlowService extends FlowService {
                 VORGNO: form.VORGNO,
                 CYEAR: form.CYEAR,
             });
+            if (!frmmst || frmmst.length === 0) return;
             const formNumber = await this.formService.getFormno(form);
             const subject = `E-Form ${formNumber} from ${req.SNAME}`;
-            const listApv = await this.getEmailApvNext(form);
+            const listApv = await this.getEmailApvNext(form, stepNo);
             let html = `Please approve/reject ${frmmst[0].VNAME} From:${req.SNAME}<br/>`;
             html += '1. Get into http://webflow/form<br/>';
             html += "2. select 'Electronic forms'<br/>";
@@ -379,29 +365,21 @@ export class DoactionFlowService extends FlowService {
     }
 
     async getNameReq(form: FormDto) {
-        const sql =
-            'select a.SNAME as SNAME , a.SRECMAIL as SRECMAIL from form f , amecuserall a where a.SEMPNO = f.VREQNO and NFRMNO = :NFRMNO AND VORGNO = :VORGNO AND CYEAR = :CYEAR AND CYEAR2 = :CYEAR2 AND NRUNNO = :NRUNNO';
-        return await this.execSql(sql, form);
+        const result = await this.repo.getNameReq(form);
+        return {
+            status: true,
+            result,
+            message: 'Get Name Req success',
+        };
     }
 
-    async getEmailApvNext(form: FormDto) {
-        const sql = `select distinct VEMAIL from emailAck where NFRMNO = :NFRMNO and VORGNO = :VORGNO and CYEAR = :CYEAR and VEMPNO in (select VAPVNO as APPROVER from flow where NFRMNO = :frmno and VORGNO = :orgno and CYEAR = :y and CYEAR2 = :y2 and NRUNNO = :runno and CSTEPST = '3' union select VREPNO from flow where NFRMNO = :frmno2 and VORGNO = :orgno2 and CYEAR = :cy and CYEAR2 = :cy2 and NRUNNO = :runno2 and CSTEPST = '3') and CSTNO = '1'`;
-        const params = {
-            NFRMNO: form.NFRMNO,
-            VORGNO: form.VORGNO,
-            CYEAR: form.CYEAR,
-            frmno: form.NFRMNO,
-            orgno: form.VORGNO,
-            y: form.CYEAR,
-            y2: form.CYEAR2,
-            runno: form.NRUNNO,
-            frmno2: form.NFRMNO,
-            orgno2: form.VORGNO,
-            cy: form.CYEAR,
-            cy2: form.CYEAR2,
-            runno2: form.NRUNNO,
+    async getEmailApvNext(form: FormDto, stepNo?: string) {
+        const result = await this.repo.getEmailApvNext(form, stepNo);
+        return {
+            status: true,
+            result,
+            message: 'Get Email Apv Next success',
         };
-        return await this.execSql(sql, params);
     }
     //------------------------------- Do action End ---------------------------------
 }

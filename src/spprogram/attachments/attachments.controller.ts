@@ -23,16 +23,13 @@ export class AttachmentsController {
 
     private encodeRFC5987ValueChars(value: string): string {
         return encodeURIComponent(value)
-            .replace(
-                /['()]/g,
-                (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-            )
+            .replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
             .replace(/\*/g, '%2A');
     }
 
     @Post('create')
     @UseInterceptors(
-        FilesInterceptor('files', 10, {
+        FilesInterceptor('files', undefined, {
             storage: diskStorage({
                 destination: (req, file, cb) => {
                     const uploadPath = `${process.env.SP_FILE_PATH}/${req.body.INQ_NO}`;
@@ -43,8 +40,7 @@ export class AttachmentsController {
                     cb(null, uploadPath);
                 },
                 filename: (req, file, cb) => {
-                    const uniqueSuffix =
-                        Date.now() + '-' + Math.round(Math.random() * 1e9);
+                    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
                     const ext = extname(file.originalname);
                     cb(null, `${uniqueSuffix}${ext}`);
                 },
@@ -61,20 +57,22 @@ export class AttachmentsController {
                     'application/vnd.ms-excel',
                     'application/vnd.ms-powerpoint',
                     'application/vnd.openxmlformats-officedocument.*',
+                    'application/zip',
+                    'application/x-zip-compressed',
+                    'application/x-zip',
+                    'multipart/x-zip',
                 ];
-                const isMimeTypeAllowed = allowedMimeTypes.some(
-                    (mimePattern) => {
-                        const regex = new RegExp(
-                            `^${mimePattern.replace('*', '.*')}$`,
-                        );
+                const isZipOctetStream =
+                    file.mimetype === 'application/octet-stream' &&
+                    extname(file.originalname).toLowerCase() === '.zip';
+                const isMimeTypeAllowed =
+                    isZipOctetStream ||
+                    allowedMimeTypes.some((mimePattern) => {
+                        const regex = new RegExp(`^${mimePattern.replace('*', '.*')}$`);
                         return regex.test(file.mimetype);
-                    },
-                );
+                    });
                 if (!isMimeTypeAllowed) {
-                    return cb(
-                        new BadRequestException('File type not supported!'),
-                        false,
-                    );
+                    return cb(new BadRequestException('File type not supported!'), false);
                 }
                 cb(null, true);
             },
@@ -91,7 +89,7 @@ export class AttachmentsController {
             throw new BadRequestException('No files uploaded.');
         }
 
-        files.map((file) => {
+        for (const file of files) {
             const data = {
                 ...body,
                 FILE_NAME: file.filename,
@@ -105,8 +103,8 @@ export class AttachmentsController {
                 FILE_CREATE_AT: new Date(),
                 FILE_CREATE_BY: 'MAR',
             };
-            this.atth.create(data);
-        });
+            await this.atth.create(data);
+        }
 
         // files จะเป็น array ของไฟล์ที่ถูกอัปโหลด
         const uploadedFileDetails = files.map((file) => ({
@@ -137,13 +135,8 @@ export class AttachmentsController {
         if (!fs.existsSync(filePath)) {
             throw new BadRequestException('File not found on disk');
         }
-        const encodedFilename = this.encodeRFC5987ValueChars(
-            file.FILE_ORIGINAL_NAME,
-        );
-        res.setHeader(
-            'Content-Disposition',
-            `attachment; filename*=UTF-8''${encodedFilename}`,
-        );
+        const encodedFilename = this.encodeRFC5987ValueChars(file.FILE_ORIGINAL_NAME);
+        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodedFilename}`);
         res.setHeader('Content-Type', 'application/octet-stream');
         return res.sendFile(filePath);
     }

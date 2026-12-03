@@ -11,7 +11,7 @@ export class FlowmstService {
     constructor(
         private readonly repo: FlowmstRepository,
 
-        @InjectRepository(FLOWMST, 'webformConnection')
+        @InjectRepository(FLOWMST, 'mitsuConnection')
         protected readonly master: Repository<FLOWMST>,
     ) {}
 
@@ -20,7 +20,8 @@ export class FlowmstService {
     }
 
     async getFlowMaster(NFRMNO: number, VORGNO: string, CYEAR: string) {
-        return await this.repo.getFlowMaster(NFRMNO, VORGNO, CYEAR);
+        if (process.env.HOST == 'AMEC') return await this.repo.getFlowMaster(NFRMNO, VORGNO, CYEAR);
+        return await this.repo.getFlowMasterNoSql(NFRMNO, VORGNO, CYEAR);
     }
 
     async findFlowMaster(NFRMNO: number, VORGNO: string, CYEAR: string) {
@@ -41,13 +42,13 @@ export class FlowmstService {
 
     async updateFlowMaster(data: UpdateFlowmstDto) {
         await this.master.update(
-            { NFRMNO: data.NFRMNO, VORGNO: data.VORGNO, CYEAR: data.CYEAR },
+            { NFRMNO: data.NFRMNO, VORGNO: data.VORGNO, CYEAR: data.CYEAR, CSTEPNO: data.CSTEPNO },
             data,
         );
         return await this.getFlowMaster(data.NFRMNO, data.VORGNO, data.CYEAR);
     }
 
-    async deleteFlowMaster(NFRMNO: number, VORGNO: string, CYEAR: string) {
-        return await this.master.delete({ NFRMNO, VORGNO, CYEAR });
+    async deleteFlowMaster(NFRMNO: number, VORGNO: string, CYEAR: string, CSTEPNO: string) {
+        return await this.master.delete({ NFRMNO, VORGNO, CYEAR, CSTEPNO });
     }
 }

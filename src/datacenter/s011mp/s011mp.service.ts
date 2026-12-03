@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { S011mpRepository } from './s011mp.repository';
 import { FiltersDto } from 'src/common/dto/filter.dto';
 import { S011MP } from 'src/common/Entities/datacenter/table/S011MP.entity';
+import { V_S011MP } from 'src/common/Entities/datacenter/views/V_S011MP.entity';
 
 @Injectable()
 export class S011mpService {
@@ -42,10 +43,7 @@ export class S011mpService {
                 data: res,
             };
         } catch (error) {
-            throw new Error(
-                `Search S011MP by id ${S11M01}, ${S11M02} Error: ` +
-                    error.message,
-            );
+            throw new Error(`Search S011MP by id ${S11M01}, ${S11M02} Error: ` + error.message);
         }
     }
 
@@ -80,26 +78,31 @@ export class S011mpService {
         combine?: boolean;
     }) {
         try {
-            let res: S011MP[];
+            let origin: S011MP[] | V_S011MP[];
+            let view: S011MP[] | V_S011MP[];
             if (combine) {
-                res = await this.repo.findByOrderCombine(order, item);
+                origin = await this.repo.findByOrderCombine({ order, item });
+                view = await this.repo.findByOrderCombine({ order, item, view: true });
             } else if (item) {
-                res = await this.repo.findOrderItems(order, item);
+                origin = await this.repo.findOrderItems({ order, item });
+                view = await this.repo.findOrderItems({ order, item, view: true });
             } else {
-                res = await this.repo.findByOrder(order);
+                origin = await this.repo.findByOrder({ order });
+                view = await this.repo.findByOrder({ order, view: true });
             }
-            if (res.length === 0) {
+            if (origin.length === 0) {
                 return {
                     status: false,
                     message: `No packing data found for order: ${order}`,
                     data: [],
                 };
             }
-            const data = await this.mappingLevel(res);
+            const data = await this.mappingLevel(view);
             return {
                 status: true,
                 message: `Found ${data.length} packing data(s) for order: ${order}`,
-                res: res,
+                origin: origin,
+                view: view,
                 data: data,
             };
         } catch (error) {
@@ -109,7 +112,7 @@ export class S011mpService {
 
     async findPackingDiff(order: string) {
         try {
-            const res = await this.repo.findQtyDiff(order);
+            const res = await this.repo.findQtyDiff({ order });
             if (res.length === 0) {
                 return {
                     status: false,
@@ -173,6 +176,9 @@ export class S011mpService {
                 //     console.log('---------------------------');
                 // }
                 if (max - min == 0) {
+                    // console.log('no diff')
+                    // console.log('drawingGroup:', drawingGroup);
+
                     return [
                         {
                             ...main,
@@ -187,10 +193,34 @@ export class S011mpService {
                     ];
                 }
 
-                // กรณี min-level มี 2 ตัว: แยกเป็น 2 rows โดยแต่ละ row เก็บ min-level คนละตัว
-                if (minLevels.length == 2 && max == 2) {
+                //* กรณี min-level มี 2 ตัว: แยกเป็น 2 rows โดยแต่ละ row เก็บ min-level คนละตัว
+                // if (minLevels.length == 2 && max == 2) {
+                //     return values.map((value, index) => {
+                //         const rowLevels = [...maxLevels, minLevels[index]];
+                //         return {
+                //             ...main,
+                //             S11M09: value,
+                //             LEVEL: rowLevels
+                //                 .sort((a, b) => a.S11M06.localeCompare(b.S11M06))
+                //                 .map((l) => this.getLevel(l.S11M06))
+                //                 .join(''),
+                //             DRAWING_GROUP: drawingGroup,
+                //             MAXQTY: max,
+                //         };
+                //     });
+                // }
+
+                if (max == 2 && minLevels.length > 0) {
+                    // console.log('max = 2')
+                    // console.log('drawingGroup:', drawingGroup);
+
+                    const minLevelsPerRow = Math.ceil(minLevels.length / values.length);
                     return values.map((value, index) => {
-                        const rowLevels = [...maxLevels, minLevels[index]];
+                        const start = index * minLevelsPerRow;
+                        const rowLevels = [
+                            ...maxLevels,
+                            ...minLevels.slice(start, start + minLevelsPerRow),
+                        ];
                         return {
                             ...main,
                             S11M09: value,
@@ -203,6 +233,55 @@ export class S011mpService {
                         };
                     });
                 }
+                // console.log('drawingGroup:', drawingGroup);
+
+                /** หักตามจำนวนแบบพี่ต้นบอกยังไงก็ผิดอยู่ดีเพราะไม่รู้ว่ามันเป็นของใคร มันจะยาวอัน ส้นอัน
+                    ตัวอย่าง
+                    "ORDER": "ETA048243",
+                    "ITEM": "26201",
+                    
+                    ได้      L26L42L45L61L62L78L81L85
+                            L26L78L81L85
+                            S11M06              S11M07  S11M09
+                    โดย     BE501A752 G03 L21	0	    2
+                            BE501A752 G03 L26	1	    2
+                            BE501A752 G03 L45	1	    1
+                            BE501A752 G03 L62	1	    1
+                            BE501A752 G03 L78	1	    2
+                            BE501A752 G03 L81	1	    2
+                            BE501A752 G03 L85	1	    2
+                            BE501A752 G03 L42	1	    1
+                            BE501A752 G03 L61	1	    1
+                    ต้องได้
+                        L26L45L62L78L81L85
+                        L26L42L61L78L81L85
+                */
+                // const remainingLevels = groupLevels
+                //     .map((level) => ({ ...level }))
+                //     .sort((a, b) => a.S11M06.localeCompare(b.S11M06));
+
+                // return values.map((value) => {
+                //     const selectedLevels = remainingLevels.filter(
+                //         (level) => level.S11M09 == max || level.S11M09 == value,
+                //     );
+
+                //     const result = {
+                //         ...main,
+                //         S11M09: value,
+                //         // ตัด 3 ตัวท้ายของ S11M06 (เฉพาะที่ S11M09 เท่ากับ max หรือ value) มาต่อกัน
+                //         LEVEL: selectedLevels
+                //             .map((level) =>
+                //                 level.S11M09 == 0 ? '' : this.getLevel(level.S11M06),
+                //             )
+                //             .join(''),
+                //         DRAWING_GROUP: drawingGroup,
+                //         MAXQTY: max,
+                //     };
+                //     selectedLevels.forEach((level) => {
+                //         level.S11M09 -= value;
+                //     });
+                //     return result;
+                // });
 
                 // สร้าง 2 รายการ: ส่วนต่าง (diff) และค่าต่ำสุด (min)
                 return values.map((value) => ({

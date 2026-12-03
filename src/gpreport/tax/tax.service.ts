@@ -1,8 +1,4 @@
-import {
-    Injectable,
-    NotFoundException,
-    BadRequestException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { applyDynamicFilters } from 'src/common/helpers/query.helper';
@@ -12,16 +8,13 @@ import { GPLY01_TAX } from 'src/common/Entities/webform/table/GPLY01_TAX.entiry'
 
 import { CreateTaxDto } from './dto/create-tax.dto';
 import { SearchTaxDto } from './dto/search-tax.dto';
-import {
-    TAX_MASTER_ITEMS,
-    TaxItemConfig,
-} from './constants/tax-items.constant';
+import { TAX_MASTER_ITEMS, TaxItemConfig } from './constants/tax-items.constant';
 import { TaxRepository } from './tax.repository';
 
 @Injectable()
 export class TaxService {
     constructor(
-        @InjectRepository(GPLY01_TAX, 'webformConnection')
+        @InjectRepository(GPLY01_TAX, 'mitsuConnection')
         private readonly taxRepo: Repository<GPLY01_TAX>,
         private readonly repo: TaxRepository,
         protected readonly formcreateservice: FormCreateService,
@@ -37,14 +30,9 @@ export class TaxService {
         return {
             ...data,
             TAX1: 60000,
-            TAX2:
-                data.FAMSNA.trim() != null && data.FAMSNA.trim() !== ''
-                    ? 60000
-                    : 0,
+            TAX2: data.FAMSNA.trim() != null && data.FAMSNA.trim() !== '' ? 60000 : 0,
             TAX3:
-                data.C1IED * 30000 +
-                data.C1NED * 30000 +
-                (data.C2IED * 60000 + data.C2NED * 60000),
+                data.C1IED * 30000 + data.C1NED * 30000 + (data.C2IED * 60000 + data.C2NED * 60000),
             TAX4:
                 (data.TAXEMF.replaceAll(' ', '') !== '' ? 30000 : 0) +
                 (data.TAXEMM.replaceAll(' ', '') !== '' ? 30000 : 0) +
@@ -60,26 +48,49 @@ export class TaxService {
             .leftJoinAndSelect('req.form', 'form')
             .leftJoinAndSelect('form.formmst', 'formmst')
             .leftJoinAndSelect('form.flow', 'flow')
-            .leftJoinAndSelect('flow.steps', 'steps');
+            .leftJoinAndSelect('flow.steps', 'steps')
+            .leftJoinAndSelect('req.current', 'current');
         await applyDynamicFilters(qb, q, 'req');
         const data = await qb.getMany();
         const result = data.map((res) => {
             return {
                 ...res,
-                TAX1: 60000,
-                TAX2: res.FAMSNA?.trim() ? 60000 : 0,
-                TAX3:
-                    res.C1IED * 30000 +
-                    res.C1NED * 30000 +
-                    (res.C2IED * 60000 + res.C2NED * 60000),
-                TAX4:
-                    (res.TAXEMF?.replaceAll(' ', '') ? 30000 : 0) +
-                    (res.TAXEMM?.replaceAll(' ', '') ? 30000 : 0) +
-                    (res.TAXSFT?.replaceAll(' ', '') ? 30000 : 0) +
-                    (res.TAXSPM?.replaceAll(' ', '') ? 30000 : 0),
+                ...this.calcTax1To4(res),
+                current: res.current
+                    ? {
+                          ...res.current,
+                          ...this.calcTax1To4(res.current),
+                      }
+                    : null,
             };
         });
         return result;
+    }
+
+    private calcTax1To4(row: {
+        FAMSNA?: string;
+        C1IED?: number;
+        C1NED?: number;
+        C2IED?: number;
+        C2NED?: number;
+        TAXEMF?: string;
+        TAXEMM?: string;
+        TAXSFT?: string;
+        TAXSPM?: string;
+    }) {
+        return {
+            TAX1: 60000,
+            TAX2: row.FAMSNA?.trim() ? 60000 : 0,
+            TAX3:
+                (row.C1IED || 0) * 30000 +
+                (row.C1NED || 0) * 30000 +
+                ((row.C2IED || 0) * 60000 + (row.C2NED || 0) * 60000),
+            TAX4:
+                (row.TAXEMF?.replaceAll(' ', '') ? 30000 : 0) +
+                (row.TAXEMM?.replaceAll(' ', '') ? 30000 : 0) +
+                (row.TAXSFT?.replaceAll(' ', '') ? 30000 : 0) +
+                (row.TAXSPM?.replaceAll(' ', '') ? 30000 : 0),
+        };
     }
 
     async create(dto: CreateTaxDto, ip?: string) {
@@ -107,13 +118,80 @@ export class TaxService {
                 CYEAR2: createForm.data.CYEAR2,
                 NRUNNO: createForm.data.NRUNNO,
             };
-            return await this.repo.create({
+            const created = await this.repo.create({
                 ...data,
                 ...form,
             });
+            await this.snapshotEmp03ToTaxAs400(form, dto.EMPCOD);
+            return created;
         } catch (error) {
             throw new Error('Request GPLY01 Form Error: ' + error.message);
         }
+    }
+
+    private async snapshotEmp03ToTaxAs400(
+        form: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        empno: string,
+    ) {
+        const emp03t = await this.repo.findEmp03(empno);
+        if (!emp03t) {
+            return;
+        }
+
+        await this.repo.saveTaxAs400({
+            ...form,
+            EMPCOD: emp03t.EMPCOD?.trim() ?? (empno || '').trim(),
+            MARSTT: emp03t.MARSTT,
+            MARSTE: emp03t.MARSTE,
+            FAMMRN: emp03t.FAMMRN,
+            FAMMRD: this.parseEmp03Date(emp03t.FAMMRD),
+            FAMSNA: emp03t.FAMSNA,
+            FAMSTX: emp03t.FAMSTX,
+            C1NED: emp03t.C1NED,
+            C1IED: emp03t.C1IED,
+            C2NED: emp03t.C2NED,
+            C2IED: emp03t.C2IED,
+            TAXEMF: emp03t.TAXEMF,
+            TAXEMM: emp03t.TAXEMM,
+            TAXSFT: emp03t.TAXSFT,
+            TAXSPM: emp03t.TAXSPM,
+            TAXPRG: emp03t.TAXPRG,
+            TAXDIS: emp03t.TAXDIS,
+            TAXINS: emp03t.TAXINS,
+            TAXINH: emp03t.TAXINH,
+            TAXINP: emp03t.TAXINP,
+            TAXRMF: emp03t.TAXRMF,
+            TAXANU: emp03t.TAXANU,
+            TAXINL: emp03t.TAXINL,
+            TAXLTF: emp03t.TAXLTF,
+            TAXEDU: emp03t.TAXEDU,
+            TAXDON: emp03t.TAXDON,
+            TAXOT1: emp03t.TAXOT1,
+            TAXOT2: emp03t.TAXOT2,
+        });
+    }
+
+    private parseEmp03Date(value?: number | string | Date | null): Date | null {
+        if (!value || value === 0 || value === '0') return null;
+        if (value instanceof Date) {
+            return Number.isNaN(value.getTime()) ? null : value;
+        }
+        const digits = String(value).replace(/\D/g, '');
+        if (digits.length === 8) {
+            const yyyy = Number(digits.slice(0, 4));
+            const mm = Number(digits.slice(4, 6));
+            const dd = Number(digits.slice(6, 8));
+            const d = new Date(yyyy, mm - 1, dd);
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
+        const d = new Date(value);
+        return Number.isNaN(d.getTime()) ? null : d;
     }
 
     /**
@@ -453,9 +531,7 @@ export class TaxService {
         if (wmom !== '') tax4 += 30000;
 
         // คำนวณคู่สมรส
-        const cleanStatus = (row.MARSTE || '')
-            .replace(/\s+/g, '')
-            .toUpperCase();
+        const cleanStatus = (row.MARSTE || '').replace(/\s+/g, '').toUpperCase();
         const isSpouseNotWork = cleanStatus === 'MARRIED&SPOUSEDOESNOTWORK';
         const tax2 = isSpouseNotWork ? 60000 : 0;
 
@@ -546,8 +622,7 @@ export class TaxService {
               : row.CYEAR2;
 
         const detailData = {
-            fyear:
-                type === 1 ? new Date().getFullYear().toString() : row.CYEAR2,
+            fyear: type === 1 ? new Date().getFullYear().toString() : row.CYEAR2,
             eng_status: (row.MARSTE || '').trim(),
             thai_status: (row.MARSTT || '').trim(),
             wife_name: row.FAMSNA || '',

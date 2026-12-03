@@ -1,3 +1,4 @@
+import { User } from 'src/common/Entities/webform/views/AMECUSERALL.entity';
 import { FireCheckHead } from 'src/common/Entities/gpreport/table/FIRE_CHECK_HEAD.entity';
 import { FireCheckDetail } from 'src/common/Entities/gpreport/table/FIRE_CHECK_DETAIL.entity';
 import { Module } from '@nestjs/common';
@@ -15,10 +16,18 @@ import { FireCheckDetailService } from './fire-check-detail.service';
 import { FireCheckDetailRepository } from './fire-check-detail.repository';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([FireItemMst, FireCheckHead, FireCheckDetail], 'gpreportConnection')],
+    imports: [
+        TypeOrmModule.forFeature([FireItemMst, FireCheckHead, FireCheckDetail, User], 'mitsuConnection'),
+    ],
     controllers: [FireCheckHeadController, FireCheckDetailController, FireController],
-    providers: [FireService, FireRepository, FireCheckHeadService, FireCheckHeadRepository, FireCheckDetailService, FireCheckDetailRepository],
+    providers: [
+        FireService,
+        FireRepository,
+        FireCheckHeadService,
+        FireCheckHeadRepository,
+        FireCheckDetailService,
+        FireCheckDetailRepository,
+    ],
     exports: [FireService, FireRepository, FireCheckHeadService, FireCheckDetailService],
 })
 export class FireModule {}
-

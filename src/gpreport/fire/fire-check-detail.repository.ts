@@ -1,3 +1,4 @@
+import { User } from 'src/common/Entities/webform/views/AMECUSERALL.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -8,7 +9,7 @@ import { SearchFireCheckDetailDto } from './dto/search-fire-check-detail.dto';
 
 @Injectable()
 export class FireCheckDetailRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') dataSource: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') dataSource: DataSource) {
         super(dataSource);
     }
 
@@ -16,18 +17,31 @@ export class FireCheckDetailRepository extends BaseRepository {
         return this.getRepository(FireCheckDetail).existsBy(key);
     }
 
-    findCheckDetail(key: FireCheckDetailKeyDto) {
-        return this.getRepository(FireCheckDetail).findOne({ where: key });
+    private checkerQuery() {
+        return this.getRepository(FireCheckDetail).createQueryBuilder('detail')
+            .leftJoin(User, 'checker', 'checker.SEMPNO = detail.CHECKER')
+            .addSelect('checker.SNAME', 'CHECKER_NAME');
+    }
+
+    async findCheckDetail(key: FireCheckDetailKeyDto) {
+        const { entities, raw } = await this.checkerQuery().where(key).getRawAndEntities();
+        return entities[0] ? { ...entities[0], CHECKER_NAME: raw[0]?.CHECKER_NAME ?? null } : null;
     }
 
     async searchCheckDetails(query: SearchFireCheckDetailDto) {
         const { page = 1, limit = 20, ...where } = query;
-        const [data, total] = await this.getRepository(FireCheckDetail).findAndCount({
-            where,
-            order: { NFRMNO: 'ASC', VORGNO: 'ASC', CYEAR: 'ASC', CYEAR2: 'ASC', NRUNNO: 'ASC', ID: 'ASC', FIRE_CODE: 'ASC' },
-            skip: (page - 1) * limit,
-            take: limit,
-        });
+        const rows = this.checkerQuery().where(where);
+        const total = await rows.getCount();
+        const { entities, raw } = await rows.orderBy({
+            'detail.NFRMNO': 'ASC',
+            'detail.VORGNO': 'ASC',
+            'detail.CYEAR': 'ASC',
+            'detail.CYEAR2': 'ASC',
+            'detail.NRUNNO': 'ASC',
+            'detail.ID': 'ASC',
+            'detail.FIRE_CODE': 'ASC',
+        }).skip((page - 1) * limit).take(limit).getRawAndEntities();
+        const data = entities.map((row, index) => ({ ...row, CHECKER_NAME: raw[index]?.CHECKER_NAME ?? null }));
         return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
     }
 

@@ -1,55 +1,57 @@
 import {
-  Column,
-  Entity,
-  PrimaryColumn,
-  ManyToOne,
-  JoinColumn,
-  PrimaryGeneratedColumn,
+    Column,
+    Entity,
+    ManyToOne,
+    JoinColumn,
+    PrimaryGeneratedColumn,
 } from 'typeorm';
 import { Items } from '../../items/entities/items.entity';
 
-@Entity('PRICELIST')
+@Entity({ name: 'PRICELIST', schema: 'SPSYS' })
 export class Pricelist {
-  @PrimaryGeneratedColumn()
-  PRICEID: number;
+    @PrimaryGeneratedColumn({ name: 'PRICE_ID' })
+    PRICE_ID: number;
 
-  @PrimaryColumn()
-  FYYEAR: number;
+    @Column()
+    FYYEAR: number;
 
-  @PrimaryColumn()
-  PERIOD: string;
+    @Column()
+    PERIOD: number;
 
-  @PrimaryColumn()
-  ITEM: number;
+    @Column()
+    ITEM: number;
 
-  @Column()
-  STATUS: string;
+    @Column()
+    STATUS: number;
 
-  @Column()
-  STARTIN: Date;
+    @Column({ type: 'date', nullable: true })
+    STARTIN: Date;
 
-  @Column()
-  INQUIRY: number;
+    @Column({ name: 'ENDIN', type: 'date', nullable: true })
+    ENDIN: Date | null;
 
-  @Column('decimal', { precision: 10, scale: 2 })
-  FCCOST: number;
+    @Column({ nullable: true })
+    INQUIRY: string;
 
-  @Column('decimal', { precision: 10, scale: 2 })
-  FCBASE: number;
+    @Column('decimal', { precision: 10, scale: 2 })
+    FCCOST: number;
 
-  @Column('decimal', { precision: 10, scale: 2 })
-  TCCOST: number;
+    @Column('decimal', { precision: 10, scale: 2 })
+    FCBASE: number;
 
-  @Column()
-  LATEST: string;
+    @Column('decimal', { precision: 10, scale: 2 })
+    TCCOST: number;
 
-  @Column()
-  CREATE_BY: string;
+    @Column()
+    LATEST: number;
 
-  @Column()
-  CREATE_AT: Date;
+    @Column({ nullable: true })
+    CREATE_BY: string;
 
-  @ManyToOne(() => Items, (item) => item.prices)
-  @JoinColumn({ name: 'ITEM', referencedColumnName: 'ITEM_ID' })
-  itemdesc: Items;
+    @Column({ type: 'date', nullable: true })
+    CREATE_AT: Date;
+
+    @ManyToOne(() => Items, (item) => item.prices)
+    @JoinColumn({ name: 'ITEM', referencedColumnName: 'ITEM_ID' })
+    itemdesc: Items;
 }

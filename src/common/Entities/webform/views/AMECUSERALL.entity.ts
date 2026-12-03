@@ -1,15 +1,9 @@
-import {
-    ViewEntity,
-    PrimaryColumn,
-    ViewColumn,
-    OneToOne,
-    JoinColumn,
-    OneToMany,
-} from 'typeorm';
+import { ViewEntity, PrimaryColumn, ViewColumn, OneToOne, JoinColumn, OneToMany } from 'typeorm';
 
 @ViewEntity({
     name: 'AMECUSERALL',
     schema: 'WEBFORM',
+    database: 'webform',
 })
 export class User {
     @PrimaryColumn()

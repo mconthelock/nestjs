@@ -1,62 +1,68 @@
-import { Type } from 'class-transformer';
-import {
-  IsString,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsDateString,
-  IsDate,
-} from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsString, IsNotEmpty, IsNumber, IsOptional, IsDate } from 'class-validator';
 
 export class createPriceListDto {
-  @Type(() => Number)
-  @IsNumber()
-  @IsNotEmpty()
-  FYYEAR: number;
+    @Type(() => Number)
+    @IsNumber()
+    @IsNotEmpty()
+    FYYEAR: number;
 
-  @IsString()
-  @IsNotEmpty()
-  PERIOD: string;
+    @Type(() => Number)
+    @IsNumber()
+    @IsNotEmpty()
+    PERIOD: number;
 
-  @Type(() => Number)
-  @IsNumber()
-  @IsNotEmpty()
-  ITEM: number;
+    @Type(() => Number)
+    @IsNumber()
+    @IsNotEmpty()
+    ITEM: number;
 
-  @IsString()
-  STATUS: string;
+    @Type(() => Number)
+    @IsNumber()
+    @IsOptional()
+    STATUS?: number;
 
-  @Type(() => Date)
-  @IsDate()
-  STARTIN: Date;
+    @Type(() => Date)
+    @IsDate()
+    @IsOptional()
+    STARTIN?: Date;
 
-  @Type(() => Number)
-  @IsNumber()
-  @IsOptional()
-  INQUIRY: number;
+    @Type(() => Date)
+    @IsDate()
+    @IsOptional()
+    ENDIN?: Date | null;
 
-  @Type(() => Number)
-  @IsNumber()
-  @IsNotEmpty()
-  FCCOST: number;
+    @Transform(({ value }) => (value !== undefined && value !== null ? String(value) : value))
+    @IsString()
+    @IsOptional()
+    INQUIRY?: string;
 
-  @Type(() => Number)
-  @IsNumber()
-  @IsNotEmpty()
-  FCBASE: number;
+    @Type(() => Number)
+    @IsNumber()
+    @IsNotEmpty()
+    FCCOST: number;
 
-  @Type(() => Number)
-  @IsNumber()
-  @IsNotEmpty()
-  TCCOST: number;
+    @Type(() => Number)
+    @IsNumber()
+    @IsNotEmpty()
+    FCBASE: number;
 
-  @IsString()
-  LATEST: string;
+    @Type(() => Number)
+    @IsNumber()
+    @IsNotEmpty()
+    TCCOST: number;
 
-  @Type(() => Date)
-  @IsDate()
-  CREATE_AT: Date;
+    @Type(() => Number)
+    @IsNumber()
+    @IsOptional()
+    LATEST?: number;
 
-  @IsString()
-  CREATE_BY: string;
+    @Type(() => Date)
+    @IsDate()
+    @IsOptional()
+    CREATE_AT?: Date;
+
+    @IsString()
+    @IsOptional()
+    CREATE_BY?: string;
 }

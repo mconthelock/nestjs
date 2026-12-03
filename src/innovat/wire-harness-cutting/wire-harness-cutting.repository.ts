@@ -3,8 +3,9 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { OracleRepository } from 'src/common/repositories/oracle-repository';
+import { WHN_GROUP_IP } from 'src/common/Entities/innovat/table/WHN_GROUP_IP.entity';
 import { WHN_PRODUCTION_PLAN } from 'src/common/Entities/innovat/table/WHN_PRODUCTION_PLAN.entity';
-import { WHN_PROCESS } from 'src/common/Entities/innovat/table/WHN_PROCESS.entity';
+import { WHN_GROUP } from 'src/common/Entities/innovat/table/WHN_GROUP.entity';
 import { WHN_DRUM_STOCK } from 'src/common/Entities/innovat/table/WHN_DRUM_STOCK.entity';
 import { WHN_PRODUCTION } from 'src/common/Entities/innovat/views/WHN_PRODUCTION.entity';
 import { WHN_AUTOPLAN } from 'src/common/Entities/innovat/views/WHN_AUTOPLAN.entity';
@@ -19,7 +20,7 @@ export class WireHarnessCuttingRepository extends BaseRepository {
     private readonly orepo: OracleRepository;
     
     constructor(
-        @InjectDataSource('innovatConnection')
+        @InjectDataSource('mitsuConnection')
         private readonly ds: DataSource,
     ) {
         super(ds);
@@ -30,10 +31,31 @@ export class WireHarnessCuttingRepository extends BaseRepository {
         return this.getRepository(WHN_PRODUCTION_PLAN).save(data);
     }
 
-    getProcess() {
-        return this.getRepository(WHN_PROCESS).find({
+    async getGroup(ip: string) {
+        const groupIp = await this.getRepository(WHN_GROUP_IP).find({
+            where: {
+                GIP_IP: ip,
+            },
+        });
+
+        if (!groupIp.length) {
+            return this.getRepository(WHN_GROUP).find({
+                where: {
+                    GRP_STATUS: 1,
+                },
+                order: {
+                    GRP_PRIORITY: 'ASC',
+                },
+            });
+        }
+
+        return this.getRepository(WHN_GROUP).find({
+            where: groupIp.map(row => ({
+                GRP_ID: row.GRP_ID,
+                GRP_STATUS: 1,
+            })),
             order: {
-                PRC_CODE: 'ASC',
+                GRP_PRIORITY: 'ASC',
             },
         });
     }
@@ -47,7 +69,7 @@ export class WireHarnessCuttingRepository extends BaseRepository {
     }
 
     getAutoPlan(condition: FiltersDto) {
-        const allowedFields = ['ITEMNO', 'PACKNO', 'PROCESS', 'PRODNO', 'P'];
+        const allowedFields = ['GROUPID', 'PACKNO', 'PRODNO', 'P'];
         const qb = this.getRepository(WHN_AUTOPLAN).createQueryBuilder('A');
         return this.applyFilters(
             qb,
@@ -63,27 +85,27 @@ export class WireHarnessCuttingRepository extends BaseRepository {
     }
 
     createDrum(dto: CreateDrumDto) {
-        const paramOrder = ['empNo', 'itemCode', 'prodNo', 'ctrlNo', 'cut', 'cutType', 'reasonId'];
+        const paramOrder = ['empNo', 'groupId', 'itemCode', 'prodNo', 'ctrlNo', 'cut', 'cutType', 'reasonId'];
         return this.orepo.execCursor(
-            'WHN_CREATE_DRUM',
+            'INNOVAT.WHN_CREATE_DRUM',
             dto,
             paramOrder,
         );
     }
 
     updateDrum(dto: UpdateDrumDto) {
-        const paramOrder = ['empNo', 'itemCode', 'prodNo', 'drumId', 'ctrlNo', 'cut', 'cutType', 'reasonId'];
+        const paramOrder = ['empNo', 'groupId', 'itemCode', 'prodNo', 'drumId', 'ctrlNo', 'cut', 'cutType', 'reasonId'];
         return this.orepo.execCursor(
-            'WHN_UPDATE_DRUM',
+            'INNOVAT.WHN_UPDATE_DRUM',
             dto,
             paramOrder,
         );
     }
 
     drumToStock(dto: DrumToStockDto) {
-        const paramOrder = ['empNo', 'itemCode', 'prodNo', 'drumId'];
+        const paramOrder = ['empNo', 'groupId', 'itemCode', 'prodNo', 'drumId'];
         return this.orepo.execProcedure(
-            'WHN_DRUM_TO_STOCK',
+            'INNOVAT.WHN_DRUM_TO_STOCK',
             dto,
             paramOrder,
         );

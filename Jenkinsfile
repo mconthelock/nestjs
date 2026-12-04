@@ -158,7 +158,7 @@ pipeline {
                     echo "⏱️ [START] Restart Application : ${new Date().format('yyyy-MM-dd HH:mm:ss')}"
 
                     sshagent(credentials: ['ssh-amecwebtest1']) {
-                        sh "scp -o StrictHostKeyChecking=no dist.tar package.json package-lock.json ignored-endpoints.txt ecosystem.config.js oxfile.toml .env Administrator@amecwebtest1:D:/wwwroot/api/"
+                        sh "scp -o StrictHostKeyChecking=no dist.tar package.json package-lock.json ignored-endpoints.txt oxfile.toml .env Administrator@amecwebtest1:D:/wwwroot/api/"
 
                         if (env.PACKAGE_STATUS == "CHANGED" || env.PACKAGE_STATUS == "NEW") {
                             sh """
@@ -178,31 +178,63 @@ pipeline {
 
                             echo "================================================"
                             echo "⚠️  WARNING: package.json has changed!, Please install dependencies manually on ${REMOTE_HOST}"
-                            echo "Skipping automatic PM2 reload..."
+                            echo "Skipping automatic OXMGR reload..."
                             echo "================================================"
                         } else {
-                            sh """
-                                ssh -o StrictHostKeyChecking=no Administrator@amecwebtest1 << 'EOF'
-                                powershell "
-                                \$startTime = Get-Date
-                                \$env:NODE_ENV='development'
-                                cd D:\\wwwroot\\api
-                                tar -xf dist.tar
-                                Remove-Item -Path dist.tar -Force
-                                \$endTime = Get-Date
-                                \$duration = (\$endTime - \$startTime).TotalSeconds
-                                Write-Host '🎉 [END] Extracting files สำเร็จ! ใช้เวลาทั้งหมด:' \$duration 'วินาที'
-
-
-                                \$startTimePm2 = Get-Date
-                                oxmgr apply oxfile.toml
-                                oxmgr restart api
-                                \$endTimePm2 = Get-Date
-                                \$durationPm2 = (\$endTimePm2 - \$startTimePm2).TotalSeconds
-                                Write-Host '🎯 [END] PM2 reload สำเร็จ! ใช้เวลาทั้งหมด:' \$durationPm2 'วินาที'
-                                "
-                                EOF
-                            """
+                            sh '''\
+                                |ssh -o StrictHostKeyChecking=no Administrator@amecwebtest1 "powershell -NoProfile -Command -" << 'EOF'
+                                |$ErrorActionPreference = 'Stop'
+                                |$startTime = Get-Date
+                                |$env:NODE_ENV = 'development'
+                                |Set-Location D:/wwwroot/api
+                                |
+                                |tar -xf dist.tar
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ tar extract failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |Remove-Item -Path dist.tar -Force
+                                |$endTime = Get-Date
+                                |$duration = ($endTime - $startTime).TotalSeconds
+                                |Write-Host '🎉 [END] Extracting files สำเร็จ! ใช้เวลาทั้งหมด:' $duration 'วินาที'
+                                |
+                                |$startTimeOxmgr = Get-Date
+                                |oxmgr apply oxfile.toml
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ oxmgr apply failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |
+                                |oxmgr stop api
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ oxmgr stop failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |
+                                |$orphanPids = @(Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+                                |foreach ($p in $orphanPids) {
+                                |    if (-not $p) { continue }
+                                |    $proc = Get-Process -Id $p -ErrorAction SilentlyContinue
+                                |    if ($proc -and $proc.ProcessName -eq 'node') {
+                                |        Write-Host "⚠️ Killing orphaned node.exe (PID: $p) still holding port 3001"
+                                |        Stop-Process -Id $p -Force
+                                |    }
+                                |}
+                                |
+                                |oxmgr restart api
+                                |if ($LASTEXITCODE -ne 0) {
+                                |    Write-Host "❌ oxmgr restart failed (exit code: $LASTEXITCODE)"
+                                |    exit $LASTEXITCODE
+                                |}
+                                |
+                                |Start-Sleep -Seconds 2
+                                |oxmgr status api
+                                |
+                                |$endTimeOxmgr = Get-Date
+                                |$durationOxmgr = ($endTimeOxmgr - $startTimeOxmgr).TotalSeconds
+                                |Write-Host '🎯 [END] Oxmgr restart สำเร็จ! ใช้เวลาทั้งหมด:' $durationOxmgr 'วินาที'
+                                |EOF
+                            '''.stripMargin()
                         }
                         sh "rm -f dist.tar"
                     }

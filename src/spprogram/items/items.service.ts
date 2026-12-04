@@ -52,7 +52,14 @@ export class ItemsService {
         try {
             if (drawing !== undefined) {
                 const dwg = await this.validateDrawingNo(drawing);
-                result = result.filter((x) => x.ITEM_DWG == dwg);
+                const normalizedDwg = dwg ? dwg.replace(/\s+/g, '') : null;
+                result = result.filter(
+                    (x) =>
+                        x.ITEM_DWG == dwg ||
+                        (normalizedDwg !== null &&
+                            typeof x.ITEM_DWG === 'string' &&
+                            x.ITEM_DWG.replace(/\s+/g, '') === normalizedDwg),
+                );
             }
 
             if (variable !== undefined) {

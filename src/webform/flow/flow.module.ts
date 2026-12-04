@@ -12,6 +12,12 @@ import { ShowFlowService } from './show-flow.service';
 import { DoactionFlowService } from './doaction.service';
 import { DeleteFlowStepService } from './delete-flow-step.service';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
+import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
+import { STEPMST } from 'src/common/Entities/webform/table/STEPMST.entity';
+import { EMAILACK } from 'src/common/Entities/webform/table/EMAILACK.entity';
+import { AEmployee } from 'src/common/Entities/amec/table/AEMPLOYEE.entity';
+import { PPOSITION } from 'src/common/Entities/amec/table/PPOSITION.entity';
+import { AMECUSERALL } from 'src/common/Entities/amec/views/AMECUSERALL.entity';
 import { InsertFlowStepService } from './insert-flow-step.service';
 import { OrgposModule } from '../orgpos/orgpos.module';
 import { OrgTreeModule } from '../org-tree/org-tree.module';
@@ -20,7 +26,10 @@ import { PerformanceLoggerProvider } from 'src/common/logger/performance-logger.
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([FLOW], 'mitsuConnection'),
+        TypeOrmModule.forFeature(
+            [FLOW, FORM, STEPMST, EMAILACK, AEmployee, PPOSITION, AMECUSERALL],
+            'mitsuConnection',
+        ),
         RepModule,
         MailModule,
         forwardRef(() => FormModule),

@@ -1,0 +1,115 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{#if title}}{{title}}{{else}}Mitsubishi Elevator Asia Co., Ltd. (AMEC){{/if}}</mj-title>
+    {{#if preview}}
+    <mj-preview>{{preview}}</mj-preview>
+    {{/if}}
+    <mj-attributes>
+      <mj-all font-family="'Browallia New', Arial, sans-serif" color="#333333" />
+      <mj-text font-size="16px" line-height="165%" />
+    </mj-attributes>
+  </mj-head>
+
+  <mj-body background-color="#f4f5f7" width="{{#if bodyWidth}}{{bodyWidth}}{{else}}800px{{/if}}">
+    <!-- Outer Wrapper -->
+    <mj-wrapper padding="24px 12px">
+
+      <!-- Top Corporate Red Accent Bar -->
+      <mj-section background-color="#c40001" padding="0">
+        <mj-column padding="0">
+          <mj-divider border-width="4px" border-color="#c40001" padding="0" />
+        </mj-column>
+      </mj-section>
+
+      <!-- Header: Brand Identity -->
+      <mj-section background-color="#ffffff" padding="20px 32px" border-left="1px solid #e6e6e6" border-right="1px solid #e6e6e6" border-bottom="1px solid #e6e6e6">
+        <mj-column width="{{#if badgeText}}70%{{else}}100%{{/if}}" vertical-align="middle">
+          <mj-table padding="0">
+            <tr>
+              <td style="vertical-align: middle; padding-right: 16px; width: 140px; border-right: 1px solid #e6e6e6; line-height: 1.5;">
+                <img src="{{#if logoSrc}}{{logoSrc}}{{else}}cid:brand-logo{{/if}}" alt="Mitsubishi Electric - Changes for the Better" width="135" style="display: block; width: 135px; max-width: 135px; height: auto;" />
+              </td>
+              <td style="vertical-align: middle; padding-left: 16px;">
+                <div style="font-size: 18px; font-weight: 700; color: #000000; line-height: 1.3;">
+                  Mitsubishi Elevator Asia Co., Ltd.
+                </div>
+                <div style="font-size: 16px; color: #636363; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px;">
+                  {{#if systemName}}{{systemName}}{{else}}AMEC WEBFLOW System{{/if}}
+                </div>
+              </td>
+            </tr>
+          </mj-table>
+        </mj-column>
+        {{#if badgeText}}
+        <mj-column width="30%" vertical-align="middle">
+          <mj-text align="right" padding="0">
+            <table align="right" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
+              <tr>
+                <td bgcolor="#f2f2f2" class="badge-text" style="background-color: #f2f2f2; color: #000000; font-family: Consolas, 'Courier New', monospace; font-size: 11px; font-weight: 700; padding: 5px 10px; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.2;">
+                  {{badgeText}}
+                </td>
+              </tr>
+            </table>
+          </mj-text>
+        </mj-column>
+        {{/if}}
+      </mj-section>
+
+      <!-- Main Body Content -->
+      {{> @partial-block}}
+
+      <!-- Security Notice Banner -->
+      {{#unless hideSecurityNotice}}
+      <mj-section background-color="#000000" padding="20px 32px">
+        <mj-column padding="0">
+          <mj-text padding="0 0 6px 0" font-size="17px" font-weight="700" color="#ffffff" letter-spacing="0.88px">
+            {{#if noticeTitle}}{{noticeTitle}}{{else}}SECURITY &amp; CONFIDENTIALITY NOTICE (CLASSIFICATION LEVEL 2){{/if}}
+          </mj-text>
+          <mj-text padding="0" font-size="16px" color="#e6e6e6" line-height="160%">
+            This is an automated message from the <strong style="color: #ffffff;">{{#if noticePortalName}}{{noticePortalName}}{{else}}AMEC Portal Service{{/if}}</strong>. Please do not reply directly to this e-mail.
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      {{/unless}}
+
+      <!-- Footer -->
+      <mj-section background-color="#dbdbdb" padding="28px 32px" border-top="1px solid #000000">
+        <mj-column width="50%" padding-right="16px">
+          <mj-text padding="0 0 6px 0" font-size="18px" font-weight="700" color="#000000" letter-spacing="0.66px">
+            MITSUBISHI ELEVATOR ASIA CO., LTD.
+          </mj-text>
+          <mj-text padding="0 0 16px 0" font-size="16px" color="#4d4d4d" line-height="155%">
+            700/86 Amata City Chonburi Industrial Estate Moo 6, Tambon Don Hua Roh, Amphur Muang, Chonburi 20000, Thailand
+          </mj-text>
+        </mj-column>
+        <mj-column width="50%">
+          <mj-text padding="0 0 6px 0" font-size="18px" font-weight="700" color="#000000" letter-spacing="0.66px">
+            HELPDESK &amp; SUPPORT
+          </mj-text>
+          <mj-text padding="0 0 16px 0" font-size="16px" color="#000000" line-height="155%">
+            {{#if supportUnit}}{{supportUnit}}{{else}}IS Department{{/if}}<br />
+            <strong>{{#if supportPhone}}{{supportPhone}}{{else}}2032 - 2038{{/if}}</strong><br />
+            <span style="color: #4d4d4d;">{{#if supportHours}}{{supportHours}}{{else}}Mon - Fri: 08:30 - 17:30 ICT{{/if}}</span>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+
+      <!-- Legal Utility Bar -->
+      <mj-section background-color="#dbdbdb" padding="0 32px 24px 32px">
+        <mj-column width="50%">
+          <mj-text padding="0" font-size="14px" color="#4d4d4d">
+            &copy; Mitsubishi Electric Corporation. All Rights Reserved.
+          </mj-text>
+        </mj-column>
+        <mj-column width="50%">
+          <mj-text padding="0" font-size="14px" color="#4d4d4d" align="right">
+            <a href="https://th.mitsubishielectric.com/en/privacy/" style="color: #333333; text-decoration: none;">Privacy Policy</a>
+            &nbsp;|&nbsp;
+            <a href="https://th.mitsubishielectric.com/en/terms/" style="color: #333333; text-decoration: none;">Terms of Use</a>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+
+    </mj-wrapper>
+  </mj-body>
+</mjml>

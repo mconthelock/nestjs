@@ -14,7 +14,7 @@ export class TwidocController {
     ) {}
 
     @Post('all')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async findAll(@Request() req, @Body() body: any) {
         const data = await this.docs.findAll(req.user.user, body);
         return data.map((item) => {
@@ -30,13 +30,13 @@ export class TwidocController {
     //   }
 
     @Post('adjust')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     adjust(@Request() req, @Body() body: any) {
         return this.docs.adjust(req.user.user, body);
     }
 
     @Post('create-pdf')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async createPdf(@Request() req, @Body() body: any) {
         const data = await this.docs.findById(req.user.user, body);
         const key = await this.dbService.decrypt(req.user.user);
@@ -47,7 +47,7 @@ export class TwidocController {
     }
 
     @Post('export-excel')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async exportExcel(@Request() req, @Body() body: any, @Res() res: Response) {
         const data = await this.docs.findAll(req.user.user, body);
         const buffer = await this.docs.createExcel(data);
@@ -60,7 +60,7 @@ export class TwidocController {
     }
 
     @Post('send-mail')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async sendMail(@Request() req, @Body() body: any) {
         return await this.docs.sendMail(body);
     }

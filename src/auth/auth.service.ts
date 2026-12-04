@@ -91,6 +91,7 @@ export class AuthService {
             payload: {
                 users: user.SEMPNO,
                 group: validUser.group.GROUP_ID,
+                groupCode: validUser.group.GROUP_CODE,
                 apps: validUser.application.APP_ID,
                 location: validUser.application.APP_LOCATION,
             },
@@ -176,6 +177,7 @@ export class AuthService {
             payload: {
                 users: user.SEMPNO,
                 group: validUser.group.GROUP_ID,
+                groupCode: validUser.group.GROUP_CODE,
                 apps: validUser.application.APP_ID,
                 location: validUser.application.APP_LOCATION,
             },
@@ -239,12 +241,7 @@ export class AuthService {
         }
         const resetToken = crypto.randomBytes(32).toString('hex');
         const resetTokenExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
-        const appBaseUrl = (
-            process.env.APP_FORM ||
-            process.env.APP_HOST ||
-            'http://localhost:3001'
-        ).replace(/\/$/, '');
-        const resetLink = `${appBaseUrl}/authen/resetpassword?token=${resetToken}`;
+        const resetLink = `${process.env.APP_HOST}/form/authen/resetpassword?token=${resetToken}`;
 
         const now = new Date();
         await this.pwd
@@ -388,6 +385,7 @@ export class AuthService {
             payload: {
                 users: user.SEMPNO,
                 group: validUser.group.GROUP_ID,
+                groupCode: validUser.group.GROUP_CODE,
                 apps: validUser.application.APP_ID,
                 location: validUser.application.APP_LOCATION,
             },

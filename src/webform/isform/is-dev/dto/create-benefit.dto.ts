@@ -28,7 +28,7 @@ export class CreateBenefitDto {
 
     @IsNumber()
     @Type(() => Number)
-    BENEFIT: number;
+    BENEFIT_TYPE: number;
 
     @IsNumber()
     @Type(() => Number)

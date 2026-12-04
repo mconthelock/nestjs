@@ -29,7 +29,7 @@ export class AttachmentsController {
 
     @Post('create')
     @UseInterceptors(
-        FilesInterceptor('files', 10, {
+        FilesInterceptor('files', undefined, {
             storage: diskStorage({
                 destination: (req, file, cb) => {
                     const uploadPath = `${process.env.SP_FILE_PATH}/${req.body.INQ_NO}`;
@@ -57,11 +57,20 @@ export class AttachmentsController {
                     'application/vnd.ms-excel',
                     'application/vnd.ms-powerpoint',
                     'application/vnd.openxmlformats-officedocument.*',
+                    'application/zip',
+                    'application/x-zip-compressed',
+                    'application/x-zip',
+                    'multipart/x-zip',
                 ];
-                const isMimeTypeAllowed = allowedMimeTypes.some((mimePattern) => {
-                    const regex = new RegExp(`^${mimePattern.replace('*', '.*')}$`);
-                    return regex.test(file.mimetype);
-                });
+                const isZipOctetStream =
+                    file.mimetype === 'application/octet-stream' &&
+                    extname(file.originalname).toLowerCase() === '.zip';
+                const isMimeTypeAllowed =
+                    isZipOctetStream ||
+                    allowedMimeTypes.some((mimePattern) => {
+                        const regex = new RegExp(`^${mimePattern.replace('*', '.*')}$`);
+                        return regex.test(file.mimetype);
+                    });
                 if (!isMimeTypeAllowed) {
                     return cb(new BadRequestException('File type not supported!'), false);
                 }
@@ -80,7 +89,7 @@ export class AttachmentsController {
             throw new BadRequestException('No files uploaded.');
         }
 
-        files.map((file) => {
+        for (const file of files) {
             const data = {
                 ...body,
                 FILE_NAME: file.filename,
@@ -94,8 +103,8 @@ export class AttachmentsController {
                 FILE_CREATE_AT: new Date(),
                 FILE_CREATE_BY: 'MAR',
             };
-            this.atth.create(data);
-        });
+            await this.atth.create(data);
+        }
 
         // files จะเป็น array ของไฟล์ที่ถูกอัปโหลด
         const uploadedFileDetails = files.map((file) => ({

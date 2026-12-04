@@ -1,6 +1,6 @@
 import { Entity, PrimaryColumn, Column } from 'typeorm';
 
-@Entity({ name: 'AEMPLOYEE', schema: 'AMEC' })
+@Entity({ name: 'AEMPLOYEE', schema: 'AMEC', database: 'amec' })
 export class AEmployee {
     @PrimaryColumn()
     SEMPNO: string;

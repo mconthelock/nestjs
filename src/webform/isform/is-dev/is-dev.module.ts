@@ -10,9 +10,14 @@ import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.e
 import { IsDevFormRepository } from './is-dev.repositoty';
 import { FormModule } from 'src/webform/form/form.module';
 import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-form.module';
+import { FlowModule } from 'src/webform/flow/flow.module';
+import { UsersModule } from 'src/amec/users/users.module';
 import { ISDEV_STATUS } from 'src/common/Entities/webform/table/ISDEV_STATUS.entity';
 import { ISDEV_TYPE } from 'src/common/Entities/webform/table/ISDEV_TYPE.entity';
 import { ISDEV_CATEGORY } from 'src/common/Entities/webform/table/ISDEV_CATEGORY.entity';
+import { ISDEV_BENEFIT } from 'src/common/Entities/webform/table/ISDEV_BENEFIT.entity';
+import { ISDEV_MANHOURS } from 'src/common/Entities/webform/table/ISDEV_MANHOURS.entity';
+import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVESTMENT.entity';
 
 @Module({
     imports: [
@@ -22,6 +27,10 @@ import { ISDEV_CATEGORY } from 'src/common/Entities/webform/table/ISDEV_CATEGORY
                 ISDEV_DEVELOPER,
                 ISDEV_OBJECTIVE,
                 ISDEV_CATEGORY,
+                ISDEV_BENEFIT,
+                ISDEV_INVESTMENT,
+                ISDEV_MANHOURS,
+                ISDEV_STATUS,
                 ISDEV_TYPE,
                 ISDEV_STATUS,
                 IS_DEVICEMST,
@@ -31,6 +40,8 @@ import { ISDEV_CATEGORY } from 'src/common/Entities/webform/table/ISDEV_CATEGORY
         ),
         FormModule,
         HandleFileFormModule,
+        FlowModule,
+        UsersModule,
     ],
     controllers: [IsDevController],
     providers: [IsDevService, IsDevFormRepository],

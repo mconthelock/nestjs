@@ -1,3 +1,4 @@
+import { User } from 'src/common/Entities/webform/views/AMECUSERALL.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -13,18 +14,29 @@ export class FireFceFdcDetailRepository extends BaseRepository {
         super(source);
     }
 
+    private checkerQuery() {
+        return this.getRepository(FireFceFdcDetail).createQueryBuilder('detail')
+            .leftJoin(User, 'checker', 'checker.SEMPNO = detail.CHECKER')
+            .addSelect('checker.SEMPNO', 'MATCHED_CHECKER')
+            .addSelect('checker.SNAME', 'CHECKER_NAME');
+    }
+
     async search(where: Partial<FireFceFdcDetail>, page: number, limit: number) {
-        const [data, total] = await this.getRepository(FireFceFdcDetail).findAndCount({
-            where,
-            order: { NFRMNO: 'ASC', VORGNO: 'ASC', CYEAR: 'ASC', CYEAR2: 'ASC', NRUNNO: 'ASC', DID: 'ASC' },
-            skip: (page - 1) * limit,
-            take: limit,
-        });
+        const query = this.checkerQuery().where(where);
+        const total = await query.getCount();
+        const { entities, raw } = await query.orderBy({
+            'detail.NFRMNO': 'ASC', 'detail.VORGNO': 'ASC', 'detail.CYEAR': 'ASC',
+            'detail.CYEAR2': 'ASC', 'detail.NRUNNO': 'ASC', 'detail.DID': 'ASC',
+        }).skip((page - 1) * limit).take(limit).getRawAndEntities();
+        const names = new Map(raw.filter(row => row.MATCHED_CHECKER != null)
+            .map(row => [String(row.MATCHED_CHECKER).trim(), row.CHECKER_NAME as string | null]));
+        const data = entities.map(row => ({ ...row, CHECKER_NAME: names.get(String(row.CHECKER).trim()) ?? null }));
         return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
     }
 
-    findOne(key: FireFceDetailKeyDto) {
-        return this.getRepository(FireFceFdcDetail).findOneBy(key);
+    async findOne(key: FireFceDetailKeyDto) {
+        const { entities, raw } = await this.checkerQuery().where(key).getRawAndEntities();
+        return entities[0] ? { ...entities[0], CHECKER_NAME: raw[0]?.CHECKER_NAME ?? null } : null;
     }
 
     insert(data: FireFceFdcDetail) {

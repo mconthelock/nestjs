@@ -1,3 +1,4 @@
+import { User } from 'src/common/Entities/webform/views/AMECUSERALL.entity';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { FireFceFormHead } from 'src/common/Entities/gpreport/table/FIRE_FCE_FORM_HEAD.entity';
@@ -14,7 +15,7 @@ import { FireFceCabinetDetailRepository } from './fire-fce-cabinet-detail.reposi
 import { FireFceCabinetDetailService } from './fire-fce-cabinet-detail.service';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([FireFceFormHead, FireFceFdcDetail, FireFceCabinetDetail], 'mitsuConnection')],
+    imports: [TypeOrmModule.forFeature([FireFceFormHead, FireFceFdcDetail, FireFceCabinetDetail, User], 'mitsuConnection')],
     controllers: [FireFceFormHeadController, FireFceFdcDetailController, FireFceCabinetDetailController],
     providers: [FireFceFormHeadService, FireFceFormHeadRepository, FireFceFdcDetailService, FireFceFdcDetailRepository, FireFceCabinetDetailService, FireFceCabinetDetailRepository],
     exports: [FireFceFormHeadService, FireFceFdcDetailService, FireFceCabinetDetailService],

@@ -1,5 +1,6 @@
 import {
     BadRequestException,
+    ForbiddenException,
     Injectable,
     InternalServerErrorException,
     NotFoundException,
@@ -12,7 +13,15 @@ import * as oracledb from 'oracledb';
 import * as crypto from 'crypto';
 import { PasswordTokens } from 'src/common/Entities/webform/table/PASSWORD_RESET_TOKENS.entity';
 import { UsersService } from 'src/amec/users/users.service';
+import { AppsusersService } from 'src/docinv/appsusers/appsusers.service';
 import { MailService } from 'src/common/services/mail/mail.service';
+import {
+    getAllowedScopesForGroupCode,
+    MasterkeyScope,
+    normalizeGroupCode,
+    resolveScopeFromLocation,
+    resolveScopeFromTarget,
+} from 'src/auth/key-scope';
 
 @Injectable()
 export class MasterkeyService {
@@ -23,8 +32,58 @@ export class MasterkeyService {
         @InjectRepository(PasswordTokens, 'mitsuConnection')
         private readonly passwordTokenRepo: Repository<PasswordTokens>,
         private readonly usersService: UsersService,
+        private readonly appsusersService: AppsusersService,
         private readonly mailService: MailService,
     ) {}
+
+    async resolveUserAccess(
+        jwtUser: {
+            users: string;
+            apps?: number;
+            groupCode?: string;
+            location?: string;
+        },
+        requestedGroup?: string,
+    ): Promise<{ groupCode: string; scopes: MasterkeyScope[] }> {
+        let groupCode = normalizeGroupCode(jwtUser?.groupCode);
+
+        if (!groupCode && jwtUser?.users && jwtUser?.apps) {
+            const validUser = await this.appsusersService.verifyLogin(jwtUser.users, jwtUser.apps);
+            groupCode = normalizeGroupCode(validUser?.group?.GROUP_CODE);
+        }
+
+        const allowedScopes = getAllowedScopesForGroupCode(groupCode);
+        if (allowedScopes.length === 0) {
+            throw new ForbiddenException('You have no authorization to access TWI or Voice.');
+        }
+
+        const targetScope =
+            resolveScopeFromTarget(requestedGroup) || resolveScopeFromLocation(jwtUser?.location);
+        if (targetScope) {
+            if (!allowedScopes.includes(targetScope)) {
+                throw new ForbiddenException(
+                    `You have no authorization to access ${targetScope}.`,
+                );
+            }
+            return { groupCode, scopes: [targetScope] };
+        }
+
+        return { groupCode, scopes: allowedScopes };
+    }
+
+    signScopeToken(
+        encryptedUser: string,
+        user: string,
+        app: MasterkeyScope,
+        groupCode: string,
+    ): string {
+        return this.jwtService.sign({
+            user: encryptedUser,
+            sub: user,
+            app,
+            groupCode: normalizeGroupCode(groupCode),
+        });
+    }
 
     async verify(user: string, pin: string) {
         const keys = await this.dbService.getMasterKey();
@@ -33,8 +92,11 @@ export class MasterkeyService {
         const users = this.dbService.decrypt(decryptedPin.KEY_CODE);
         const [pinuser, pinpasskey, pincode, pdfkey] = users.split(':');
         if (pinpasskey == pin) {
+            const encryptedUser = this.dbService.encrypt(
+                `${pinuser}:${pinpasskey}:${pincode}:${pdfkey}`,
+            );
             const payload = {
-                user: this.dbService.encrypt(`${pinuser}:${pinpasskey}:${pincode}:${pdfkey}`),
+                user: encryptedUser,
                 sub: user,
             };
             const token = this.jwtService.sign(payload);
@@ -42,7 +104,7 @@ export class MasterkeyService {
 
             const allkey = await this.findAll();
             const role = allkey.find((k) => k.KEY_OWNER === user)?.KEY_ROLE;
-            return { status: true, token, role: role };
+            return { status: true, token, encryptedUser, role: role };
         }
         return { status: false, token: null };
     }
@@ -74,8 +136,8 @@ export class MasterkeyService {
             conn = connection.conn;
             const result = await conn.execute(
                 `UPDATE MASTERKEY
-        SET KEY_CODE = :KEY_CODE, KEY_EXPIRE = SYSDATE + 180
-        WHERE KEY_OWNER = :KEY_OWNER`,
+                SET KEY_CODE = :KEY_CODE, KEY_EXPIRE = SYSDATE + 180
+                WHERE KEY_OWNER = :KEY_OWNER`,
                 {
                     KEY_CODE: newCredentials,
                     KEY_OWNER: credentials.sub,
@@ -222,17 +284,9 @@ export class MasterkeyService {
             IP_ADDRESS: meta?.ipAddress || null,
             USER_AGENT: meta?.userAgent || null,
         });
-
-        const defaultBaseUrl = (
-            process.env.APP_HRADMIN ||
-            process.env.APP_FORM ||
-            process.env.APP_HOST ||
-            'http://localhost:3001'
+        const baseResetUrl = (
+            meta?.resetUrl || `${process.env.APP_HOST}/gpsystem/pin/reset`
         ).replace(/\/$/, '');
-        const baseResetUrl = (meta?.resetUrl || `${defaultBaseUrl}/hradmin/reset-pin`).replace(
-            /\/$/,
-            '',
-        );
         const separator = baseResetUrl.includes('?') ? '&' : '?';
         const resetLink = `${baseResetUrl}${separator}token=${resetToken}`;
 
@@ -245,10 +299,12 @@ export class MasterkeyService {
             to: recipientEmail,
             subject: 'PIN Code Reset Request',
             context: {
+                recipientUser: targetEmpno,
                 recipientName,
                 recipientThaiName,
                 resetLink,
                 expiresAt: resetTokenExpiresAt.toLocaleString(),
+                requestAt: new Date().toLocaleString(),
                 companyName: 'AMEC HR Admin System',
             },
             attachments: [
@@ -268,14 +324,10 @@ export class MasterkeyService {
         };
     }
 
-    async confirmResetPin(token: string, newpin: string) {
+    private async validateResetToken(token: string) {
         const cleanToken = token?.trim();
-        const cleanNewPin = newpin?.trim();
         if (!cleanToken) {
             throw new BadRequestException('token is required.');
-        }
-        if (!cleanNewPin) {
-            throw new BadRequestException('newpin is required.');
         }
 
         const tokenRecord = await this.passwordTokenRepo.findOne({
@@ -298,6 +350,27 @@ export class MasterkeyService {
                 },
             );
             throw new BadRequestException('Reset token has expired.');
+        }
+
+        return tokenRecord;
+    }
+
+    async verifyResetToken(token: string) {
+        const tokenRecord = await this.validateResetToken(token);
+        return {
+            status: true,
+            valid: true,
+            empno: tokenRecord.USER_ID,
+            email: tokenRecord.EMAIL,
+            expiresAt: tokenRecord.EXPIRES_AT,
+        };
+    }
+
+    async confirmResetPin(token: string, newpin: string) {
+        const cleanNewPin = newpin?.trim();
+        const tokenRecord = await this.validateResetToken(token);
+        if (!cleanNewPin) {
+            throw new BadRequestException('newpin is required.');
         }
 
         const code = await this.dbService.getMasterKey();

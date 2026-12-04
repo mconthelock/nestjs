@@ -14,7 +14,7 @@ export class PromoteController {
     ) {}
 
     @Post('all')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async findAll(@Request() req, @Body() body: any) {
         const data = await this.docs.findAll(req.user.user, body);
         return data.map((item) => {
@@ -34,7 +34,7 @@ export class PromoteController {
     }
 
     @Post('create-pdf')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async createPdf(@Request() req, @Body() body: any) {
         const data = await this.docs.findById(req.user.user, body);
         const key = await this.dbService.decrypt(req.user.user);
@@ -45,7 +45,7 @@ export class PromoteController {
     }
 
     @Post('export-excel')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async exportExcel(@Request() req, @Body() body: any, @Res() res: Response) {
         const data = await this.docs.findAll(req.user.user, body);
         const buffer = await this.docs.createExcel(data);
@@ -58,7 +58,7 @@ export class PromoteController {
     }
 
     @Post('send-mail')
-    @UseGuards(AuthGuard('key'))
+    @UseGuards(AuthGuard('key-twi'))
     async sendMail(@Request() req, @Body() body: any) {
         return await this.docs.sendMail(body);
     }

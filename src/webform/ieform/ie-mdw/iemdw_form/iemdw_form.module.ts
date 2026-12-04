@@ -9,5 +9,6 @@ import { IEMDWFormRepository } from './iemdw_form.repository';
     imports: [TypeOrmModule.forFeature([IEMDW_FORM], 'mitsuConnection')],
     controllers: [IemdwFormController],
     providers: [IemdwFormService, IEMDWFormRepository],
+    exports: [IEMDWFormRepository],
 })
 export class IemdwFormModule {}

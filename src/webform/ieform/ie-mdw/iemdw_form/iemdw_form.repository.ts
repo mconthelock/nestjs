@@ -14,7 +14,11 @@ export class IEMDWFormRepository extends BaseRepository {
     async findByCondition(con: FormDto) {
         return this.getRepository(IEMDW_FORM).find({
             where: { ...con },
-            relations: { FORM: true },
+            relations: {
+                FORM: {
+                    flow: true,
+                },
+            },
         });
     }
 

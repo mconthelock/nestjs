@@ -4,6 +4,7 @@ import { MasterkeyService } from './masterkey.service';
 import { MasterkeyController } from './masterkey.controller';
 import { AuthModule } from 'src/auth/auth.module';
 import { UsersModule } from 'src/amec/users/users.module';
+import { AppsusersModule } from 'src/docinv/appsusers/appsusers.module';
 import { MailModule } from 'src/common/services/mail/mail.module';
 import { PasswordTokens } from 'src/common/Entities/webform/table/PASSWORD_RESET_TOKENS.entity';
 import { DatabaseService } from '../shared/database.service';
@@ -15,6 +16,7 @@ import { Masterkey } from './entities/masterkey.entity';
         TypeOrmModule.forFeature([PasswordTokens], 'mitsuConnection'),
         AuthModule,
         UsersModule,
+        AppsusersModule,
         MailModule,
     ],
     controllers: [MasterkeyController],

@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { createMailTransporter } from 'src/common/helpers/mailer.helper';
 import { SendMailDto } from './dto/send-mail.dto';
-import { renderMailTemplate } from 'src/common/helpers/mail-template.helper';
+import {
+    renderMailTemplate,
+    resolveMailAssetPath,
+} from 'src/common/helpers/mail-template.helper';
+
+const BRAND_LOGO_CID = 'brand-logo';
+const BRAND_LOGO_ASSET = 'assets/webflow-logo.png';
 
 @Injectable()
 export class MailService {
@@ -20,6 +26,22 @@ export class MailService {
             (dto.template
                 ? await renderMailTemplate(dto.template, dto.context)
                 : '<b>No Content</b>');
+
+        const attachments = [...(dto.attachments ?? [])];
+        if (
+            html.includes(`cid:${BRAND_LOGO_CID}`) &&
+            !attachments.some((att) => att.cid === BRAND_LOGO_CID)
+        ) {
+            const logoPath = resolveMailAssetPath(BRAND_LOGO_ASSET);
+            if (logoPath) {
+                attachments.push({
+                    filename: 'webflow-logo.png',
+                    path: logoPath,
+                    cid: BRAND_LOGO_CID,
+                });
+            }
+        }
+
         return await transporter.sendMail({
             from: dto.from || process.env.MAIL_FROM,
             to: dto.to,
@@ -27,7 +49,7 @@ export class MailService {
             html,
             cc: dto.cc,
             bcc: dto.bcc,
-            attachments: dto.attachments,
+            attachments: attachments.length ? attachments : undefined,
         });
     }
 }

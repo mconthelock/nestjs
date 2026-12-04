@@ -3,6 +3,7 @@ import {
     Controller,
     Get,
     Post,
+    Query,
     UseGuards,
     Request,
     UnauthorizedException,
@@ -10,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Response } from 'express';
+import { ALL_MASTERKEY_SCOPES, getKeyCookieName } from 'src/auth/key-scope';
 import { MasterkeyService } from './masterkey.service';
 
 @Controller('hradmin/masterkey')
@@ -20,32 +22,46 @@ export class MasterkeyController {
     @UseGuards(AuthGuard('jwt'))
     async verified(
         @Request() req,
-        @Body() body: { pin: string },
+        @Body() body: { pin: string; group?: string },
         @Res({ passthrough: true }) response: Response,
     ) {
-        const { users, group, apps } = req.user.user;
-        // if (!(group === 2 && apps === 20))
-        //   throw new UnauthorizedException('You nave no authorization');
+        const { users } = req.user.user;
+        const access = await this.keys.resolveUserAccess(req.user.user, body?.group);
 
         const isValid = await this.keys.verify(users, body.pin);
-        if (!isValid) throw new UnauthorizedException('You nave no authorization [user]');
-
-        // console.log(users, group, apps);
-        // if (!(group === 1 && apps === 20))
-        //     throw new UnauthorizedException(
-        //         'You nave no authorization (App or Group)',
-        //     );
+        if (!isValid || isValid.status === false) {
+            throw new UnauthorizedException('You nave no authorization [user]');
+        }
 
         if (isValid.status === 'expired') {
             return { status: 'expired' };
         }
-        //Create Cookie for Key Guards
-        response.cookie(process.env.KEY_COOKIE_NAME, isValid.token, {
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
-        });
 
-        return { status: true, role: isValid.role };
+        // Create app-scoped cookies for Key Guards and clear unauthorized scopes
+        for (const scope of ALL_MASTERKEY_SCOPES) {
+            const cookieName = getKeyCookieName(scope);
+            if (access.scopes.includes(scope)) {
+                const scopedToken = this.keys.signScopeToken(
+                    isValid.encryptedUser,
+                    users,
+                    scope,
+                    access.groupCode,
+                );
+                response.cookie(cookieName, scopedToken, {
+                    secure: process.env.NODE_ENV === 'production',
+                    sameSite: 'strict',
+                });
+            } else {
+                response.clearCookie(cookieName);
+            }
+        }
+
+        return {
+            status: true,
+            role: isValid.role,
+            groupCode: access.groupCode,
+            scopes: access.scopes,
+        };
     }
 
     @Get('all')
@@ -105,8 +121,26 @@ export class MasterkeyController {
         });
     }
 
+    @Get('verify-reset-token')
+    async verifyResetToken(@Query('token') token: string) {
+        return await this.keys.verifyResetToken(token);
+    }
+
     @Post('reset-pin')
-    async resetPin(@Body() body: { token: string; newpin: string }) {
-        return await this.keys.confirmResetPin(body.token, body.newpin);
+    async resetPin(@Body() body: { token: string; newpin?: string; newPin?: string; pin?: string }) {
+        return await this.keys.confirmResetPin(
+            body?.token,
+            body?.newpin ?? body?.newPin ?? body?.pin,
+        );
+    }
+
+    @Post('reset-by-token')
+    async resetByToken(
+        @Body() body: { token: string; newpin?: string; newPin?: string; pin?: string },
+    ) {
+        return await this.keys.confirmResetPin(
+            body?.token,
+            body?.newpin ?? body?.newPin ?? body?.pin,
+        );
     }
 }

@@ -6,7 +6,7 @@ import { ConfigService, ConfigModule } from '@nestjs/config';
 
 import { LocalStrategy } from './local.strategy';
 import { JwtStrategy } from './jwt.strategy';
-import { KeyStrategy } from './key.strategy';
+import { KeyStrategy, KeyTwiStrategy, KeyVoiceStrategy } from './key.strategy';
 
 import { UsersModule } from '../amec/users/users.module';
 import { AppsusersModule } from '../docinv/appsusers/appsusers.module';
@@ -42,7 +42,14 @@ import { DummyCard } from 'src/common/Entities/figerdb/views/DUMMYCARD.entity';
         TypeOrmModule.forFeature([PasswordTokens, SLOGIN], 'mitsuConnection'),
         TypeOrmModule.forFeature([DummyCard], 'fingerConnection'),
     ],
-    providers: [AuthService, JwtStrategy, LocalStrategy, KeyStrategy],
+    providers: [
+        AuthService,
+        JwtStrategy,
+        LocalStrategy,
+        KeyStrategy,
+        KeyTwiStrategy,
+        KeyVoiceStrategy,
+    ],
     controllers: [AuthController],
     exports: [JwtModule],
 })

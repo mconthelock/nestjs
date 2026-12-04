@@ -1,26 +1,34 @@
 import { Injectable } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
+import { VOICE_QUESTIONS } from 'src/common/Entities/hradmin/table/VOICE_QUESTIONS.entity';
 
 @Injectable()
 export class QuestionsService {
-  create(createQuestionDto: CreateQuestionDto) {
-    return 'This action adds a new question';
-  }
+    constructor(
+        @InjectRepository(VOICE_QUESTIONS, 'datacenterConnection')
+        private readonly db: Repository<VOICE_QUESTIONS>,
+    ) {}
 
-  findAll() {
-    return `This action returns all questions`;
-  }
+    findAll() {
+        return this.db.find();
+    }
 
-  findOne(id: number) {
-    return `This action returns a #${id} question`;
-  }
+    create(createQuestionDto: CreateQuestionDto) {
+        return 'This action adds a new question';
+    }
 
-  update(id: number, updateQuestionDto: UpdateQuestionDto) {
-    return `This action updates a #${id} question`;
-  }
+    findOne(id: number) {
+        return `This action returns a #${id} question`;
+    }
 
-  remove(id: number) {
-    return `This action removes a #${id} question`;
-  }
+    update(id: number, updateQuestionDto: UpdateQuestionDto) {
+        return `This action updates a #${id} question`;
+    }
+
+    remove(id: number) {
+        return `This action removes a #${id} question`;
+    }
 }

@@ -5,30 +5,30 @@ import { UpdateQuestionDto } from './dto/update-question.dto';
 
 @Controller('voice/questions')
 export class QuestionsController {
-    constructor(private readonly questionsService: QuestionsService) {}
-
-    @Post()
-    create(@Body() createQuestionDto: CreateQuestionDto) {
-        return this.questionsService.create(createQuestionDto);
-    }
+    constructor(private readonly qus: QuestionsService) {}
 
     @Get()
     findAll() {
-        return this.questionsService.findAll();
+        return this.qus.findAll();
+    }
+
+    @Post()
+    create(@Body() createQuestionDto: CreateQuestionDto) {
+        return this.qus.create(createQuestionDto);
     }
 
     @Get(':id')
     findOne(@Param('id') id: string) {
-        return this.questionsService.findOne(+id);
+        return this.qus.findOne(+id);
     }
 
     @Patch(':id')
     update(@Param('id') id: string, @Body() updateQuestionDto: UpdateQuestionDto) {
-        return this.questionsService.update(+id, updateQuestionDto);
+        return this.qus.update(+id, updateQuestionDto);
     }
 
     @Delete(':id')
     remove(@Param('id') id: string) {
-        return this.questionsService.remove(+id);
+        return this.qus.remove(+id);
     }
 }

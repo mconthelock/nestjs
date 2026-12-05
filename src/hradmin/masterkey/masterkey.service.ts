@@ -12,6 +12,7 @@ import { DataSource, Repository } from 'typeorm';
 import * as oracledb from 'oracledb';
 import * as crypto from 'crypto';
 import { PasswordTokens } from 'src/common/Entities/webform/table/PASSWORD_RESET_TOKENS.entity';
+import { Masterkey } from '../../common/Entities/hradmin/table/MASTERKEY.entity';
 import { UsersService } from 'src/amec/users/users.service';
 import { AppsusersService } from 'src/docinv/appsusers/appsusers.service';
 import { MailService } from 'src/common/services/mail/mail.service';
@@ -35,6 +36,10 @@ export class MasterkeyService {
         private readonly appsusersService: AppsusersService,
         private readonly mailService: MailService,
     ) {}
+
+    private addDays(days: number): Date {
+        return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    }
 
     async resolveUserAccess(
         jwtUser: {
@@ -134,17 +139,14 @@ export class MasterkeyService {
             const connection = await this.dbService.createConnection(credentials.user);
             hrAdminDataSource = connection.hrAdminDataSource;
             conn = connection.conn;
-            const result = await conn.execute(
-                `UPDATE MASTERKEY
-                SET KEY_CODE = :KEY_CODE, KEY_EXPIRE = SYSDATE + 180
-                WHERE KEY_OWNER = :KEY_OWNER`,
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            return await masterKeyRepo.update(
+                { KEY_OWNER: credentials.sub },
                 {
                     KEY_CODE: newCredentials,
-                    KEY_OWNER: credentials.sub,
+                    KEY_EXPIRE: this.addDays(180),
                 },
             );
-            await conn.commit();
-            return result;
         } catch (error) {
             console.error('Error fetching Master data:', error);
             throw new InternalServerErrorException('Failed to fetch Master data.');
@@ -171,16 +173,13 @@ export class MasterkeyService {
                 `${empno}:000000:${pincode}:${pdfkey}:${admin}:${pwd}`,
             );
 
-            const result = await conn.execute(
-                `INSERT INTO MASTERKEY VALUES (:KEY_OWNER, :KEY_CODE, :KEY_ROLE, SYSDATE -1)`,
-                {
-                    KEY_OWNER: empno,
-                    KEY_CODE: newCredentials,
-                    KEY_ROLE: type,
-                },
-            );
-            await conn.commit();
-            return result;
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            return await masterKeyRepo.insert({
+                KEY_OWNER: empno,
+                KEY_CODE: newCredentials,
+                KEY_ROLE: type,
+                KEY_EXPIRE: this.addDays(-1),
+            });
         } catch (error) {
             console.error('Error fetching Master data:', error);
             throw new InternalServerErrorException('Failed to fetch Master data.');
@@ -196,15 +195,11 @@ export class MasterkeyService {
             const connection = await this.dbService.createConnection(credentials);
             hrAdminDataSource = connection.hrAdminDataSource;
             conn = connection.conn;
-            const result = await conn.execute(
-                `UPDATE MASTERKEY SET KEY_ROLE = :KEY_ROLE WHERE KEY_OWNER = :KEY_OWNER`,
-                {
-                    KEY_ROLE: newRole,
-                    KEY_OWNER: empno,
-                },
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            return await masterKeyRepo.update(
+                { KEY_OWNER: empno },
+                { KEY_ROLE: newRole },
             );
-            await conn.commit();
-            return result;
         } catch (error) {
             console.error('Error fetching Master data:', error);
             throw new InternalServerErrorException('Failed to fetch Master data.');
@@ -221,14 +216,8 @@ export class MasterkeyService {
             hrAdminDataSource = connection.hrAdminDataSource;
             conn = connection.conn;
 
-            const result = await conn.execute(
-                `DELETE FROM MASTERKEY WHERE KEY_OWNER = :KEY_OWNER`,
-                {
-                    KEY_OWNER: empno,
-                },
-            );
-            await conn.commit();
-            return result;
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            return await masterKeyRepo.delete({ KEY_OWNER: empno });
         } catch (error) {
             console.error('Error fetching Master data:', error);
             throw new InternalServerErrorException('Failed to fetch Master data.');
@@ -392,16 +381,14 @@ export class MasterkeyService {
             hrAdminDataSource = connection.hrAdminDataSource;
             conn = connection.conn;
 
-            await conn.execute(
-                `UPDATE MASTERKEY
-                SET KEY_CODE = :KEY_CODE, KEY_EXPIRE = SYSDATE + 180
-                WHERE KEY_OWNER = :KEY_OWNER`,
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            await masterKeyRepo.update(
+                { KEY_OWNER: tokenRecord.USER_ID },
                 {
                     KEY_CODE: newCredentials,
-                    KEY_OWNER: tokenRecord.USER_ID,
+                    KEY_EXPIRE: this.addDays(180),
                 },
             );
-            await conn.commit();
         } catch (error) {
             console.error('Error resetting Master key:', error);
             throw new InternalServerErrorException('Failed to reset Master key.');
@@ -421,5 +408,154 @@ export class MasterkeyService {
             status: true,
             message: 'PIN code has been reset successfully.',
         };
+    }
+
+    async updateSystemDbPassword(
+        authUser: { userid: string; groupCode?: string },
+        body: { password: string; admin?: string },
+    ) {
+        const groupCode = normalizeGroupCode(authUser?.groupCode);
+        if (groupCode !== 'ADM') {
+            throw new ForbiddenException('Admin permission is required.');
+        }
+
+        const emp = await this.usersService.findEmp(authUser?.userid);
+        const poscode = Number(emp?.SPOSCODE);
+        if (!emp?.SPOSCODE || Number.isNaN(poscode) || poscode > 33) {
+            throw new ForbiddenException('Position code must be <= 33.');
+        }
+
+        const nextPassword = body?.password?.trim();
+        if (!nextPassword) {
+            throw new BadRequestException('password is required.');
+        }
+
+        const code = await this.dbService.getMasterKey();
+        const systemKey = code.find((k) => k.KEY_OWNER === 'SYSTEM');
+        if (!systemKey) {
+            throw new NotFoundException('Master key for SYSTEM not found.');
+        }
+
+        const decrypted = this.dbService.decrypt(systemKey.KEY_CODE);
+        const [pinuser, pinpasskey, pincode, pdfkey, currentAdmin] = decrypted.split(':');
+        const nextAdmin = body?.admin?.trim() || currentAdmin;
+        if (!nextAdmin) {
+            throw new BadRequestException('admin username is required.');
+        }
+
+        const newCredentials = this.dbService.encrypt(
+            `${pinuser}:${pinpasskey}:${pincode}:${pdfkey}:${nextAdmin}:${nextPassword}`,
+        );
+
+        let hrAdminDataSource: DataSource;
+        let conn: oracledb.Connection;
+        try {
+            const connection = await this.dbService.createConnectionWithCredentials(
+                nextAdmin,
+                nextPassword,
+            );
+            hrAdminDataSource = connection.hrAdminDataSource;
+            conn = connection.conn;
+        } catch (error) {
+            console.error('Failed to verify new Oracle credentials:', error);
+            throw new BadRequestException('Cannot connect to database with the provided credentials.');
+        }
+
+        try {
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            await masterKeyRepo.update(
+                { KEY_OWNER: 'SYSTEM' },
+                { KEY_CODE: newCredentials },
+            );
+            return {
+                status: true,
+                message: 'SYSTEM database credentials updated successfully.',
+            };
+        } catch (error) {
+            console.error('Error updating SYSTEM master key:', error);
+            throw new InternalServerErrorException('Failed to update SYSTEM master key.');
+        } finally {
+            await this.dbService.closeConnection(hrAdminDataSource, conn);
+        }
+    }
+
+    async createSystemMasterKey(
+        jwtUser: { users: string; apps?: number; groupCode?: string; location?: string },
+        body: {
+            admin: string;
+            password: string;
+            pincode: string;
+            pdfkey: string;
+            pin?: string;
+            role?: string;
+        },
+    ) {
+        const access = await this.resolveUserAccess(jwtUser);
+        if (access.groupCode !== 'ADM') {
+            throw new ForbiddenException('Admin permission is required.');
+        }
+
+        const emp = await this.usersService.findEmp(jwtUser?.users);
+        const poscode = Number(emp?.SPOSCODE);
+        if (!emp?.SPOSCODE || Number.isNaN(poscode) || poscode > 33) {
+            throw new ForbiddenException('Position code must be <= 33.');
+        }
+
+        const admin = body?.admin?.trim();
+        const password = body?.password?.trim();
+        const pincode = body?.pincode?.trim();
+        const pdfkey = body?.pdfkey?.trim();
+        if (!admin || !password || !pincode || !pdfkey) {
+            throw new BadRequestException('admin, password, pincode, and pdfkey are required.');
+        }
+
+        const existing = await this.dbService.getMasterKey();
+        if (existing.some((k) => k.KEY_OWNER === 'SYSTEM')) {
+            throw new BadRequestException(
+                'Master key for SYSTEM already exists. Use system-password to update.',
+            );
+        }
+
+        const pin = body?.pin?.trim() || '000000';
+        const role = body?.role?.trim() || 'SYSTEM';
+
+        const newCredentials = this.dbService.encrypt(
+            `SYSTEM:${pin}:${pincode}:${pdfkey}:${admin}:${password}`,
+        );
+
+        let hrAdminDataSource: DataSource;
+        let conn: oracledb.Connection;
+        try {
+            const connection = await this.dbService.createConnectionWithCredentials(
+                admin,
+                password,
+            );
+            hrAdminDataSource = connection.hrAdminDataSource;
+            conn = connection.conn;
+        } catch (error) {
+            console.error('Failed to verify Oracle credentials:', error);
+            throw new BadRequestException(
+                'Cannot connect to database with the provided credentials.',
+            );
+        }
+
+        try {
+            const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
+            await masterKeyRepo.insert({
+                KEY_OWNER: 'SYSTEM',
+                KEY_CODE: newCredentials,
+                KEY_ROLE: role,
+                KEY_EXPIRE: this.addDays(3650),
+            });
+            return {
+                status: true,
+                message: 'SYSTEM master key created successfully.',
+            };
+        } catch (error) {
+            console.error('Error creating SYSTEM master key:', error);
+            throw new InternalServerErrorException('Failed to create SYSTEM master key.');
+        } finally {
+            await this.dbService.closeConnection(hrAdminDataSource, conn);
+        }
     }
 }

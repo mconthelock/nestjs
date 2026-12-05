@@ -3,7 +3,7 @@ import { ApiKeyGuard } from '../../auth/job.strategy';
 import { PromoteService } from './promote.service';
 import { MasterkeyService } from '../masterkey/masterkey.service';
 import { DatabaseService } from '../shared/database.service';
-import { Masterkey } from '../masterkey/entities/masterkey.entity';
+import { Masterkey } from '../../common/Entities/hradmin/table/MASTERKEY.entity';
 
 @Controller('hradmin/job/promote')
 @UseGuards(ApiKeyGuard)

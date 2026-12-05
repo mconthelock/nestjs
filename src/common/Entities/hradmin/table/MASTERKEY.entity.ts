@@ -1,6 +1,6 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-@Entity('MASTERKEY')
+@Entity({ name: 'MASTERKEY', schema: 'HRADMIN', database: 'hradmin' })
 export class Masterkey {
     @PrimaryColumn()
     KEY_OWNER: string;

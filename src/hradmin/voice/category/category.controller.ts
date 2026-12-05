@@ -27,10 +27,10 @@ export class CategoryController {
         return this.cate.update(+id, data);
     }
 
-    @Patch(':id/reorder')
-    reorder(@Param('id') id: string, @Param('direction') direction: string) {
-        return this.cate.update(+id, direction);
-    }
+    // @Patch(':id/reorder')
+    // reorder(@Param('id') id: string, @Param('direction') direction: string) {
+    //     return this.cate.update(+id, direction);
+    // }
 
     @Delete(':id')
     remove(@Param('id') id: string) {

@@ -6,7 +6,7 @@ import { JobTwiController } from './jobtwi.controller';
 import { MasterkeyModule } from '../masterkey/masterkey.module';
 import { DatabaseService } from '../shared/database.service';
 import { MailModule } from 'src/common/services/mail/mail.module';
-import { Masterkey } from '../masterkey/entities/masterkey.entity';
+import { Masterkey } from '../../common/Entities/hradmin/table/MASTERKEY.entity';
 
 @Module({
     imports: [

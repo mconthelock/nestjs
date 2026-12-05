@@ -1,5 +1,5 @@
 import { Repository } from 'typeorm';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -19,18 +19,52 @@ export class CategoryService {
     }
 
     create(data: CreateCategoryDto) {
-        return this.db.save(data);
+        const now = new Date();
+        return this.db.save({
+            ...data,
+            CREATED_AT: data.CREATED_AT ?? now,
+            UPDATED_AT: data.UPDATED_AT ?? now,
+        });
     }
 
-    findOne(id: number) {
-        return `This action returns a #${id} category`;
+    async findOne(id: number) {
+        const category = await this.db.findOneBy({ CATEGORY_ID: id });
+        if (!category) {
+            throw new NotFoundException(`Category #${id} not found`);
+        }
+        return category;
     }
 
-    update(id: number, updateCategoryDto: UpdateCategoryDto) {
-        return `This action updates a #${id} category`;
+    async update(id: number, updateCategoryDto: UpdateCategoryDto) {
+        const existing = await this.db.findOneBy({ CATEGORY_ID: id });
+        if (!existing) {
+            throw new NotFoundException(`Category #${id} not found`);
+        }
+
+        await this.db.update(
+            { CATEGORY_ID: id },
+            {
+                ...updateCategoryDto,
+                UPDATED_AT: updateCategoryDto.UPDATED_AT ?? new Date(),
+            },
+        );
+
+        return this.db.findOneBy({ CATEGORY_ID: id });
     }
 
-    remove(id: number) {
-        return `This action removes a #${id} category`;
+    async remove(id: number) {
+        const existing = await this.db.findOneBy({ CATEGORY_ID: id });
+        if (!existing) {
+            throw new NotFoundException(`Category #${id} not found`);
+        }
+
+        const childCount = await this.db.countBy({ PARENT_ID: id });
+        if (childCount > 0) {
+            throw new BadRequestException(
+                `Cannot delete category #${id} because it has ${childCount} child categor${childCount === 1 ? 'y' : 'ies'}`,
+            );
+        }
+
+        return this.db.remove(existing);
     }
 }

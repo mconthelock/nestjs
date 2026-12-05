@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import * as oracledb from 'oracledb';
 import * as crypto from 'crypto';
-import { Masterkey } from '../masterkey/entities/masterkey.entity';
+import { Masterkey } from '../../common/Entities/hradmin/table/MASTERKEY.entity';
 
 @Injectable()
 export class DatabaseService {
@@ -55,8 +55,26 @@ export class DatabaseService {
             const credential = matchedKey.KEY_CODE;
 
             const decryptedCredsMaster = this.decrypt(credential);
-            const [user, pinpass, passcode, pdfpass, admin, password] =
+            const [user, pinpass, passcode, pdfpass, userAdmin, userPassword] =
                 decryptedCredsMaster.split(':');
+
+            let admin = process.env.HRADMIN_DB_USER?.trim();
+            let password = process.env.HRADMIN_DB_PASSWORD?.trim();
+
+            if (!admin || !password) {
+                const systemKey = masterKeys.find((k) => k.KEY_OWNER === 'SYSTEM');
+                if (systemKey?.KEY_CODE) {
+                    const [, , , , systemAdmin, systemPassword] = this.decrypt(
+                        systemKey.KEY_CODE,
+                    ).split(':');
+                    admin = admin || systemAdmin;
+                    password = password || systemPassword;
+                }
+            }
+
+            admin = admin || userAdmin;
+            password = password || userPassword;
+
             return { user, pinpass, passcode, pdfpass, admin, password };
         } catch (error) {
             console.error('Failed to get or decrypt HR admin credentials:', error);
@@ -67,22 +85,50 @@ export class DatabaseService {
     //: Promise<{ hrAdminDataSource: DataSource; conn: oracledb.Connection }>
     async createConnection(credentials: any) {
         const { admin, password, passcode } = await this.getHrAdminCredentials(credentials);
-        const cfg = this.ds.options as any;
-        const hrAdminDataSource = new DataSource({
-            type: cfg.type,
-            connectString: cfg.connectString,
-            extra: cfg.extra,
-            username: admin,
-            password: password,
-        });
-        await hrAdminDataSource.initialize();
-        const conn = await oracledb.getConnection({
-            user: admin,
-            password: password,
-            connectString: cfg.connectString,
-        });
+        const { hrAdminDataSource, conn } = await this.createConnectionWithCredentials(
+            admin,
+            password,
+        );
 
         return { hrAdminDataSource, conn, passcode };
+    }
+
+    async createConnectionWithCredentials(admin: string, password: string) {
+        const cfg = this.ds.options as any;
+        const isOracle = cfg.type === 'oracle';
+        const dataSourceOptions: any = isOracle
+            ? {
+                  type: cfg.type,
+                  connectString: cfg.connectString,
+                  extra: cfg.extra,
+                  username: admin,
+                  password: password,
+                  entities: [Masterkey],
+              }
+            : {
+                  type: cfg.type,
+                  host: cfg.host,
+                  port: cfg.port,
+                  database: cfg.database,
+                  extra: cfg.extra,
+                  username: admin,
+                  password: password,
+                  entities: [Masterkey],
+              };
+
+        const hrAdminDataSource = new DataSource(dataSourceOptions);
+        await hrAdminDataSource.initialize();
+
+        let conn: oracledb.Connection | null = null;
+        if (isOracle) {
+            conn = await oracledb.getConnection({
+                user: admin,
+                password: password,
+                connectString: cfg.connectString,
+            });
+        }
+
+        return { hrAdminDataSource, conn };
     }
 
     async closeConnection(

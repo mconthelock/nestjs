@@ -2,6 +2,7 @@ import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 @Entity({
     name: 'VOICE_CATEGORIES',
     schema: process.env.STATE == 'development' ? 'HRADMINTS' : 'HRADMIN',
+    database: 'hradmin',
 })
 export class VOICE_CATEGORIES {
     @PrimaryGeneratedColumn()

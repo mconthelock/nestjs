@@ -111,6 +111,12 @@ export class AddEvaluateeItemDto {
     SELF_CHANNEL?: string;
 
     @IsOptional()
+    @Transform(booleanOrNumberToFlag)
+    @Type(() => Number)
+    @IsInt()
+    SELF_ENABLED?: number;
+
+    @IsOptional()
     @Transform(emptyStringToNull)
     @IsString()
     MANAGER_EMPNO?: string | null;
@@ -154,6 +160,11 @@ export class AddEvaluateeItemDto {
     @ValidateNested({ each: true })
     @Type(() => PeerInputDto)
     PEERS?: PeerInputDto[];
+
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    SAMPLED_SUBORDINATE_EMPNOS?: string[];
 }
 
 export class AddEvaluateesDto {
@@ -234,6 +245,12 @@ export class UpsertEvaluateeDto {
     SELF_CHANNEL?: string;
 
     @IsOptional()
+    @Transform(booleanOrNumberToFlag)
+    @Type(() => Number)
+    @IsInt()
+    SELF_ENABLED?: number;
+
+    @IsOptional()
     @Transform(emptyStringToNull)
     @IsString()
     MANAGER_EMPNO?: string | null;
@@ -283,6 +300,11 @@ export class UpsertEvaluateeDto {
     PEERS?: PeerInputDto[];
 
     @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    SAMPLED_SUBORDINATE_EMPNOS?: string[];
+
+    @IsOptional()
     @IsString()
     CREATED_BY?: string;
 
@@ -320,6 +342,12 @@ export class BulkUpdateEvaluateesDto {
     @Type(() => Number)
     @IsInt()
     IS_INCLUDED?: number;
+
+    @IsOptional()
+    @Transform(booleanOrNumberToFlag)
+    @Type(() => Number)
+    @IsInt()
+    SELF_ENABLED?: number;
 
     @IsOptional()
     @Transform(booleanOrNumberToFlag)

@@ -6,7 +6,8 @@ import {
     NotFoundException,
     UnprocessableEntityException,
 } from '@nestjs/common';
-import { In } from 'typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 
 import { VOICE_ASSIGNMENTS } from 'src/common/Entities/hradmin/table/VOICE_ASSIGNMENTS.entity';
 import { VOICE_ASSIGNMENT_ANSWERS } from 'src/common/Entities/hradmin/table/VOICE_ASSIGNMENT_ANSWERS.entity';
@@ -21,6 +22,8 @@ import { VOICE_QUESTIONS } from 'src/common/Entities/hradmin/table/VOICE_QUESTIO
 import { VOICE_QUESTION_SCALES } from 'src/common/Entities/hradmin/table/VOICE_QUESTION_SCALES.entity';
 import { VOICE_RESULT_FACTORS } from 'src/common/Entities/hradmin/table/VOICE_RESULT_FACTORS.entity';
 
+import { formatDate } from 'src/common/utils/dayjs.utils';
+
 import { VoiceAuditContext, writeVoiceAuditLog } from '../shared/voice-audit.util';
 import { VoiceConnectionService } from '../shared/voice-connection.service';
 import {
@@ -29,20 +32,29 @@ import {
     hashVoiceValue,
     normalizeEmpno,
 } from '../shared/voice-crypto.util';
-import { VoiceEmployeeLookupService } from '../shared/voice-employee-lookup.service';
+import {
+    VoiceEmployeeInfo,
+    VoiceEmployeeLookupService,
+} from '../shared/voice-employee-lookup.service';
 import { VoiceScoringService } from '../shared/voice-scoring.service';
 import {
+    AdminEvaluationAnswerItemDto,
     AdminEvaluationDetailDto,
     AdminEvaluationListItemDto,
     AdminEvaluationQuestionDto,
     CompetencyScoreDto,
+    EvaluationPersonDto,
+    MyAssignmentDetailDto,
+    MyAssignmentListItemDto,
     OverviewResultDto,
     QuestionBreakdownDto,
     SaveAdminEvaluationResponseDto,
     SaveAdminEvaluationResultDto,
+    SaveEvaluationResponseDto,
+    SaveMyAssignmentResultDto,
 } from './dto/evaluations.dto';
 
-const VOICE_EVALUATION_ENTITIES = [
+export const VOICE_EVALUATION_ENTITIES = [
     VOICE_EVALUATION_PERIODS,
     VOICE_PERIOD_EVALUATEES,
     VOICE_ASSIGNMENTS,
@@ -57,13 +69,401 @@ const VOICE_EVALUATION_ENTITIES = [
     VOICE_AUDIT_LOGS,
 ];
 
+const EVALUATOR_ROLE_ORDER: Record<string, number> = {
+    SELF: 0,
+    MANAGER: 1,
+    PEER: 2,
+    SUBORDINATE: 3,
+};
+
 @Injectable()
 export class EvaluationsService {
     constructor(
+        @InjectDataSource('datacenterConnection')
+        private readonly dataSource: DataSource,
         private readonly voiceConnection: VoiceConnectionService,
         private readonly employeeLookup: VoiceEmployeeLookupService,
         private readonly scoring: VoiceScoringService,
     ) {}
+
+    private decryptEmpno(encrypted?: string | null): string {
+        return normalizeEmpno(decryptVoiceValue(encrypted) ?? '');
+    }
+
+    private lookupAssignmentUsers(
+        assignments: VOICE_ASSIGNMENTS[],
+        extraEmpnos: string[] = [],
+    ): Promise<Map<string, VoiceEmployeeInfo>> {
+        const empnos = [
+            ...assignments.flatMap((a) => [
+                this.decryptEmpno(a.EVALUATOR_EMPNO_ENC),
+                this.decryptEmpno(a.TARGET_EMPNO_ENC),
+            ]),
+            ...extraEmpnos,
+        ].filter(Boolean);
+        return this.employeeLookup.lookupByEmpnos(empnos);
+    }
+
+    private buildTargetInfo(
+        assignment: VOICE_ASSIGNMENTS,
+        evaluatee: VOICE_PERIOD_EVALUATEES | null | undefined,
+        userMap: Map<string, VoiceEmployeeInfo>,
+    ): EvaluationPersonDto {
+        const targetEmpno = this.decryptEmpno(assignment.TARGET_EMPNO_ENC);
+        const targetUser = userMap.get(targetEmpno);
+
+        return {
+            empno: targetEmpno,
+            name:
+                decryptVoiceValue(evaluatee?.SNAPSHOT_EMP_NAME_ENC) ||
+                targetUser?.name ||
+                targetEmpno,
+            position: evaluatee?.SNAPSHOT_POS_NAME || targetUser?.position || '',
+            department:
+                evaluatee?.SNAPSHOT_DEPT_NAME ||
+                evaluatee?.SNAPSHOT_SEC_NAME ||
+                evaluatee?.SNAPSHOT_DIV_NAME ||
+                targetUser?.department ||
+                '',
+        };
+    }
+
+    private buildAdminEvaluationBase(
+        assignment: VOICE_ASSIGNMENTS,
+        evaluatee: VOICE_PERIOD_EVALUATEES | null | undefined,
+        userMap: Map<string, VoiceEmployeeInfo>,
+    ) {
+        const evalEmpno = this.decryptEmpno(assignment.EVALUATOR_EMPNO_ENC);
+        const evalUser = userMap.get(evalEmpno);
+
+        return {
+            id: assignment.ASSIGNMENT_ID,
+            evaluator_type: assignment.EVALUATOR_TYPE,
+            evaluation_type: assignment.EVALUATION_TYPE,
+            status: assignment.STATUS,
+            allow_admin_editing: Number(assignment.ALLOW_ADMIN_EDITING) === 1,
+            submitted_via: assignment.SUBMITTED_VIA ?? null,
+            updated_at: this.scoring.formatDateTime(assignment.UPDATED_AT),
+            evaluator: {
+                empno: evalEmpno,
+                name: evalUser?.name || evalEmpno,
+                department: evalUser?.department || '',
+            },
+            evaluatorPosition: evalUser?.position || '',
+            target: this.buildTargetInfo(assignment, evaluatee, userMap),
+        };
+    }
+
+    private async countQuestionsAndAnswers(
+        ds: DataSource,
+        assignments: VOICE_ASSIGNMENTS[],
+    ): Promise<{
+        questionCountByForm: Map<number, number>;
+        answeredCountByAssignment: Map<number, number>;
+    }> {
+        const formIds = Array.from(
+            new Set(
+                assignments
+                    .map((a) => a.FORM_ID)
+                    .filter((id): id is number => id !== null && id !== undefined),
+            ),
+        );
+        const assignmentIds = assignments.map((a) => a.ASSIGNMENT_ID);
+
+        const [formItems, answers] = await Promise.all([
+            formIds.length > 0
+                ? ds.getRepository(VOICE_FORM_ITEMS).find({
+                      where: { FORM_ID: In(formIds) },
+                  })
+                : Promise.resolve([]),
+            assignmentIds.length > 0
+                ? ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
+                      where: { ASSIGNMENT_ID: In(assignmentIds), IS_ANSWERED: 1 },
+                  })
+                : Promise.resolve([]),
+        ]);
+
+        const questionCountByForm = new Map<number, number>();
+        for (const item of formItems) {
+            questionCountByForm.set(
+                item.FORM_ID,
+                (questionCountByForm.get(item.FORM_ID) ?? 0) + 1,
+            );
+        }
+
+        const answeredCountByAssignment = new Map<number, number>();
+        for (const ans of answers) {
+            answeredCountByAssignment.set(
+                ans.ASSIGNMENT_ID,
+                (answeredCountByAssignment.get(ans.ASSIGNMENT_ID) ?? 0) + 1,
+            );
+        }
+
+        return { questionCountByForm, answeredCountByAssignment };
+    }
+
+    private async loadFormQuestionsAndAnswers(
+        ds: DataSource,
+        assignment: VOICE_ASSIGNMENTS,
+    ): Promise<{
+        questions: AdminEvaluationQuestionDto[];
+        answers: Record<string, { score: number | null; reason: string }>;
+        overallStrength: string;
+        overallImprovement: string;
+    }> {
+        const formItems = assignment.FORM_ID
+            ? await ds.getRepository(VOICE_FORM_ITEMS).find({
+                  where: { FORM_ID: assignment.FORM_ID },
+                  order: { SORT_ORDER: 'ASC', FORM_ITEM_ID: 'ASC' },
+              })
+            : [];
+
+        const questionIds = formItems.map((fi) => fi.QUESTION_ID);
+        const [questions, scales, categories, existingAnswers] = await Promise.all([
+            questionIds.length > 0
+                ? ds.getRepository(VOICE_QUESTIONS).find({
+                      where: { QUESTION_ID: In(questionIds) },
+                  })
+                : Promise.resolve([]),
+            questionIds.length > 0
+                ? ds.getRepository(VOICE_QUESTION_SCALES).find({
+                      where: { QUESTION_ID: In(questionIds) },
+                      order: { SCORE_VALUE: 'ASC' },
+                  })
+                : Promise.resolve([]),
+            ds.getRepository(VOICE_CATEGORIES).find(),
+            ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
+                where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID },
+            }),
+        ]);
+
+        const questionMap = new Map(questions.map((q) => [q.QUESTION_ID, q]));
+        const categoryMap = new Map(categories.map((c) => [c.CATEGORY_ID, c]));
+        const scalesByQuestion = new Map<number, VOICE_QUESTION_SCALES[]>();
+        for (const s of scales) {
+            const list = scalesByQuestion.get(s.QUESTION_ID) ?? [];
+            list.push(s);
+            scalesByQuestion.set(s.QUESTION_ID, list);
+        }
+
+        const questionDtos: AdminEvaluationQuestionDto[] = formItems
+            .map((fi) => {
+                const q = questionMap.get(fi.QUESTION_ID);
+                if (!q) return null;
+                const qScales = (scalesByQuestion.get(q.QUESTION_ID) ?? []).map((s) => ({
+                    score: Number(s.SCORE_VALUE),
+                    label: s.LABEL_TH || s.LABEL_EN || String(s.SCORE_VALUE),
+                    ...(s.LABEL_EN ? { label_en: s.LABEL_EN } : {}),
+                    is_enabled: Number(s.IS_ENABLED) === 1,
+                    require_reason: Number(s.REQUIRE_REASON) === 1,
+                }));
+
+                return {
+                    id: q.QUESTION_ID,
+                    question_text: q.QUESTION_TEXT_TH || q.QUESTION_TEXT_EN || '',
+                    ...(q.QUESTION_TEXT_EN ? { question_text_en: q.QUESTION_TEXT_EN } : {}),
+                    description: q.DESCRIPTION_TH || q.DESCRIPTION_EN || '',
+                    ...(q.DESCRIPTION_EN ? { description_en: q.DESCRIPTION_EN } : {}),
+                    is_required: Number(fi.IS_REQUIRED) === 1,
+                    category_breadcrumb: this.scoring.buildCategoryBreadcrumb(
+                        q.CATEGORY_ID,
+                        categoryMap,
+                    ),
+                    scales: qScales,
+                };
+            })
+            .filter((item): item is AdminEvaluationQuestionDto => item !== null);
+
+        const answersMap: Record<string, { score: number | null; reason: string }> = {};
+        for (const ans of existingAnswers) {
+            const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}|${ans.QUESTION_ID}`;
+            const rawScore = decryptVoiceValue(ans.SCORE_VALUE_ENC, aad);
+            const parsedScore =
+                rawScore !== null && rawScore !== '' && !Number.isNaN(Number(rawScore))
+                    ? Number(rawScore)
+                    : null;
+            answersMap[String(ans.QUESTION_ID)] = {
+                score: parsedScore,
+                reason: decryptVoiceValue(ans.REASON_TEXT_ENC, aad) ?? '',
+            };
+        }
+
+        const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+        return {
+            questions: questionDtos,
+            answers: answersMap,
+            overallStrength:
+                decryptVoiceValue(assignment.OVERALL_STRENGTH_ENC, assignmentAad) ?? '',
+            overallImprovement:
+                decryptVoiceValue(assignment.OVERALL_IMPROVEMENT_ENC, assignmentAad) ?? '',
+        };
+    }
+
+    private async validateAndUpsertAnswers(
+        manager: EntityManager,
+        assignment: VOICE_ASSIGNMENTS,
+        status: 'DRAFT' | 'SUBMITTED',
+        incomingAnswers: Record<string, AdminEvaluationAnswerItemDto>,
+        now: Date,
+    ): Promise<{ questionCount: number; answeredCount: number }> {
+        const formItems = assignment.FORM_ID
+            ? await manager.getRepository(VOICE_FORM_ITEMS).find({
+                  where: { FORM_ID: assignment.FORM_ID },
+              })
+            : [];
+
+        const formItemMap = new Map(formItems.map((fi) => [fi.QUESTION_ID, fi]));
+        const questionIds = formItems.map((fi) => fi.QUESTION_ID);
+        const scales =
+            questionIds.length > 0
+                ? await manager.getRepository(VOICE_QUESTION_SCALES).find({
+                      where: { QUESTION_ID: In(questionIds) },
+                  })
+                : [];
+
+        const enabledScalesByQuestion = new Map<number, Map<number, VOICE_QUESTION_SCALES>>();
+        for (const s of scales) {
+            if (Number(s.IS_ENABLED) !== 1) continue;
+            const qMap =
+                enabledScalesByQuestion.get(s.QUESTION_ID) ??
+                new Map<number, VOICE_QUESTION_SCALES>();
+            qMap.set(Number(s.SCORE_VALUE), s);
+            enabledScalesByQuestion.set(s.QUESTION_ID, qMap);
+        }
+
+        for (const [qIdStr, answer] of Object.entries(incomingAnswers)) {
+            const qId = Number(qIdStr);
+            if (!Number.isInteger(qId) || !formItemMap.has(qId)) {
+                throw new BadRequestException(
+                    `Question ID ${qIdStr} does not belong to this evaluation form`,
+                );
+            }
+
+            const score = answer?.score;
+            if (score !== null && score !== undefined) {
+                const enabledScales = enabledScalesByQuestion.get(qId);
+                if (!enabledScales || !enabledScales.has(Number(score))) {
+                    throw new UnprocessableEntityException(
+                        `Score ${score} is not an enabled scale for question ${qId}`,
+                    );
+                }
+            }
+        }
+
+        if (status === 'SUBMITTED') {
+            for (const fi of formItems) {
+                const ans = incomingAnswers[String(fi.QUESTION_ID)];
+                const score = ans?.score;
+                if (Number(fi.IS_REQUIRED) === 1 && (score === null || score === undefined)) {
+                    throw new UnprocessableEntityException(
+                        `Required question ${fi.QUESTION_ID} must be answered before submitting`,
+                    );
+                }
+                if (score !== null && score !== undefined) {
+                    const scale = enabledScalesByQuestion
+                        .get(fi.QUESTION_ID)
+                        ?.get(Number(score));
+                    if (!scale) {
+                        throw new UnprocessableEntityException(
+                            `Score ${score} is not an enabled scale for question ${fi.QUESTION_ID}`,
+                        );
+                    }
+                    if (
+                        Number(scale.REQUIRE_REASON) === 1 &&
+                        (!ans?.reason || ans.reason.trim().length === 0)
+                    ) {
+                        throw new UnprocessableEntityException(
+                            `Reason is required for question ${fi.QUESTION_ID} when selecting score ${score}`,
+                        );
+                    }
+                }
+            }
+        }
+
+        const answerRepo = manager.getRepository(VOICE_ASSIGNMENT_ANSWERS);
+        const existingAnswers = await answerRepo.find({
+            where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID },
+        });
+        const existingAnswerMap = new Map(existingAnswers.map((ea) => [ea.QUESTION_ID, ea]));
+
+        for (const [qIdStr, ans] of Object.entries(incomingAnswers)) {
+            const qId = Number(qIdStr);
+            const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}|${qId}`;
+            const hasScore = ans?.score !== null && ans?.score !== undefined;
+            const scoreEnc = hasScore ? encryptVoiceValue(String(ans.score), aad) : null;
+            const reasonText = (ans?.reason ?? '').trim();
+            const reasonEnc = reasonText.length > 0 ? encryptVoiceValue(reasonText, aad) : null;
+
+            const existing = existingAnswerMap.get(qId);
+            if (existing) {
+                existing.IS_ANSWERED = hasScore ? 1 : 0;
+                existing.SCORE_VALUE_ENC = scoreEnc as any;
+                existing.REASON_TEXT_ENC = reasonEnc as any;
+                existing.UPDATED_AT = now;
+                await answerRepo.save(existing);
+            } else {
+                const created = answerRepo.create({
+                    ASSIGNMENT_ID: assignment.ASSIGNMENT_ID,
+                    QUESTION_ID: qId,
+                    IS_ANSWERED: hasScore ? 1 : 0,
+                    SCORE_VALUE_ENC: scoreEnc as any,
+                    REASON_TEXT_ENC: reasonEnc as any,
+                    CREATED_AT: now,
+                    UPDATED_AT: now,
+                });
+                await answerRepo.save(created);
+            }
+        }
+
+        const answeredCount = await answerRepo.count({
+            where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID, IS_ANSWERED: 1 },
+        });
+
+        return { questionCount: formItems.length, answeredCount };
+    }
+
+    private encryptOverallComments(
+        assignment: VOICE_ASSIGNMENTS,
+        overallStrength?: string | null,
+        overallImprovement?: string | null,
+    ): void {
+        const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+        if (overallStrength !== undefined) {
+            const text = (overallStrength ?? '').trim();
+            assignment.OVERALL_STRENGTH_ENC = (
+                text.length > 0 ? encryptVoiceValue(text, assignmentAad) : null
+            ) as any;
+        }
+        if (overallImprovement !== undefined) {
+            const text = (overallImprovement ?? '').trim();
+            assignment.OVERALL_IMPROVEMENT_ENC = (
+                text.length > 0 ? encryptVoiceValue(text, assignmentAad) : null
+            ) as any;
+        }
+    }
+
+    private assertAssignmentOwner(assignment: VOICE_ASSIGNMENTS, authEmpno: string): void {
+        const evaluatorHash = hashVoiceValue(normalizeEmpno(authEmpno));
+        if (assignment.EVALUATOR_EMPNO_HASH !== evaluatorHash) {
+            throw new ForbiddenException('You do not have permission to access this assignment');
+        }
+    }
+
+    private assertPeriodOpenForEvaluator(period: VOICE_EVALUATION_PERIODS, now: Date): void {
+        if (period.STATUS !== 'ACTIVE') {
+            throw new ConflictException(
+                'Cannot save response because the evaluation period is not active',
+            );
+        }
+        const today = formatDate(now);
+        const startDate = formatDate(period.START_DATE);
+        const endDate = formatDate(period.END_DATE);
+        if ((startDate && today && today < startDate) || (endDate && today && today > endDate)) {
+            throw new ConflictException(
+                'Cannot save response outside the evaluation period date range',
+            );
+        }
+    }
 
     async listAdminEvaluations(
         periodId: number,
@@ -84,97 +484,29 @@ export class EvaluationsService {
                 return [];
             }
 
-            const evaluatees = await ds.getRepository(VOICE_PERIOD_EVALUATEES).find({
-                where: { PERIOD_ID: periodId },
-            });
-            const evaluateeMap = new Map<number, VOICE_PERIOD_EVALUATEES>();
-            for (const ev of evaluatees) {
-                evaluateeMap.set(ev.EVALUATEE_ID, ev);
-            }
+            const [evaluatees, counts, userMap] = await Promise.all([
+                ds.getRepository(VOICE_PERIOD_EVALUATEES).find({
+                    where: { PERIOD_ID: periodId },
+                }),
+                this.countQuestionsAndAnswers(ds, assignments),
+                this.lookupAssignmentUsers(assignments),
+            ]);
 
-            const formIds = Array.from(
-                new Set(
-                    assignments
-                        .map((a) => a.FORM_ID)
-                        .filter((id): id is number => id !== null && id !== undefined),
-                ),
-            );
-            const questionCountByForm = new Map<number, number>();
-            if (formIds.length > 0) {
-                const formItems = await ds.getRepository(VOICE_FORM_ITEMS).find({
-                    where: { FORM_ID: In(formIds) },
-                });
-                for (const item of formItems) {
-                    questionCountByForm.set(
-                        item.FORM_ID,
-                        (questionCountByForm.get(item.FORM_ID) ?? 0) + 1,
-                    );
-                }
-            }
-
-            const assignmentIds = assignments.map((a) => a.ASSIGNMENT_ID);
-            const answeredCountByAssignment = new Map<number, number>();
-            const answers = await ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
-                where: { ASSIGNMENT_ID: In(assignmentIds), IS_ANSWERED: 1 },
-            });
-            for (const ans of answers) {
-                answeredCountByAssignment.set(
-                    ans.ASSIGNMENT_ID,
-                    (answeredCountByAssignment.get(ans.ASSIGNMENT_ID) ?? 0) + 1,
-                );
-            }
-
-            const empnosToLookup = new Set<string>();
-            for (const a of assignments) {
-                const evalEmpno = decryptVoiceValue(a.EVALUATOR_EMPNO_ENC);
-                const targetEmpno = decryptVoiceValue(a.TARGET_EMPNO_ENC);
-                if (evalEmpno) empnosToLookup.add(normalizeEmpno(evalEmpno));
-                if (targetEmpno) empnosToLookup.add(normalizeEmpno(targetEmpno));
-            }
-            const userMap = await this.employeeLookup.lookupByEmpnos(Array.from(empnosToLookup));
+            const evaluateeMap = new Map(evaluatees.map((ev) => [ev.EVALUATEE_ID, ev]));
 
             return assignments.map((a) => {
-                const evalEmpno = normalizeEmpno(decryptVoiceValue(a.EVALUATOR_EMPNO_ENC) ?? '');
-                const targetEmpno = normalizeEmpno(decryptVoiceValue(a.TARGET_EMPNO_ENC) ?? '');
-                const evalUser = userMap.get(evalEmpno);
-                const targetUser = userMap.get(targetEmpno);
-                const evSnapshot = evaluateeMap.get(a.EVALUATEE_ID);
-
-                const targetName =
-                    decryptVoiceValue(evSnapshot?.SNAPSHOT_EMP_NAME_ENC) ||
-                    targetUser?.name ||
-                    targetEmpno;
-                const targetPosition =
-                    evSnapshot?.SNAPSHOT_POS_NAME || targetUser?.position || '';
-                const targetDepartment =
-                    evSnapshot?.SNAPSHOT_DEPT_NAME ||
-                    evSnapshot?.SNAPSHOT_SEC_NAME ||
-                    evSnapshot?.SNAPSHOT_DIV_NAME ||
-                    targetUser?.department ||
-                    '';
-
+                const { evaluatorPosition: _, ...base } = this.buildAdminEvaluationBase(
+                    a,
+                    evaluateeMap.get(a.EVALUATEE_ID),
+                    userMap,
+                );
                 return {
-                    id: a.ASSIGNMENT_ID,
-                    evaluator_type: a.EVALUATOR_TYPE,
-                    evaluation_type: a.EVALUATION_TYPE,
-                    status: a.STATUS,
-                    question_count: a.FORM_ID ? (questionCountByForm.get(a.FORM_ID) ?? 0) : 0,
-                    answered_count: answeredCountByAssignment.get(a.ASSIGNMENT_ID) ?? 0,
-                    allow_admin_editing: Number(a.ALLOW_ADMIN_EDITING) === 1,
-                    submitted_via: a.SUBMITTED_VIA ?? null,
+                    ...base,
+                    question_count: a.FORM_ID
+                        ? (counts.questionCountByForm.get(a.FORM_ID) ?? 0)
+                        : 0,
+                    answered_count: counts.answeredCountByAssignment.get(a.ASSIGNMENT_ID) ?? 0,
                     submitted_at: this.scoring.formatDateTime(a.SUBMITTED_AT),
-                    updated_at: this.scoring.formatDateTime(a.UPDATED_AT),
-                    evaluator: {
-                        empno: evalEmpno,
-                        name: evalUser?.name || evalEmpno,
-                        department: evalUser?.department || '',
-                    },
-                    target: {
-                        empno: targetEmpno,
-                        name: targetName,
-                        position: targetPosition,
-                        department: targetDepartment,
-                    },
                 };
             });
         });
@@ -196,135 +528,20 @@ export class EvaluationsService {
                 throw new NotFoundException(`Evaluation record ${recordId} not found`);
             }
 
-            const [period, evaluatee] = await Promise.all([
+            const adminEmpno = assignment.ENTERED_BY_ADMIN_EMPNO
+                ? normalizeEmpno(assignment.ENTERED_BY_ADMIN_EMPNO)
+                : null;
+
+            const [period, evaluatee, formContent, userMap] = await Promise.all([
                 ds.getRepository(VOICE_EVALUATION_PERIODS).findOne({
                     where: { PERIOD_ID: assignment.PERIOD_ID },
                 }),
                 ds.getRepository(VOICE_PERIOD_EVALUATEES).findOne({
                     where: { EVALUATEE_ID: assignment.EVALUATEE_ID },
                 }),
+                this.loadFormQuestionsAndAnswers(ds, assignment),
+                this.lookupAssignmentUsers([assignment], adminEmpno ? [adminEmpno] : []),
             ]);
-
-            const formItems = assignment.FORM_ID
-                ? await ds.getRepository(VOICE_FORM_ITEMS).find({
-                      where: { FORM_ID: assignment.FORM_ID },
-                      order: { SORT_ORDER: 'ASC', FORM_ITEM_ID: 'ASC' },
-                  })
-                : [];
-
-            const questionIds = formItems.map((fi) => fi.QUESTION_ID);
-            const [questions, scales, categories, existingAnswers] = await Promise.all([
-                questionIds.length > 0
-                    ? ds.getRepository(VOICE_QUESTIONS).find({
-                          where: { QUESTION_ID: In(questionIds) },
-                      })
-                    : Promise.resolve([]),
-                questionIds.length > 0
-                    ? ds.getRepository(VOICE_QUESTION_SCALES).find({
-                          where: { QUESTION_ID: In(questionIds) },
-                          order: { SCORE_VALUE: 'ASC' },
-                      })
-                    : Promise.resolve([]),
-                ds.getRepository(VOICE_CATEGORIES).find(),
-                ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
-                    where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID },
-                }),
-            ]);
-
-            const questionMap = new Map<number, VOICE_QUESTIONS>();
-            for (const q of questions) {
-                questionMap.set(q.QUESTION_ID, q);
-            }
-
-            const scalesByQuestion = new Map<number, VOICE_QUESTION_SCALES[]>();
-            for (const s of scales) {
-                const list = scalesByQuestion.get(s.QUESTION_ID) ?? [];
-                list.push(s);
-                scalesByQuestion.set(s.QUESTION_ID, list);
-            }
-
-            const categoryMap = new Map<number, VOICE_CATEGORIES>();
-            for (const c of categories) {
-                categoryMap.set(c.CATEGORY_ID, c);
-            }
-
-            const evalEmpno = normalizeEmpno(
-                decryptVoiceValue(assignment.EVALUATOR_EMPNO_ENC) ?? '',
-            );
-            const targetEmpno = normalizeEmpno(
-                decryptVoiceValue(assignment.TARGET_EMPNO_ENC) ?? '',
-            );
-            const adminEmpno = assignment.ENTERED_BY_ADMIN_EMPNO
-                ? normalizeEmpno(assignment.ENTERED_BY_ADMIN_EMPNO)
-                : null;
-
-            const lookupList = [evalEmpno, targetEmpno, ...(adminEmpno ? [adminEmpno] : [])].filter(
-                Boolean,
-            );
-            const userMap = await this.employeeLookup.lookupByEmpnos(lookupList);
-
-            const evalUser = userMap.get(evalEmpno);
-            const targetUser = userMap.get(targetEmpno);
-            const adminUser = adminEmpno ? userMap.get(adminEmpno) : undefined;
-
-            const targetName =
-                decryptVoiceValue(evaluatee?.SNAPSHOT_EMP_NAME_ENC) ||
-                targetUser?.name ||
-                targetEmpno;
-            const targetPosition =
-                evaluatee?.SNAPSHOT_POS_NAME || targetUser?.position || '';
-            const targetDepartment =
-                evaluatee?.SNAPSHOT_DEPT_NAME ||
-                evaluatee?.SNAPSHOT_SEC_NAME ||
-                evaluatee?.SNAPSHOT_DIV_NAME ||
-                targetUser?.department ||
-                '';
-
-            const questionDtos: AdminEvaluationQuestionDto[] = formItems
-                .map((fi) => {
-                    const q = questionMap.get(fi.QUESTION_ID);
-                    if (!q) return null;
-                    const qScales = (scalesByQuestion.get(q.QUESTION_ID) ?? []).map((s) => ({
-                        score: Number(s.SCORE_VALUE),
-                        label: s.LABEL_TH || s.LABEL_EN || String(s.SCORE_VALUE),
-                        is_enabled: Number(s.IS_ENABLED) === 1,
-                        require_reason: Number(s.REQUIRE_REASON) === 1,
-                    }));
-
-                    return {
-                        id: q.QUESTION_ID,
-                        question_text: q.QUESTION_TEXT_TH || q.QUESTION_TEXT_EN || '',
-                        description: q.DESCRIPTION_TH || q.DESCRIPTION_EN || '',
-                        is_required: Number(fi.IS_REQUIRED) === 1,
-                        category_breadcrumb: this.scoring.buildCategoryBreadcrumb(
-                            q.CATEGORY_ID,
-                            categoryMap,
-                        ),
-                        scales: qScales,
-                    };
-                })
-                .filter((item): item is AdminEvaluationQuestionDto => item !== null);
-
-            const answersMap: Record<string, { score: number | null; reason: string }> = {};
-            for (const ans of existingAnswers) {
-                const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}|${ans.QUESTION_ID}`;
-                const rawScore = decryptVoiceValue(ans.SCORE_VALUE_ENC, aad);
-                const parsedScore =
-                    rawScore !== null && rawScore !== '' && !Number.isNaN(Number(rawScore))
-                        ? Number(rawScore)
-                        : null;
-                const reason = decryptVoiceValue(ans.REASON_TEXT_ENC, aad) ?? '';
-                answersMap[String(ans.QUESTION_ID)] = {
-                    score: parsedScore,
-                    reason,
-                };
-            }
-
-            const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
-            const overallStrength =
-                decryptVoiceValue(assignment.OVERALL_STRENGTH_ENC, assignmentAad) ?? '';
-            const overallImprovement =
-                decryptVoiceValue(assignment.OVERALL_IMPROVEMENT_ENC, assignmentAad) ?? '';
 
             await writeVoiceAuditLog(ds.manager, {
                 ACTOR_EMPNO: audit?.actor || 'SYSTEM',
@@ -339,31 +556,24 @@ export class EvaluationsService {
                 DETAIL_NOTE: `Viewed evaluation detail recordId=${assignment.ASSIGNMENT_ID}`,
             });
 
+            const { evaluatorPosition, ...base } = this.buildAdminEvaluationBase(
+                assignment,
+                evaluatee,
+                userMap,
+            );
+            const adminUser = adminEmpno ? userMap.get(adminEmpno) : undefined;
+
             return {
-                id: assignment.ASSIGNMENT_ID,
-                allow_admin_editing: Number(assignment.ALLOW_ADMIN_EDITING) === 1,
-                evaluator_type: assignment.EVALUATOR_TYPE,
-                evaluation_type: assignment.EVALUATION_TYPE,
-                status: assignment.STATUS,
-                submitted_via: assignment.SUBMITTED_VIA ?? null,
-                updated_at: this.scoring.formatDateTime(assignment.UPDATED_AT),
+                ...base,
+                evaluator: {
+                    ...base.evaluator,
+                    position: evaluatorPosition,
+                },
                 admin_note: assignment.ADMIN_NOTE ?? '',
-                overall_strength: overallStrength,
-                overall_improvement: overallImprovement,
+                overall_strength: formContent.overallStrength,
+                overall_improvement: formContent.overallImprovement,
                 period: {
                     name: period?.PERIOD_NAME ?? '',
-                },
-                evaluator: {
-                    empno: evalEmpno,
-                    name: evalUser?.name || evalEmpno,
-                    position: evalUser?.position || '',
-                    department: evalUser?.department || '',
-                },
-                target: {
-                    empno: targetEmpno,
-                    name: targetName,
-                    position: targetPosition,
-                    department: targetDepartment,
                 },
                 entered_by_admin: adminEmpno
                     ? {
@@ -371,8 +581,8 @@ export class EvaluationsService {
                           name: adminUser?.name || adminEmpno,
                       }
                     : null,
-                questions: questionDtos,
-                answers: answersMap,
+                questions: formContent.questions,
+                answers: formContent.answers,
             };
         });
     }
@@ -420,150 +630,31 @@ export class EvaluationsService {
                     );
                 }
 
-                const formItems = assignment.FORM_ID
-                    ? await manager.getRepository(VOICE_FORM_ITEMS).find({
-                          where: { FORM_ID: assignment.FORM_ID },
-                      })
-                    : [];
-
-                const formItemMap = new Map<number, VOICE_FORM_ITEMS>();
-                for (const fi of formItems) {
-                    formItemMap.set(fi.QUESTION_ID, fi);
-                }
-
-                const questionIds = formItems.map((fi) => fi.QUESTION_ID);
-                const scales =
-                    questionIds.length > 0
-                        ? await manager.getRepository(VOICE_QUESTION_SCALES).find({
-                              where: { QUESTION_ID: In(questionIds) },
-                          })
-                        : [];
-
-                const enabledScalesByQuestion = new Map<
-                    number,
-                    Map<number, VOICE_QUESTION_SCALES>
-                >();
-                for (const s of scales) {
-                    if (Number(s.IS_ENABLED) !== 1) continue;
-                    const qMap =
-                        enabledScalesByQuestion.get(s.QUESTION_ID) ??
-                        new Map<number, VOICE_QUESTION_SCALES>();
-                    qMap.set(Number(s.SCORE_VALUE), s);
-                    enabledScalesByQuestion.set(s.QUESTION_ID, qMap);
-                }
-
-                const incomingAnswers = dto.answers ?? {};
-                for (const [qIdStr, answer] of Object.entries(incomingAnswers)) {
-                    const qId = Number(qIdStr);
-                    if (!Number.isInteger(qId) || !formItemMap.has(qId)) {
-                        throw new BadRequestException(
-                            `Question ID ${qIdStr} does not belong to this evaluation form`,
-                        );
-                    }
-
-                    const score = answer?.score;
-                    if (score !== null && score !== undefined) {
-                        const enabledScales = enabledScalesByQuestion.get(qId);
-                        if (!enabledScales || !enabledScales.has(Number(score))) {
-                            throw new UnprocessableEntityException(
-                                `Score ${score} is not an enabled scale for question ${qId}`,
-                            );
-                        }
-                    }
-                }
-
-                if (dto.status === 'SUBMITTED') {
-                    for (const fi of formItems) {
-                        const ans = incomingAnswers[String(fi.QUESTION_ID)];
-                        const score = ans?.score;
-                        if (Number(fi.IS_REQUIRED) === 1 && (score === null || score === undefined)) {
-                            throw new UnprocessableEntityException(
-                                `Required question ${fi.QUESTION_ID} must be answered before submitting`,
-                            );
-                        }
-                        if (score !== null && score !== undefined) {
-                            const scale = enabledScalesByQuestion
-                                .get(fi.QUESTION_ID)
-                                ?.get(Number(score));
-                            if (!scale) {
-                                throw new UnprocessableEntityException(
-                                    `Score ${score} is not an enabled scale for question ${fi.QUESTION_ID}`,
-                                );
-                            }
-                            if (
-                                Number(scale.REQUIRE_REASON) === 1 &&
-                                (!ans?.reason || ans.reason.trim().length === 0)
-                            ) {
-                                throw new UnprocessableEntityException(
-                                    `Reason is required for question ${fi.QUESTION_ID} when selecting score ${score}`,
-                                );
-                            }
-                        }
-                    }
-                }
-
                 const now = new Date();
-                const answerRepo = manager.getRepository(VOICE_ASSIGNMENT_ANSWERS);
-                const existingAnswers = await answerRepo.find({
-                    where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID },
-                });
-                const existingAnswerMap = new Map<number, VOICE_ASSIGNMENT_ANSWERS>();
-                for (const ea of existingAnswers) {
-                    existingAnswerMap.set(ea.QUESTION_ID, ea);
-                }
-
-                for (const [qIdStr, ans] of Object.entries(incomingAnswers)) {
-                    const qId = Number(qIdStr);
-                    const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}|${qId}`;
-                    const hasScore = ans?.score !== null && ans?.score !== undefined;
-                    const scoreEnc = hasScore ? encryptVoiceValue(String(ans.score), aad) : null;
-                    const reasonText = (ans?.reason ?? '').trim();
-                    const reasonEnc =
-                        reasonText.length > 0 ? encryptVoiceValue(reasonText, aad) : null;
-
-                    const existing = existingAnswerMap.get(qId);
-                    if (existing) {
-                        existing.IS_ANSWERED = hasScore ? 1 : 0;
-                        existing.SCORE_VALUE_ENC = scoreEnc as any;
-                        existing.REASON_TEXT_ENC = reasonEnc as any;
-                        existing.UPDATED_AT = now;
-                        await answerRepo.save(existing);
-                    } else {
-                        const created = answerRepo.create({
-                            ASSIGNMENT_ID: assignment.ASSIGNMENT_ID,
-                            QUESTION_ID: qId,
-                            IS_ANSWERED: hasScore ? 1 : 0,
-                            SCORE_VALUE_ENC: scoreEnc as any,
-                            REASON_TEXT_ENC: reasonEnc as any,
-                            CREATED_AT: now,
-                            UPDATED_AT: now,
-                        });
-                        await answerRepo.save(created);
-                    }
-                }
+                const { questionCount, answeredCount } = await this.validateAndUpsertAnswers(
+                    manager,
+                    assignment,
+                    dto.status,
+                    dto.answers ?? {},
+                    now,
+                );
 
                 const actorEmpno =
-                    audit?.actor || dto.entered_by_admin?.empno || assignment.ENTERED_BY_ADMIN_EMPNO || 'SYSTEM';
-                const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+                    audit?.actor ||
+                    dto.entered_by_admin?.empno ||
+                    assignment.ENTERED_BY_ADMIN_EMPNO ||
+                    'SYSTEM';
 
                 assignment.STATUS = dto.status;
                 assignment.SUBMITTED_VIA = 'PAPER_ADMIN';
                 assignment.ENTERED_BY_ADMIN_EMPNO = normalizeEmpno(actorEmpno);
                 assignment.ADMIN_NOTE =
                     dto.admin_note !== undefined ? (dto.admin_note ?? '') : assignment.ADMIN_NOTE;
-
-                if (dto.overall_strength !== undefined) {
-                    const text = (dto.overall_strength ?? '').trim();
-                    assignment.OVERALL_STRENGTH_ENC = (
-                        text.length > 0 ? encryptVoiceValue(text, assignmentAad) : null
-                    ) as any;
-                }
-                if (dto.overall_improvement !== undefined) {
-                    const text = (dto.overall_improvement ?? '').trim();
-                    assignment.OVERALL_IMPROVEMENT_ENC = (
-                        text.length > 0 ? encryptVoiceValue(text, assignmentAad) : null
-                    ) as any;
-                }
+                this.encryptOverallComments(
+                    assignment,
+                    dto.overall_strength,
+                    dto.overall_improvement,
+                );
                 if (dto.status === 'SUBMITTED') {
                     assignment.SUBMITTED_AT = now;
                 }
@@ -581,10 +672,6 @@ export class EvaluationsService {
                     );
                 }
 
-                const answeredCount = await answerRepo.count({
-                    where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID, IS_ANSWERED: 1 },
-                });
-
                 await writeVoiceAuditLog(manager, {
                     ACTOR_EMPNO: normalizeEmpno(actorEmpno),
                     ACTOR_ROLE: audit?.role || 'HR_ADMIN',
@@ -595,7 +682,7 @@ export class EvaluationsService {
                     TARGET_EMPNO_HASH: assignment.TARGET_EMPNO_HASH,
                     IP_ADDRESS: audit?.ipAddress ?? null,
                     USER_AGENT: audit?.userAgent ?? null,
-                    DETAIL_NOTE: `Admin paper entry saved with status=${dto.status}, answered=${answeredCount}/${formItems.length}`,
+                    DETAIL_NOTE: `Admin paper entry saved with status=${dto.status}, answered=${answeredCount}/${questionCount}`,
                 });
 
                 return {
@@ -603,10 +690,229 @@ export class EvaluationsService {
                     status: assignment.STATUS,
                     submitted_via: assignment.SUBMITTED_VIA,
                     answered_count: answeredCount,
-                    question_count: formItems.length,
+                    question_count: questionCount,
                     updated_at: this.scoring.formatDateTime(now) ?? '',
                 };
             });
+        });
+    }
+
+    async listMyAssignments(
+        periodId: number,
+        authEmpno: string,
+        requestedEvaluatorEmpno?: string,
+    ): Promise<MyAssignmentListItemDto[]> {
+        const normalizedAuth = normalizeEmpno(authEmpno);
+        if (
+            requestedEvaluatorEmpno &&
+            normalizeEmpno(requestedEvaluatorEmpno) !== normalizedAuth
+        ) {
+            throw new ForbiddenException(
+                'evaluator_empno does not match the authenticated user',
+            );
+        }
+
+        await this.voiceConnection.ensurePeriodExists(this.dataSource, periodId);
+
+        const evaluatorHash = hashVoiceValue(normalizedAuth);
+        const assignments = await this.dataSource.getRepository(VOICE_ASSIGNMENTS).find({
+            where: { PERIOD_ID: periodId, EVALUATOR_EMPNO_HASH: evaluatorHash },
+            order: { ASSIGNMENT_ID: 'ASC' },
+        });
+
+        if (assignments.length === 0) {
+            return [];
+        }
+
+        const evaluateeIds = Array.from(new Set(assignments.map((a) => a.EVALUATEE_ID)));
+        const [evaluatees, counts, userMap] = await Promise.all([
+            this.dataSource.getRepository(VOICE_PERIOD_EVALUATEES).find({
+                where: { EVALUATEE_ID: In(evaluateeIds) },
+            }),
+            this.countQuestionsAndAnswers(this.dataSource, assignments),
+            this.lookupAssignmentUsers(assignments),
+        ]);
+
+        const evaluateeMap = new Map(evaluatees.map((ev) => [ev.EVALUATEE_ID, ev]));
+
+        return assignments
+            .map((a): MyAssignmentListItemDto => ({
+                id: a.ASSIGNMENT_ID,
+                period_id: a.PERIOD_ID,
+                evaluator_type: a.EVALUATOR_TYPE,
+                evaluation_type: a.EVALUATION_TYPE,
+                status: a.STATUS,
+                question_count: a.FORM_ID
+                    ? (counts.questionCountByForm.get(a.FORM_ID) ?? 0)
+                    : 0,
+                answered_count: counts.answeredCountByAssignment.get(a.ASSIGNMENT_ID) ?? 0,
+                submitted_at: this.scoring.formatDateTime(a.SUBMITTED_AT),
+                updated_at: this.scoring.formatDateTime(a.UPDATED_AT),
+                target: this.buildTargetInfo(a, evaluateeMap.get(a.EVALUATEE_ID), userMap),
+            }))
+            .sort((a, b) => {
+                const roleDiff =
+                    (EVALUATOR_ROLE_ORDER[a.evaluator_type] ?? 99) -
+                    (EVALUATOR_ROLE_ORDER[b.evaluator_type] ?? 99);
+                if (roleDiff !== 0) return roleDiff;
+                return a.target.name.localeCompare(b.target.name, 'th');
+            });
+    }
+
+    async getMyAssignmentById(
+        assignmentId: number,
+        authEmpno: string,
+    ): Promise<MyAssignmentDetailDto> {
+        const assignment = await this.dataSource.getRepository(VOICE_ASSIGNMENTS).findOne({
+            where: { ASSIGNMENT_ID: assignmentId },
+        });
+        if (!assignment) {
+            throw new NotFoundException(`Assignment ${assignmentId} not found`);
+        }
+        this.assertAssignmentOwner(assignment, authEmpno);
+
+        const [period, evaluatee, formContent, userMap] = await Promise.all([
+            this.dataSource.getRepository(VOICE_EVALUATION_PERIODS).findOne({
+                where: { PERIOD_ID: assignment.PERIOD_ID },
+            }),
+            this.dataSource.getRepository(VOICE_PERIOD_EVALUATEES).findOne({
+                where: { EVALUATEE_ID: assignment.EVALUATEE_ID },
+            }),
+            this.loadFormQuestionsAndAnswers(this.dataSource, assignment),
+            this.lookupAssignmentUsers([assignment]),
+        ]);
+
+        if (!period) {
+            throw new NotFoundException(`Evaluation period ${assignment.PERIOD_ID} not found`);
+        }
+
+        return {
+            id: assignment.ASSIGNMENT_ID,
+            period_id: assignment.PERIOD_ID,
+            evaluator_type: assignment.EVALUATOR_TYPE,
+            evaluation_type: assignment.EVALUATION_TYPE,
+            status: assignment.STATUS,
+            submitted_at: this.scoring.formatDateTime(assignment.SUBMITTED_AT),
+            updated_at: this.scoring.formatDateTime(assignment.UPDATED_AT),
+            period: {
+                id: period.PERIOD_ID,
+                name: period.PERIOD_NAME,
+                start_date: formatDate(period.START_DATE) || null,
+                end_date: formatDate(period.END_DATE) || null,
+                status: period.STATUS,
+                allow_draft: Number(period.ALLOW_DRAFT) === 1,
+                allow_edit_before_close: Number(period.ALLOW_EDIT_BEFORE_CLOSE) === 1,
+            },
+            target: this.buildTargetInfo(assignment, evaluatee, userMap),
+            questions: formContent.questions,
+            answers: formContent.answers,
+            overall_strength: formContent.overallStrength,
+            overall_improvement: formContent.overallImprovement,
+        };
+    }
+
+    async saveMyAssignmentResponse(
+        assignmentId: number,
+        dto: SaveEvaluationResponseDto,
+        authEmpno: string,
+        audit?: VoiceAuditContext,
+    ): Promise<SaveMyAssignmentResultDto> {
+        if (dto.status !== 'DRAFT' && dto.status !== 'SUBMITTED') {
+            throw new BadRequestException('status must be either DRAFT or SUBMITTED');
+        }
+
+        const normalizedAuth = normalizeEmpno(authEmpno);
+
+        return this.dataSource.transaction(async (manager) => {
+            const assignmentRepo = manager.getRepository(VOICE_ASSIGNMENTS);
+            const assignment = await assignmentRepo.findOne({
+                where: { ASSIGNMENT_ID: assignmentId },
+            });
+            if (!assignment) {
+                throw new NotFoundException(`Assignment ${assignmentId} not found`);
+            }
+            this.assertAssignmentOwner(assignment, normalizedAuth);
+
+            const period = await manager.getRepository(VOICE_EVALUATION_PERIODS).findOne({
+                where: { PERIOD_ID: assignment.PERIOD_ID },
+            });
+            if (!period) {
+                throw new NotFoundException(
+                    `Evaluation period ${assignment.PERIOD_ID} not found`,
+                );
+            }
+
+            const now = new Date();
+            this.assertPeriodOpenForEvaluator(period, now);
+
+            if (dto.status === 'DRAFT' && Number(period.ALLOW_DRAFT) !== 1) {
+                throw new ForbiddenException(
+                    'Saving drafts is not allowed for this evaluation period',
+                );
+            }
+            if (
+                assignment.STATUS === 'SUBMITTED' &&
+                Number(period.ALLOW_EDIT_BEFORE_CLOSE) !== 1
+            ) {
+                throw new ForbiddenException(
+                    'Editing after submission is not allowed for this evaluation period',
+                );
+            }
+
+            const { questionCount, answeredCount } = await this.validateAndUpsertAnswers(
+                manager,
+                assignment,
+                dto.status,
+                dto.answers ?? {},
+                now,
+            );
+
+            assignment.STATUS = dto.status;
+            assignment.SUBMITTED_VIA = 'ONLINE';
+            this.encryptOverallComments(
+                assignment,
+                dto.overall_strength,
+                dto.overall_improvement,
+            );
+            if (dto.status === 'SUBMITTED') {
+                assignment.SUBMITTED_AT = now;
+            }
+            assignment.UPDATED_BY = normalizedAuth;
+            assignment.UPDATED_AT = now;
+            await assignmentRepo.save(assignment);
+
+            if (dto.status === 'SUBMITTED') {
+                await this.scoring.recalculateEvaluateeResults(
+                    manager,
+                    assignment.PERIOD_ID,
+                    assignment.EVALUATEE_ID,
+                    normalizedAuth,
+                    now,
+                );
+            }
+
+            await writeVoiceAuditLog(manager, {
+                ACTOR_EMPNO: normalizedAuth,
+                ACTOR_ROLE: 'EVALUATOR',
+                ACTION_TYPE: dto.status === 'SUBMITTED' ? 'SUBMIT_EVAL' : 'SAVE_DRAFT',
+                TARGET_TABLE: 'VOICE_ASSIGNMENTS',
+                TARGET_RECORD_ID: assignment.ASSIGNMENT_ID,
+                PERIOD_ID: assignment.PERIOD_ID,
+                TARGET_EMPNO_HASH: assignment.TARGET_EMPNO_HASH,
+                IP_ADDRESS: audit?.ipAddress ?? null,
+                USER_AGENT: audit?.userAgent ?? null,
+                DETAIL_NOTE: `Evaluator saved response with status=${dto.status}, answered=${answeredCount}/${questionCount}`,
+            });
+
+            return {
+                id: assignment.ASSIGNMENT_ID,
+                status: assignment.STATUS,
+                submitted_via: assignment.SUBMITTED_VIA,
+                submitted_at: this.scoring.formatDateTime(assignment.SUBMITTED_AT),
+                updated_at: this.scoring.formatDateTime(now) ?? '',
+                answered_count: answeredCount,
+                question_count: questionCount,
+            };
         });
     }
 

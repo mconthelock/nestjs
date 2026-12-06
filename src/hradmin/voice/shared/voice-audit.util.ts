@@ -87,6 +87,7 @@ export function extractVoiceAuditContext(req?: any): VoiceAuditContext {
     const user = req?.user;
     const actor = resolveVoiceActor(
         user?.userid,
+        user?.user?.users,
         user?.SEMPNO,
         user?.empno,
         user?.username,
@@ -96,6 +97,7 @@ export function extractVoiceAuditContext(req?: any): VoiceAuditContext {
 
     const rawRole =
         user?.groupCode ||
+        user?.user?.groupCode ||
         user?.role ||
         (typeof req?.headers?.['x-user-role'] === 'string'
             ? req.headers['x-user-role']

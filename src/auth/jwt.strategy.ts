@@ -32,7 +32,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     async validate(req: Request, payload: any) {
-        const user = await this.UsersService.findEmp(payload.sub); // 'sub' (subject) มักใช้เก็บ user ID
+        const empno = payload.sub ?? payload.user?.users;
+        const user = await this.UsersService.findEmp(empno); // 'sub' (subject) มักใช้เก็บ user ID
         if (!user) {
             throw new UnauthorizedException('You have no permission to access data.');
         }
@@ -40,7 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         // Sliding expiration: renew the cookie while the user keeps calling the API
         const refreshedToken = this.jwtService.sign({
             user: payload.user,
-            sub: payload.sub,
+            sub: empno,
         });
         (req as any).res?.cookie(process.env.JWT_COOKIE_NAME, refreshedToken, {
             secure: process.env.NODE_ENV === 'production',
@@ -48,7 +49,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         });
 
         return {
-            userid: payload.sub,
+            userid: empno,
             user: payload.user,
             //roles: payload.roles,
         };

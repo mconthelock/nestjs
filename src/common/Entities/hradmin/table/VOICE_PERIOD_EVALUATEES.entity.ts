@@ -54,6 +54,9 @@ export class VOICE_PERIOD_EVALUATEES {
     @Column()
     SELF_CHANNEL: string;
 
+    @Column()
+    SELF_ENABLED: number;
+
     @Column({ nullable: true })
     MANAGER_EMPNO_HASH: string;
 

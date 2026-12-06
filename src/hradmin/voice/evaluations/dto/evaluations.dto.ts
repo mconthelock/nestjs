@@ -18,6 +18,13 @@ export class GetPeriodQueryDto {
     period_id: number;
 }
 
+export class GetMyAssignmentsQueryDto extends GetPeriodQueryDto {
+    @IsOptional()
+    @IsString()
+    @MaxLength(20)
+    evaluator_empno?: string;
+}
+
 export class EnteredByAdminDto {
     @IsOptional()
     @IsString()
@@ -40,21 +47,11 @@ export class AdminEvaluationAnswerItemDto {
     reason?: string | null;
 }
 
-export class SaveAdminEvaluationResponseDto {
+export class SaveEvaluationResponseDto {
     @IsIn(['DRAFT', 'SUBMITTED'], {
         message: 'status must be either DRAFT or SUBMITTED',
     })
     status: 'DRAFT' | 'SUBMITTED';
-
-    @IsOptional()
-    @ValidateNested()
-    @Type(() => EnteredByAdminDto)
-    entered_by_admin?: EnteredByAdminDto | null;
-
-    @IsOptional()
-    @IsString()
-    @MaxLength(1000)
-    admin_note?: string | null;
 
     @IsOptional()
     @IsObject({ message: 'answers must be an object keyed by questionId' })
@@ -67,6 +64,18 @@ export class SaveAdminEvaluationResponseDto {
     @IsOptional()
     @IsString()
     overall_improvement?: string | null;
+}
+
+export class SaveAdminEvaluationResponseDto extends SaveEvaluationResponseDto {
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => EnteredByAdminDto)
+    entered_by_admin?: EnteredByAdminDto | null;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(1000)
+    admin_note?: string | null;
 }
 
 export interface EvaluationPersonDto {
@@ -94,19 +103,26 @@ export interface AdminEvaluationListItemDto {
 export interface QuestionScaleDto {
     score: number;
     label: string;
+    label_en?: string;
     is_enabled: boolean;
     require_reason: boolean;
 }
 
 export interface CategoryBreadcrumbItemDto {
     id: number;
+    code: string;
     name: string;
+    name_en?: string;
+    description?: string;
+    description_en?: string;
 }
 
 export interface AdminEvaluationQuestionDto {
     id: number;
     question_text: string;
+    question_text_en?: string;
     description: string;
+    description_en?: string;
     is_required: boolean;
     category_breadcrumb: CategoryBreadcrumbItemDto[];
     scales: QuestionScaleDto[];
@@ -143,6 +159,49 @@ export interface SaveAdminEvaluationResultDto {
     answered_count: number;
     question_count: number;
     updated_at: string;
+}
+
+export interface MyAssignmentListItemDto {
+    id: number;
+    period_id: number;
+    evaluator_type: string;
+    evaluation_type: string;
+    status: string;
+    question_count: number;
+    answered_count: number;
+    submitted_at: string | null;
+    updated_at: string | null;
+    target: EvaluationPersonDto;
+}
+
+export interface MyAssignmentPeriodDto {
+    id: number;
+    name: string;
+    start_date: string | null;
+    end_date: string | null;
+    status: string;
+    allow_draft: boolean;
+    allow_edit_before_close: boolean;
+}
+
+export interface MyAssignmentDetailDto {
+    id: number;
+    period_id: number;
+    evaluator_type: string;
+    evaluation_type: string;
+    status: string;
+    submitted_at: string | null;
+    updated_at: string | null;
+    period: MyAssignmentPeriodDto;
+    target: EvaluationPersonDto;
+    questions: AdminEvaluationQuestionDto[];
+    answers: Record<string, { score: number | null; reason: string }>;
+    overall_strength: string;
+    overall_improvement: string;
+}
+
+export interface SaveMyAssignmentResultDto extends SaveAdminEvaluationResultDto {
+    submitted_at: string | null;
 }
 
 export interface TierCountDto {

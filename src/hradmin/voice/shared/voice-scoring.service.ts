@@ -14,7 +14,11 @@ import { decryptVoiceValue, encryptVoiceValue } from './voice-crypto.util';
 
 export interface CategoryBreadcrumbItem {
     id: number;
+    code: string;
     name: string;
+    name_en?: string;
+    description?: string;
+    description_en?: string;
 }
 
 @Injectable()
@@ -263,7 +267,11 @@ export class VoiceScoringService {
             if (!cat) break;
             trail.unshift({
                 id: cat.CATEGORY_ID,
-                name: cat.NAME_EN || cat.NAME_TH || cat.CATEGORY_CODE,
+                code: cat.CATEGORY_CODE || '',
+                name: cat.NAME_TH || cat.NAME_EN || cat.CATEGORY_CODE,
+                ...(cat.NAME_EN ? { name_en: cat.NAME_EN } : {}),
+                ...(cat.DESCRIPTION_TH ? { description: cat.DESCRIPTION_TH } : {}),
+                ...(cat.DESCRIPTION_EN ? { description_en: cat.DESCRIPTION_EN } : {}),
             });
             currentId = cat.PARENT_ID;
         }

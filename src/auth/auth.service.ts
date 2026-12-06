@@ -46,7 +46,7 @@ export class AuthService {
     async login(user: any) {
         const payload = {
             user: user.payload,
-            sub: user.sempno,
+            sub: user.sempno ?? user.payload?.users,
         };
         return {
             access_token: this.jwtService.sign(payload), //expiresIn: 3600,

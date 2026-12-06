@@ -1,0 +1,1070 @@
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    NotFoundException,
+    UnprocessableEntityException,
+} from '@nestjs/common';
+import { In } from 'typeorm';
+
+import { VOICE_ASSIGNMENTS } from 'src/common/Entities/hradmin/table/VOICE_ASSIGNMENTS.entity';
+import { VOICE_ASSIGNMENT_ANSWERS } from 'src/common/Entities/hradmin/table/VOICE_ASSIGNMENT_ANSWERS.entity';
+import { VOICE_AUDIT_LOGS } from 'src/common/Entities/hradmin/table/VOICE_AUDIT_LOGS.entity';
+import { VOICE_CATEGORIES } from 'src/common/Entities/hradmin/table/VOICE_CATEGORIES.entity';
+import { VOICE_EVALUATION_PERIODS } from 'src/common/Entities/hradmin/table/VOICE_EVALUATION_PERIODS.entity';
+import { VOICE_EVALUATION_RESULTS } from 'src/common/Entities/hradmin/table/VOICE_EVALUATION_RESULTS.entity';
+import { VOICE_FORM_ITEMS } from 'src/common/Entities/hradmin/table/VOICE_FORM_ITEMS.entity';
+import { VOICE_NINE_BOX_CONFIG } from 'src/common/Entities/hradmin/table/VOICE_NINE_BOX_CONFIG.entity';
+import { VOICE_PERIOD_EVALUATEES } from 'src/common/Entities/hradmin/table/VOICE_PERIOD_EVALUATEES.entity';
+import { VOICE_QUESTIONS } from 'src/common/Entities/hradmin/table/VOICE_QUESTIONS.entity';
+import { VOICE_QUESTION_SCALES } from 'src/common/Entities/hradmin/table/VOICE_QUESTION_SCALES.entity';
+import { VOICE_RESULT_FACTORS } from 'src/common/Entities/hradmin/table/VOICE_RESULT_FACTORS.entity';
+
+import { VoiceAuditContext, writeVoiceAuditLog } from '../shared/voice-audit.util';
+import { VoiceConnectionService } from '../shared/voice-connection.service';
+import {
+    decryptVoiceValue,
+    encryptVoiceValue,
+    hashVoiceValue,
+    normalizeEmpno,
+} from '../shared/voice-crypto.util';
+import { VoiceEmployeeLookupService } from '../shared/voice-employee-lookup.service';
+import { VoiceScoringService } from '../shared/voice-scoring.service';
+import {
+    AdminEvaluationDetailDto,
+    AdminEvaluationListItemDto,
+    AdminEvaluationQuestionDto,
+    CompetencyScoreDto,
+    OverviewResultDto,
+    QuestionBreakdownDto,
+    SaveAdminEvaluationResponseDto,
+    SaveAdminEvaluationResultDto,
+} from './dto/evaluations.dto';
+
+const VOICE_EVALUATION_ENTITIES = [
+    VOICE_EVALUATION_PERIODS,
+    VOICE_PERIOD_EVALUATEES,
+    VOICE_ASSIGNMENTS,
+    VOICE_ASSIGNMENT_ANSWERS,
+    VOICE_EVALUATION_RESULTS,
+    VOICE_RESULT_FACTORS,
+    VOICE_NINE_BOX_CONFIG,
+    VOICE_CATEGORIES,
+    VOICE_QUESTIONS,
+    VOICE_QUESTION_SCALES,
+    VOICE_FORM_ITEMS,
+    VOICE_AUDIT_LOGS,
+];
+
+@Injectable()
+export class EvaluationsService {
+    constructor(
+        private readonly voiceConnection: VoiceConnectionService,
+        private readonly employeeLookup: VoiceEmployeeLookupService,
+        private readonly scoring: VoiceScoringService,
+    ) {}
+
+    async listAdminEvaluations(
+        periodId: number,
+        credentials: string,
+    ): Promise<AdminEvaluationListItemDto[]> {
+        return this.voiceConnection.withConnection(
+            credentials,
+            VOICE_EVALUATION_ENTITIES,
+            async (ds) => {
+            await this.voiceConnection.ensurePeriodExists(ds, periodId);
+
+            const assignments = await ds.getRepository(VOICE_ASSIGNMENTS).find({
+                where: { PERIOD_ID: periodId },
+                order: { ASSIGNMENT_ID: 'ASC' },
+            });
+
+            if (assignments.length === 0) {
+                return [];
+            }
+
+            const evaluatees = await ds.getRepository(VOICE_PERIOD_EVALUATEES).find({
+                where: { PERIOD_ID: periodId },
+            });
+            const evaluateeMap = new Map<number, VOICE_PERIOD_EVALUATEES>();
+            for (const ev of evaluatees) {
+                evaluateeMap.set(ev.EVALUATEE_ID, ev);
+            }
+
+            const formIds = Array.from(
+                new Set(
+                    assignments
+                        .map((a) => a.FORM_ID)
+                        .filter((id): id is number => id !== null && id !== undefined),
+                ),
+            );
+            const questionCountByForm = new Map<number, number>();
+            if (formIds.length > 0) {
+                const formItems = await ds.getRepository(VOICE_FORM_ITEMS).find({
+                    where: { FORM_ID: In(formIds) },
+                });
+                for (const item of formItems) {
+                    questionCountByForm.set(
+                        item.FORM_ID,
+                        (questionCountByForm.get(item.FORM_ID) ?? 0) + 1,
+                    );
+                }
+            }
+
+            const assignmentIds = assignments.map((a) => a.ASSIGNMENT_ID);
+            const answeredCountByAssignment = new Map<number, number>();
+            const answers = await ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
+                where: { ASSIGNMENT_ID: In(assignmentIds), IS_ANSWERED: 1 },
+            });
+            for (const ans of answers) {
+                answeredCountByAssignment.set(
+                    ans.ASSIGNMENT_ID,
+                    (answeredCountByAssignment.get(ans.ASSIGNMENT_ID) ?? 0) + 1,
+                );
+            }
+
+            const empnosToLookup = new Set<string>();
+            for (const a of assignments) {
+                const evalEmpno = decryptVoiceValue(a.EVALUATOR_EMPNO_ENC);
+                const targetEmpno = decryptVoiceValue(a.TARGET_EMPNO_ENC);
+                if (evalEmpno) empnosToLookup.add(normalizeEmpno(evalEmpno));
+                if (targetEmpno) empnosToLookup.add(normalizeEmpno(targetEmpno));
+            }
+            const userMap = await this.employeeLookup.lookupByEmpnos(Array.from(empnosToLookup));
+
+            return assignments.map((a) => {
+                const evalEmpno = normalizeEmpno(decryptVoiceValue(a.EVALUATOR_EMPNO_ENC) ?? '');
+                const targetEmpno = normalizeEmpno(decryptVoiceValue(a.TARGET_EMPNO_ENC) ?? '');
+                const evalUser = userMap.get(evalEmpno);
+                const targetUser = userMap.get(targetEmpno);
+                const evSnapshot = evaluateeMap.get(a.EVALUATEE_ID);
+
+                const targetName =
+                    decryptVoiceValue(evSnapshot?.SNAPSHOT_EMP_NAME_ENC) ||
+                    targetUser?.name ||
+                    targetEmpno;
+                const targetPosition =
+                    evSnapshot?.SNAPSHOT_POS_NAME || targetUser?.position || '';
+                const targetDepartment =
+                    evSnapshot?.SNAPSHOT_DEPT_NAME ||
+                    evSnapshot?.SNAPSHOT_SEC_NAME ||
+                    evSnapshot?.SNAPSHOT_DIV_NAME ||
+                    targetUser?.department ||
+                    '';
+
+                return {
+                    id: a.ASSIGNMENT_ID,
+                    evaluator_type: a.EVALUATOR_TYPE,
+                    evaluation_type: a.EVALUATION_TYPE,
+                    status: a.STATUS,
+                    question_count: a.FORM_ID ? (questionCountByForm.get(a.FORM_ID) ?? 0) : 0,
+                    answered_count: answeredCountByAssignment.get(a.ASSIGNMENT_ID) ?? 0,
+                    allow_admin_editing: Number(a.ALLOW_ADMIN_EDITING) === 1,
+                    submitted_via: a.SUBMITTED_VIA ?? null,
+                    submitted_at: this.scoring.formatDateTime(a.SUBMITTED_AT),
+                    updated_at: this.scoring.formatDateTime(a.UPDATED_AT),
+                    evaluator: {
+                        empno: evalEmpno,
+                        name: evalUser?.name || evalEmpno,
+                        department: evalUser?.department || '',
+                    },
+                    target: {
+                        empno: targetEmpno,
+                        name: targetName,
+                        position: targetPosition,
+                        department: targetDepartment,
+                    },
+                };
+            });
+        });
+    }
+
+    async getAdminEvaluationById(
+        recordId: number,
+        credentials: string,
+        audit?: VoiceAuditContext,
+    ): Promise<AdminEvaluationDetailDto> {
+        return this.voiceConnection.withConnection(
+            credentials,
+            VOICE_EVALUATION_ENTITIES,
+            async (ds) => {
+            const assignment = await ds.getRepository(VOICE_ASSIGNMENTS).findOne({
+                where: { ASSIGNMENT_ID: recordId },
+            });
+            if (!assignment) {
+                throw new NotFoundException(`Evaluation record ${recordId} not found`);
+            }
+
+            const [period, evaluatee] = await Promise.all([
+                ds.getRepository(VOICE_EVALUATION_PERIODS).findOne({
+                    where: { PERIOD_ID: assignment.PERIOD_ID },
+                }),
+                ds.getRepository(VOICE_PERIOD_EVALUATEES).findOne({
+                    where: { EVALUATEE_ID: assignment.EVALUATEE_ID },
+                }),
+            ]);
+
+            const formItems = assignment.FORM_ID
+                ? await ds.getRepository(VOICE_FORM_ITEMS).find({
+                      where: { FORM_ID: assignment.FORM_ID },
+                      order: { SORT_ORDER: 'ASC', FORM_ITEM_ID: 'ASC' },
+                  })
+                : [];
+
+            const questionIds = formItems.map((fi) => fi.QUESTION_ID);
+            const [questions, scales, categories, existingAnswers] = await Promise.all([
+                questionIds.length > 0
+                    ? ds.getRepository(VOICE_QUESTIONS).find({
+                          where: { QUESTION_ID: In(questionIds) },
+                      })
+                    : Promise.resolve([]),
+                questionIds.length > 0
+                    ? ds.getRepository(VOICE_QUESTION_SCALES).find({
+                          where: { QUESTION_ID: In(questionIds) },
+                          order: { SCORE_VALUE: 'ASC' },
+                      })
+                    : Promise.resolve([]),
+                ds.getRepository(VOICE_CATEGORIES).find(),
+                ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
+                    where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID },
+                }),
+            ]);
+
+            const questionMap = new Map<number, VOICE_QUESTIONS>();
+            for (const q of questions) {
+                questionMap.set(q.QUESTION_ID, q);
+            }
+
+            const scalesByQuestion = new Map<number, VOICE_QUESTION_SCALES[]>();
+            for (const s of scales) {
+                const list = scalesByQuestion.get(s.QUESTION_ID) ?? [];
+                list.push(s);
+                scalesByQuestion.set(s.QUESTION_ID, list);
+            }
+
+            const categoryMap = new Map<number, VOICE_CATEGORIES>();
+            for (const c of categories) {
+                categoryMap.set(c.CATEGORY_ID, c);
+            }
+
+            const evalEmpno = normalizeEmpno(
+                decryptVoiceValue(assignment.EVALUATOR_EMPNO_ENC) ?? '',
+            );
+            const targetEmpno = normalizeEmpno(
+                decryptVoiceValue(assignment.TARGET_EMPNO_ENC) ?? '',
+            );
+            const adminEmpno = assignment.ENTERED_BY_ADMIN_EMPNO
+                ? normalizeEmpno(assignment.ENTERED_BY_ADMIN_EMPNO)
+                : null;
+
+            const lookupList = [evalEmpno, targetEmpno, ...(adminEmpno ? [adminEmpno] : [])].filter(
+                Boolean,
+            );
+            const userMap = await this.employeeLookup.lookupByEmpnos(lookupList);
+
+            const evalUser = userMap.get(evalEmpno);
+            const targetUser = userMap.get(targetEmpno);
+            const adminUser = adminEmpno ? userMap.get(adminEmpno) : undefined;
+
+            const targetName =
+                decryptVoiceValue(evaluatee?.SNAPSHOT_EMP_NAME_ENC) ||
+                targetUser?.name ||
+                targetEmpno;
+            const targetPosition =
+                evaluatee?.SNAPSHOT_POS_NAME || targetUser?.position || '';
+            const targetDepartment =
+                evaluatee?.SNAPSHOT_DEPT_NAME ||
+                evaluatee?.SNAPSHOT_SEC_NAME ||
+                evaluatee?.SNAPSHOT_DIV_NAME ||
+                targetUser?.department ||
+                '';
+
+            const questionDtos: AdminEvaluationQuestionDto[] = formItems
+                .map((fi) => {
+                    const q = questionMap.get(fi.QUESTION_ID);
+                    if (!q) return null;
+                    const qScales = (scalesByQuestion.get(q.QUESTION_ID) ?? []).map((s) => ({
+                        score: Number(s.SCORE_VALUE),
+                        label: s.LABEL_TH || s.LABEL_EN || String(s.SCORE_VALUE),
+                        is_enabled: Number(s.IS_ENABLED) === 1,
+                        require_reason: Number(s.REQUIRE_REASON) === 1,
+                    }));
+
+                    return {
+                        id: q.QUESTION_ID,
+                        question_text: q.QUESTION_TEXT_TH || q.QUESTION_TEXT_EN || '',
+                        description: q.DESCRIPTION_TH || q.DESCRIPTION_EN || '',
+                        is_required: Number(fi.IS_REQUIRED) === 1,
+                        category_breadcrumb: this.scoring.buildCategoryBreadcrumb(
+                            q.CATEGORY_ID,
+                            categoryMap,
+                        ),
+                        scales: qScales,
+                    };
+                })
+                .filter((item): item is AdminEvaluationQuestionDto => item !== null);
+
+            const answersMap: Record<string, { score: number | null; reason: string }> = {};
+            for (const ans of existingAnswers) {
+                const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}|${ans.QUESTION_ID}`;
+                const rawScore = decryptVoiceValue(ans.SCORE_VALUE_ENC, aad);
+                const parsedScore =
+                    rawScore !== null && rawScore !== '' && !Number.isNaN(Number(rawScore))
+                        ? Number(rawScore)
+                        : null;
+                const reason = decryptVoiceValue(ans.REASON_TEXT_ENC, aad) ?? '';
+                answersMap[String(ans.QUESTION_ID)] = {
+                    score: parsedScore,
+                    reason,
+                };
+            }
+
+            const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+            const overallStrength =
+                decryptVoiceValue(assignment.OVERALL_STRENGTH_ENC, assignmentAad) ?? '';
+            const overallImprovement =
+                decryptVoiceValue(assignment.OVERALL_IMPROVEMENT_ENC, assignmentAad) ?? '';
+
+            await writeVoiceAuditLog(ds.manager, {
+                ACTOR_EMPNO: audit?.actor || 'SYSTEM',
+                ACTOR_ROLE: audit?.role || 'HR_ADMIN',
+                ACTION_TYPE: 'VIEW_DETAIL',
+                TARGET_TABLE: 'VOICE_ASSIGNMENTS',
+                TARGET_RECORD_ID: assignment.ASSIGNMENT_ID,
+                PERIOD_ID: assignment.PERIOD_ID,
+                TARGET_EMPNO_HASH: assignment.TARGET_EMPNO_HASH,
+                IP_ADDRESS: audit?.ipAddress ?? null,
+                USER_AGENT: audit?.userAgent ?? null,
+                DETAIL_NOTE: `Viewed evaluation detail recordId=${assignment.ASSIGNMENT_ID}`,
+            });
+
+            return {
+                id: assignment.ASSIGNMENT_ID,
+                allow_admin_editing: Number(assignment.ALLOW_ADMIN_EDITING) === 1,
+                evaluator_type: assignment.EVALUATOR_TYPE,
+                evaluation_type: assignment.EVALUATION_TYPE,
+                status: assignment.STATUS,
+                submitted_via: assignment.SUBMITTED_VIA ?? null,
+                updated_at: this.scoring.formatDateTime(assignment.UPDATED_AT),
+                admin_note: assignment.ADMIN_NOTE ?? '',
+                overall_strength: overallStrength,
+                overall_improvement: overallImprovement,
+                period: {
+                    name: period?.PERIOD_NAME ?? '',
+                },
+                evaluator: {
+                    empno: evalEmpno,
+                    name: evalUser?.name || evalEmpno,
+                    position: evalUser?.position || '',
+                    department: evalUser?.department || '',
+                },
+                target: {
+                    empno: targetEmpno,
+                    name: targetName,
+                    position: targetPosition,
+                    department: targetDepartment,
+                },
+                entered_by_admin: adminEmpno
+                    ? {
+                          empno: adminEmpno,
+                          name: adminUser?.name || adminEmpno,
+                      }
+                    : null,
+                questions: questionDtos,
+                answers: answersMap,
+            };
+        });
+    }
+
+    async saveAdminEvaluationResponse(
+        recordId: number,
+        dto: SaveAdminEvaluationResponseDto,
+        credentials: string,
+        audit?: VoiceAuditContext,
+    ): Promise<SaveAdminEvaluationResultDto> {
+        if (dto.status !== 'DRAFT' && dto.status !== 'SUBMITTED') {
+            throw new BadRequestException('status must be either DRAFT or SUBMITTED');
+        }
+
+        return this.voiceConnection.withConnection(
+            credentials,
+            VOICE_EVALUATION_ENTITIES,
+            async (ds) => {
+            return ds.transaction(async (manager) => {
+                const assignmentRepo = manager.getRepository(VOICE_ASSIGNMENTS);
+                const assignment = await assignmentRepo.findOne({
+                    where: { ASSIGNMENT_ID: recordId },
+                });
+                if (!assignment) {
+                    throw new NotFoundException(`Evaluation record ${recordId} not found`);
+                }
+
+                if (Number(assignment.ALLOW_ADMIN_EDITING) !== 1) {
+                    throw new ForbiddenException(
+                        'Admin editing is not allowed for this evaluation record',
+                    );
+                }
+
+                const period = await manager.getRepository(VOICE_EVALUATION_PERIODS).findOne({
+                    where: { PERIOD_ID: assignment.PERIOD_ID },
+                });
+                if (!period) {
+                    throw new NotFoundException(
+                        `Evaluation period ${assignment.PERIOD_ID} not found`,
+                    );
+                }
+                if (period.STATUS === 'CLOSED') {
+                    throw new ConflictException(
+                        'Cannot save response because the evaluation period is closed',
+                    );
+                }
+
+                const formItems = assignment.FORM_ID
+                    ? await manager.getRepository(VOICE_FORM_ITEMS).find({
+                          where: { FORM_ID: assignment.FORM_ID },
+                      })
+                    : [];
+
+                const formItemMap = new Map<number, VOICE_FORM_ITEMS>();
+                for (const fi of formItems) {
+                    formItemMap.set(fi.QUESTION_ID, fi);
+                }
+
+                const questionIds = formItems.map((fi) => fi.QUESTION_ID);
+                const scales =
+                    questionIds.length > 0
+                        ? await manager.getRepository(VOICE_QUESTION_SCALES).find({
+                              where: { QUESTION_ID: In(questionIds) },
+                          })
+                        : [];
+
+                const enabledScalesByQuestion = new Map<
+                    number,
+                    Map<number, VOICE_QUESTION_SCALES>
+                >();
+                for (const s of scales) {
+                    if (Number(s.IS_ENABLED) !== 1) continue;
+                    const qMap =
+                        enabledScalesByQuestion.get(s.QUESTION_ID) ??
+                        new Map<number, VOICE_QUESTION_SCALES>();
+                    qMap.set(Number(s.SCORE_VALUE), s);
+                    enabledScalesByQuestion.set(s.QUESTION_ID, qMap);
+                }
+
+                const incomingAnswers = dto.answers ?? {};
+                for (const [qIdStr, answer] of Object.entries(incomingAnswers)) {
+                    const qId = Number(qIdStr);
+                    if (!Number.isInteger(qId) || !formItemMap.has(qId)) {
+                        throw new BadRequestException(
+                            `Question ID ${qIdStr} does not belong to this evaluation form`,
+                        );
+                    }
+
+                    const score = answer?.score;
+                    if (score !== null && score !== undefined) {
+                        const enabledScales = enabledScalesByQuestion.get(qId);
+                        if (!enabledScales || !enabledScales.has(Number(score))) {
+                            throw new UnprocessableEntityException(
+                                `Score ${score} is not an enabled scale for question ${qId}`,
+                            );
+                        }
+                    }
+                }
+
+                if (dto.status === 'SUBMITTED') {
+                    for (const fi of formItems) {
+                        const ans = incomingAnswers[String(fi.QUESTION_ID)];
+                        const score = ans?.score;
+                        if (Number(fi.IS_REQUIRED) === 1 && (score === null || score === undefined)) {
+                            throw new UnprocessableEntityException(
+                                `Required question ${fi.QUESTION_ID} must be answered before submitting`,
+                            );
+                        }
+                        if (score !== null && score !== undefined) {
+                            const scale = enabledScalesByQuestion
+                                .get(fi.QUESTION_ID)
+                                ?.get(Number(score));
+                            if (!scale) {
+                                throw new UnprocessableEntityException(
+                                    `Score ${score} is not an enabled scale for question ${fi.QUESTION_ID}`,
+                                );
+                            }
+                            if (
+                                Number(scale.REQUIRE_REASON) === 1 &&
+                                (!ans?.reason || ans.reason.trim().length === 0)
+                            ) {
+                                throw new UnprocessableEntityException(
+                                    `Reason is required for question ${fi.QUESTION_ID} when selecting score ${score}`,
+                                );
+                            }
+                        }
+                    }
+                }
+
+                const now = new Date();
+                const answerRepo = manager.getRepository(VOICE_ASSIGNMENT_ANSWERS);
+                const existingAnswers = await answerRepo.find({
+                    where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID },
+                });
+                const existingAnswerMap = new Map<number, VOICE_ASSIGNMENT_ANSWERS>();
+                for (const ea of existingAnswers) {
+                    existingAnswerMap.set(ea.QUESTION_ID, ea);
+                }
+
+                for (const [qIdStr, ans] of Object.entries(incomingAnswers)) {
+                    const qId = Number(qIdStr);
+                    const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}|${qId}`;
+                    const hasScore = ans?.score !== null && ans?.score !== undefined;
+                    const scoreEnc = hasScore ? encryptVoiceValue(String(ans.score), aad) : null;
+                    const reasonText = (ans?.reason ?? '').trim();
+                    const reasonEnc =
+                        reasonText.length > 0 ? encryptVoiceValue(reasonText, aad) : null;
+
+                    const existing = existingAnswerMap.get(qId);
+                    if (existing) {
+                        existing.IS_ANSWERED = hasScore ? 1 : 0;
+                        existing.SCORE_VALUE_ENC = scoreEnc as any;
+                        existing.REASON_TEXT_ENC = reasonEnc as any;
+                        existing.UPDATED_AT = now;
+                        await answerRepo.save(existing);
+                    } else {
+                        const created = answerRepo.create({
+                            ASSIGNMENT_ID: assignment.ASSIGNMENT_ID,
+                            QUESTION_ID: qId,
+                            IS_ANSWERED: hasScore ? 1 : 0,
+                            SCORE_VALUE_ENC: scoreEnc as any,
+                            REASON_TEXT_ENC: reasonEnc as any,
+                            CREATED_AT: now,
+                            UPDATED_AT: now,
+                        });
+                        await answerRepo.save(created);
+                    }
+                }
+
+                const actorEmpno =
+                    audit?.actor || dto.entered_by_admin?.empno || assignment.ENTERED_BY_ADMIN_EMPNO || 'SYSTEM';
+                const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+
+                assignment.STATUS = dto.status;
+                assignment.SUBMITTED_VIA = 'PAPER_ADMIN';
+                assignment.ENTERED_BY_ADMIN_EMPNO = normalizeEmpno(actorEmpno);
+                assignment.ADMIN_NOTE =
+                    dto.admin_note !== undefined ? (dto.admin_note ?? '') : assignment.ADMIN_NOTE;
+
+                if (dto.overall_strength !== undefined) {
+                    const text = (dto.overall_strength ?? '').trim();
+                    assignment.OVERALL_STRENGTH_ENC = (
+                        text.length > 0 ? encryptVoiceValue(text, assignmentAad) : null
+                    ) as any;
+                }
+                if (dto.overall_improvement !== undefined) {
+                    const text = (dto.overall_improvement ?? '').trim();
+                    assignment.OVERALL_IMPROVEMENT_ENC = (
+                        text.length > 0 ? encryptVoiceValue(text, assignmentAad) : null
+                    ) as any;
+                }
+                if (dto.status === 'SUBMITTED') {
+                    assignment.SUBMITTED_AT = now;
+                }
+                assignment.UPDATED_BY = normalizeEmpno(actorEmpno);
+                assignment.UPDATED_AT = now;
+                await assignmentRepo.save(assignment);
+
+                if (dto.status === 'SUBMITTED') {
+                    await this.scoring.recalculateEvaluateeResults(
+                        manager,
+                        assignment.PERIOD_ID,
+                        assignment.EVALUATEE_ID,
+                        normalizeEmpno(actorEmpno),
+                        now,
+                    );
+                }
+
+                const answeredCount = await answerRepo.count({
+                    where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID, IS_ANSWERED: 1 },
+                });
+
+                await writeVoiceAuditLog(manager, {
+                    ACTOR_EMPNO: normalizeEmpno(actorEmpno),
+                    ACTOR_ROLE: audit?.role || 'HR_ADMIN',
+                    ACTION_TYPE: 'ADMIN_PAPER_ENTRY',
+                    TARGET_TABLE: 'VOICE_ASSIGNMENTS',
+                    TARGET_RECORD_ID: assignment.ASSIGNMENT_ID,
+                    PERIOD_ID: assignment.PERIOD_ID,
+                    TARGET_EMPNO_HASH: assignment.TARGET_EMPNO_HASH,
+                    IP_ADDRESS: audit?.ipAddress ?? null,
+                    USER_AGENT: audit?.userAgent ?? null,
+                    DETAIL_NOTE: `Admin paper entry saved with status=${dto.status}, answered=${answeredCount}/${formItems.length}`,
+                });
+
+                return {
+                    id: assignment.ASSIGNMENT_ID,
+                    status: assignment.STATUS,
+                    submitted_via: assignment.SUBMITTED_VIA,
+                    answered_count: answeredCount,
+                    question_count: formItems.length,
+                    updated_at: this.scoring.formatDateTime(now) ?? '',
+                };
+            });
+        });
+    }
+
+    async getOverviewResult(
+        empno: string,
+        periodId: number,
+        credentials: string,
+        audit?: VoiceAuditContext,
+    ): Promise<OverviewResultDto> {
+        const normalizedEmpno = normalizeEmpno(empno);
+        if (!normalizedEmpno) {
+            throw new BadRequestException('empno is required');
+        }
+        const empnoHash = hashVoiceValue(normalizedEmpno);
+
+        return this.voiceConnection.withConnection(
+            credentials,
+            VOICE_EVALUATION_ENTITIES,
+            async (ds) => {
+            const period = await this.voiceConnection.ensurePeriodExists(ds, periodId);
+
+            const evaluatee = await ds.getRepository(VOICE_PERIOD_EVALUATEES).findOne({
+                where: { PERIOD_ID: periodId, EMPNO_HASH: empnoHash },
+            });
+            if (!evaluatee) {
+                throw new NotFoundException(
+                    `Evaluatee ${normalizedEmpno} not found in period ${periodId}`,
+                );
+            }
+
+            const [assignments, evalResult, categories, allPeriodResults] = await Promise.all([
+                ds.getRepository(VOICE_ASSIGNMENTS).find({
+                    where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluatee.EVALUATEE_ID },
+                    order: { ASSIGNMENT_ID: 'ASC' },
+                }),
+                ds.getRepository(VOICE_EVALUATION_RESULTS).findOne({
+                    where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluatee.EVALUATEE_ID },
+                }),
+                ds.getRepository(VOICE_CATEGORIES).find({
+                    order: { SORT_ORDER: 'ASC', CATEGORY_ID: 'ASC' },
+                }),
+                ds.getRepository(VOICE_EVALUATION_RESULTS).find({
+                    where: { PERIOD_ID: periodId },
+                }),
+            ]);
+
+            const categoryMap = new Map<number, VOICE_CATEGORIES>();
+            for (const c of categories) {
+                categoryMap.set(c.CATEGORY_ID, c);
+            }
+
+            const assignmentIds = assignments.map((a) => a.ASSIGNMENT_ID);
+            const answers =
+                assignmentIds.length > 0
+                    ? await ds.getRepository(VOICE_ASSIGNMENT_ANSWERS).find({
+                          where: { ASSIGNMENT_ID: In(assignmentIds) },
+                      })
+                    : [];
+
+            const formIds = Array.from(
+                new Set(
+                    assignments
+                        .map((a) => a.FORM_ID)
+                        .filter((id): id is number => id !== null && id !== undefined),
+                ),
+            );
+            const formItems =
+                formIds.length > 0
+                    ? await ds.getRepository(VOICE_FORM_ITEMS).find({
+                          where: { FORM_ID: In(formIds) },
+                          order: { SORT_ORDER: 'ASC', FORM_ITEM_ID: 'ASC' },
+                      })
+                    : [];
+
+            const questionIdSet = new Set<number>([
+                ...formItems.map((fi) => fi.QUESTION_ID),
+                ...answers.map((ans) => ans.QUESTION_ID),
+            ]);
+            const questionIds = Array.from(questionIdSet);
+            const questions =
+                questionIds.length > 0
+                    ? await ds.getRepository(VOICE_QUESTIONS).find({
+                          where: { QUESTION_ID: In(questionIds) },
+                          order: { SORT_ORDER: 'ASC', QUESTION_ID: 'ASC' },
+                      })
+                    : [];
+            const questionMap = new Map<number, VOICE_QUESTIONS>();
+            for (const q of questions) {
+                questionMap.set(q.QUESTION_ID, q);
+            }
+
+            const allResultIds = allPeriodResults.map((r) => r.RESULT_ID);
+            const allOrgFactors =
+                allResultIds.length > 0
+                    ? await ds.getRepository(VOICE_RESULT_FACTORS).find({
+                          where: { RESULT_ID: In(allResultIds) },
+                      })
+                    : [];
+
+            const orgAvgByCategory = new Map<number, number | null>();
+            const orgScoresByCategory = new Map<number, number[]>();
+            for (const rf of allOrgFactors) {
+                const val = this.scoring.decryptNumber(rf.OVERALL_SCORE_ENC);
+                if (val !== null) {
+                    const list = orgScoresByCategory.get(rf.CATEGORY_ID) ?? [];
+                    list.push(val);
+                    orgScoresByCategory.set(rf.CATEGORY_ID, list);
+                }
+            }
+            for (const [catId, vals] of orgScoresByCategory.entries()) {
+                orgAvgByCategory.set(catId, this.scoring.averageNumbers(vals));
+            }
+
+            const managerEmpno = evaluatee.MANAGER_EMPNO_ENC
+                ? normalizeEmpno(decryptVoiceValue(evaluatee.MANAGER_EMPNO_ENC) ?? '')
+                : null;
+            const userMap = await this.employeeLookup.lookupByEmpnos(
+                [normalizedEmpno, ...(managerEmpno ? [managerEmpno] : [])].filter(Boolean),
+            );
+            const empUser = userMap.get(normalizedEmpno);
+            const managerUser = managerEmpno ? userMap.get(managerEmpno) : undefined;
+
+            const evaluatorCounts = {
+                SELF: { done: 0, total: 0 },
+                MANAGER: { done: 0, total: 0 },
+                PEER: { done: 0, total: 0 },
+                SUBORDINATE: { done: 0, total: 0 },
+            };
+
+            const peerCodes: string[] = [];
+            const subordinateCodes: string[] = [];
+            const assignmentById = new Map<number, VOICE_ASSIGNMENTS>();
+            const anonCodeByAssignment = new Map<number, string>();
+
+            let peerCounter = 1;
+            let subCounter = 1;
+
+            for (const a of assignments) {
+                assignmentById.set(a.ASSIGNMENT_ID, a);
+                const tier = a.EVALUATOR_TYPE as keyof typeof evaluatorCounts;
+                if (evaluatorCounts[tier]) {
+                    evaluatorCounts[tier].total += 1;
+                    if (a.STATUS === 'SUBMITTED') {
+                        evaluatorCounts[tier].done += 1;
+                    }
+                }
+
+                if (a.EVALUATOR_TYPE === 'PEER') {
+                    const code = a.ANONYMOUS_CODE || `P${peerCounter++}`;
+                    anonCodeByAssignment.set(a.ASSIGNMENT_ID, code);
+                    if (a.STATUS === 'SUBMITTED' && !peerCodes.includes(code)) {
+                        peerCodes.push(code);
+                    }
+                } else if (a.EVALUATOR_TYPE === 'SUBORDINATE') {
+                    const code = a.ANONYMOUS_CODE || `S${subCounter++}`;
+                    anonCodeByAssignment.set(a.ASSIGNMENT_ID, code);
+                    if (a.STATUS === 'SUBMITTED' && !subordinateCodes.includes(code)) {
+                        subordinateCodes.push(code);
+                    }
+                } else if (a.EVALUATOR_TYPE === 'SELF') {
+                    anonCodeByAssignment.set(a.ASSIGNMENT_ID, 'SELF');
+                } else if (a.EVALUATOR_TYPE === 'MANAGER') {
+                    anonCodeByAssignment.set(a.ASSIGNMENT_ID, 'SUPERIOR');
+                }
+            }
+
+            const minAnon = Number(period.MIN_ANON_RESPONDENTS ?? 3);
+            const showPeers = evaluatorCounts.PEER.done >= minAnon || minAnon <= 0;
+            const showSubs = evaluatorCounts.SUBORDINATE.done >= minAnon || minAnon <= 0;
+
+            const submittedAssignmentIds = new Set(
+                assignments.filter((a) => a.STATUS === 'SUBMITTED').map((a) => a.ASSIGNMENT_ID),
+            );
+
+            // Decrypt answers for submitted assignments
+            const answersByQuestion = new Map<
+                number,
+                Array<{
+                    assignment: VOICE_ASSIGNMENTS;
+                    code: string;
+                    score: number | null;
+                    reason: string;
+                }>
+            >();
+
+            const tierAllScores: Record<string, number[]> = {
+                SELF: [],
+                MANAGER: [],
+                PEER: [],
+                SUBORDINATE: [],
+            };
+
+            const factorTierScores = new Map<
+                number,
+                {
+                    SELF: number[];
+                    MANAGER: number[];
+                    PEER: number[];
+                    SUBORDINATE: number[];
+                    ALL: number[];
+                }
+            >();
+            const subfactorScores = new Map<number, number[]>();
+
+            for (const ans of answers) {
+                if (!submittedAssignmentIds.has(ans.ASSIGNMENT_ID)) continue;
+                const assignment = assignmentById.get(ans.ASSIGNMENT_ID);
+                if (!assignment) continue;
+
+                const aad = `${periodId}|${ans.ASSIGNMENT_ID}|${ans.QUESTION_ID}`;
+                const score = this.scoring.decryptNumber(ans.SCORE_VALUE_ENC, aad);
+                const reason = (decryptVoiceValue(ans.REASON_TEXT_ENC, aad) ?? '').trim();
+                const code = anonCodeByAssignment.get(ans.ASSIGNMENT_ID) ?? assignment.EVALUATOR_TYPE;
+
+                const qList = answersByQuestion.get(ans.QUESTION_ID) ?? [];
+                qList.push({ assignment, code, score, reason });
+                answersByQuestion.set(ans.QUESTION_ID, qList);
+
+                if (score !== null && score > 0) {
+                    if (tierAllScores[assignment.EVALUATOR_TYPE]) {
+                        tierAllScores[assignment.EVALUATOR_TYPE].push(score);
+                    }
+                    const q = questionMap.get(ans.QUESTION_ID);
+                    if (q) {
+                        const rootCat = this.scoring.resolveRootCategory(q.CATEGORY_ID, categoryMap);
+                        const rootId = rootCat?.CATEGORY_ID ?? q.CATEGORY_ID;
+                        const fBucket = factorTierScores.get(rootId) ?? {
+                            SELF: [],
+                            MANAGER: [],
+                            PEER: [],
+                            SUBORDINATE: [],
+                            ALL: [],
+                        };
+                        if (fBucket[assignment.EVALUATOR_TYPE as keyof typeof fBucket]) {
+                            (
+                                fBucket[
+                                    assignment.EVALUATOR_TYPE as keyof typeof fBucket
+                                ] as number[]
+                            ).push(score);
+                        }
+                        fBucket.ALL.push(score);
+                        factorTierScores.set(rootId, fBucket);
+
+                        if (q.CATEGORY_ID !== rootId) {
+                            const sfList = subfactorScores.get(q.CATEGORY_ID) ?? [];
+                            sfList.push(score);
+                            subfactorScores.set(q.CATEGORY_ID, sfList);
+                        }
+                    }
+                }
+            }
+
+            const tierScores = {
+                SELF:
+                    this.scoring.decryptNumber(evalResult?.SELF_AVG_SCORE_ENC) ??
+                    this.scoring.averageNumbers(tierAllScores.SELF),
+                MANAGER:
+                    this.scoring.decryptNumber(evalResult?.MANAGER_AVG_SCORE_ENC) ??
+                    this.scoring.averageNumbers(tierAllScores.MANAGER),
+                PEER: showPeers
+                    ? (this.scoring.decryptNumber(evalResult?.PEER_AVG_SCORE_ENC) ??
+                      this.scoring.averageNumbers(tierAllScores.PEER))
+                    : null,
+                SUBORDINATE: showSubs
+                    ? (this.scoring.decryptNumber(evalResult?.SUB_AVG_SCORE_ENC) ??
+                      this.scoring.averageNumbers(tierAllScores.SUBORDINATE))
+                    : null,
+            };
+
+            const overallScoresFlat = [
+                ...tierAllScores.SELF,
+                ...tierAllScores.MANAGER,
+                ...(showPeers ? tierAllScores.PEER : []),
+                ...(showSubs ? tierAllScores.SUBORDINATE : []),
+            ];
+            const computedOverallAvg = this.scoring.averageNumbers(overallScoresFlat);
+            const potentialPercent =
+                this.scoring.decryptNumber(evalResult?.POTENTIAL_PERCENT_ENC) ??
+                (computedOverallAvg !== null
+                    ? this.scoring.round2((computedOverallAvg / 4) * 100)
+                    : null);
+            const performanceScore = this.scoring.decryptNumber(evalResult?.PERFORMANCE_SCORE_ENC);
+
+            // Build competency_scores
+            const competencyScores: CompetencyScoreDto[] = [];
+            for (const [rootCatId, bucket] of factorTierScores.entries()) {
+                const rootCat = categoryMap.get(rootCatId);
+                if (!rootCat) continue;
+
+                const childCats = categories.filter((c) => c.PARENT_ID === rootCatId);
+                const subfactors = childCats
+                    .filter((c) => subfactorScores.has(c.CATEGORY_ID))
+                    .map((c) => ({
+                        name: c.NAME_EN || c.NAME_TH || c.CATEGORY_CODE,
+                        score: this.scoring.averageNumbers(subfactorScores.get(c.CATEGORY_ID) ?? []),
+                    }));
+
+                competencyScores.push({
+                    code: rootCat.CATEGORY_CODE || String(rootCat.CATEGORY_ID),
+                    name: rootCat.NAME_EN || rootCat.NAME_TH || rootCat.CATEGORY_CODE,
+                    score: this.scoring.averageNumbers(bucket.ALL),
+                    org_avg: orgAvgByCategory.get(rootCatId) ?? null,
+                    tiers: {
+                        SELF: this.scoring.averageNumbers(bucket.SELF),
+                        MANAGER: this.scoring.averageNumbers(bucket.MANAGER),
+                        PEER: showPeers ? this.scoring.averageNumbers(bucket.PEER) : null,
+                        SUBORDINATE: showSubs ? this.scoring.averageNumbers(bucket.SUBORDINATE) : null,
+                    },
+                    subfactors,
+                });
+            }
+
+            // Build question_breakdown
+            const orderedQuestionIds = Array.from(
+                new Set([
+                    ...formItems.map((fi) => fi.QUESTION_ID),
+                    ...questions.map((q) => q.QUESTION_ID),
+                ]),
+            );
+
+            const questionBreakdown: QuestionBreakdownDto[] = orderedQuestionIds
+                .map((qId) => {
+                    const q = questionMap.get(qId);
+                    if (!q) return null;
+
+                    const rootCat = this.scoring.resolveRootCategory(q.CATEGORY_ID, categoryMap);
+                    const qAnswers = answersByQuestion.get(qId) ?? [];
+
+                    let selfScore: number | null = null;
+                    let superiorScore: number | null = null;
+                    const peersObj: Record<string, number | null> = {};
+                    const subsObj: Record<string, number | null> = {};
+                    const reasons: Array<{ tag: string; score: number | null; reason: string }> =
+                        [];
+                    const validScores: number[] = [];
+
+                    for (const item of qAnswers) {
+                        const type = item.assignment.EVALUATOR_TYPE;
+                        if (type === 'SELF') {
+                            selfScore = item.score;
+                            if (item.score !== null && item.score > 0) validScores.push(item.score);
+                            if (item.reason) {
+                                reasons.push({ tag: 'SELF', score: item.score, reason: item.reason });
+                            }
+                        } else if (type === 'MANAGER') {
+                            superiorScore = item.score;
+                            if (item.score !== null && item.score > 0) validScores.push(item.score);
+                            if (item.reason) {
+                                reasons.push({
+                                    tag: 'SUPERIOR',
+                                    score: item.score,
+                                    reason: item.reason,
+                                });
+                            }
+                        } else if (type === 'PEER' && showPeers) {
+                            peersObj[item.code] = item.score;
+                            if (item.score !== null && item.score > 0) validScores.push(item.score);
+                            if (item.reason) {
+                                reasons.push({
+                                    tag: item.code,
+                                    score: item.score,
+                                    reason: item.reason,
+                                });
+                            }
+                        } else if (type === 'SUBORDINATE' && showSubs) {
+                            subsObj[item.code] = item.score;
+                            if (item.score !== null && item.score > 0) validScores.push(item.score);
+                            if (item.reason) {
+                                reasons.push({
+                                    tag: item.code,
+                                    score: item.score,
+                                    reason: item.reason,
+                                });
+                            }
+                        }
+                    }
+
+                    const sum = this.scoring.round2(validScores.reduce((acc, v) => acc + v, 0));
+                    const avg = this.scoring.averageNumbers(validScores);
+
+                    return {
+                        category_name:
+                            rootCat?.NAME_EN || rootCat?.NAME_TH || rootCat?.CATEGORY_CODE || '',
+                        question_text: q.QUESTION_TEXT_TH || q.QUESTION_TEXT_EN || '',
+                        sum,
+                        avg,
+                        scores: {
+                            SELF: selfScore,
+                            SUPERIOR: superiorScore,
+                            PEERS: peersObj,
+                            SUBORDINATES: subsObj,
+                        },
+                        reasons,
+                    };
+                })
+                .filter((item): item is QuestionBreakdownDto => item !== null);
+
+            // Build comments
+            const strengths: Array<{ tier: string; text: string }> = [];
+            const improvements: Array<{ tier: string; text: string }> = [];
+
+            for (const a of assignments) {
+                if (a.STATUS !== 'SUBMITTED') continue;
+                if (a.EVALUATOR_TYPE === 'PEER' && !showPeers) continue;
+                if (a.EVALUATOR_TYPE === 'SUBORDINATE' && !showSubs) continue;
+
+                const aad = `${a.PERIOD_ID}|${a.ASSIGNMENT_ID}`;
+                const sText = (decryptVoiceValue(a.OVERALL_STRENGTH_ENC, aad) ?? '').trim();
+                const iText = (decryptVoiceValue(a.OVERALL_IMPROVEMENT_ENC, aad) ?? '').trim();
+                if (sText) {
+                    strengths.push({ tier: a.EVALUATOR_TYPE, text: sText });
+                }
+                if (iText) {
+                    improvements.push({ tier: a.EVALUATOR_TYPE, text: iText });
+                }
+            }
+
+            await writeVoiceAuditLog(ds.manager, {
+                ACTOR_EMPNO: audit?.actor || 'SYSTEM',
+                ACTOR_ROLE: audit?.role || 'HR_ADMIN',
+                ACTION_TYPE: 'VIEW_REPORT',
+                TARGET_TABLE: 'VOICE_EVALUATION_RESULTS',
+                TARGET_RECORD_ID: evalResult?.RESULT_ID ?? evaluatee.EVALUATEE_ID,
+                PERIOD_ID: periodId,
+                TARGET_EMPNO_HASH: empnoHash,
+                IP_ADDRESS: audit?.ipAddress ?? null,
+                USER_AGENT: audit?.userAgent ?? null,
+                DETAIL_NOTE: `Viewed 360 overview report for evaluateeId=${evaluatee.EVALUATEE_ID}`,
+            });
+
+            return {
+                empno: normalizedEmpno,
+                name:
+                    decryptVoiceValue(evaluatee.SNAPSHOT_EMP_NAME_ENC) ||
+                    empUser?.name ||
+                    normalizedEmpno,
+                position: evaluatee.SNAPSHOT_POS_NAME || empUser?.position || '',
+                department:
+                    evaluatee.SNAPSHOT_DEPT_NAME ||
+                    evaluatee.SNAPSHOT_SEC_NAME ||
+                    evaluatee.SNAPSHOT_DIV_NAME ||
+                    empUser?.department ||
+                    '',
+                group: evalResult?.NINE_BOX_GROUP ?? null,
+                performance_score: performanceScore,
+                potential_percent: potentialPercent,
+                superior_name: managerUser?.name || managerEmpno || null,
+                peer_codes: showPeers ? peerCodes : [],
+                subordinate_codes: showSubs ? subordinateCodes : [],
+                tier_scores: tierScores,
+                evaluator_counts: evaluatorCounts,
+                competency_scores: competencyScores,
+                question_breakdown: questionBreakdown,
+                comments: {
+                    strengths,
+                    improvements,
+                },
+            };
+        });
+    }
+}

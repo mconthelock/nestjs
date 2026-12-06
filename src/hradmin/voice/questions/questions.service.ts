@@ -13,6 +13,7 @@ import { VOICE_FORM_ITEMS } from 'src/common/Entities/hradmin/table/VOICE_FORM_I
 import { VOICE_QUESTION_SCALES } from 'src/common/Entities/hradmin/table/VOICE_QUESTION_SCALES.entity';
 import { VOICE_QUESTION_TYPES } from 'src/common/Entities/hradmin/table/VOICE_QUESTION_TYPES.entity';
 import { VOICE_QUESTIONS } from 'src/common/Entities/hradmin/table/VOICE_QUESTIONS.entity';
+import { resolveVoiceActor } from '../shared/voice-audit.util';
 
 import {
     BulkImportQuestionItemDto,
@@ -111,8 +112,8 @@ export class QuestionsService {
         }
 
         const now = new Date();
-        const createdBy = payload.CREATED_BY || actor || null;
-        const updatedBy = payload.UPDATED_BY || actor || createdBy;
+        const createdBy = resolveVoiceActor(payload.CREATED_BY, actor);
+        const updatedBy = resolveVoiceActor(payload.UPDATED_BY, actor, createdBy);
 
         const createdId = await this.dataSource.transaction(async (manager) => {
             const sortOrder =
@@ -206,7 +207,7 @@ export class QuestionsService {
         }
 
         const now = new Date();
-        const updatedBy = dto.UPDATED_BY || actor || existing.UPDATED_BY;
+        const updatedBy = resolveVoiceActor(dto.UPDATED_BY, actor, existing.UPDATED_BY);
 
         await this.dataSource.transaction(async (manager) => {
             await manager.update(
@@ -388,8 +389,8 @@ export class QuestionsService {
                     nextSort = await this.getNextSortOrder(manager, payload.CATEGORY_ID);
                 }
 
-                const createdBy = payload.CREATED_BY || actor || null;
-                const updatedBy = payload.UPDATED_BY || actor || createdBy;
+                const createdBy = resolveVoiceActor(payload.CREATED_BY, actor);
+                const updatedBy = resolveVoiceActor(payload.UPDATED_BY, actor, createdBy);
 
                 const questionEntity = manager.create(VOICE_QUESTIONS, {
                     CATEGORY_ID: payload.CATEGORY_ID,

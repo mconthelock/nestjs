@@ -12,6 +12,7 @@ import { VOICE_EVALUATION_FORMS } from 'src/common/Entities/hradmin/table/VOICE_
 import { VOICE_FORM_ITEMS } from 'src/common/Entities/hradmin/table/VOICE_FORM_ITEMS.entity';
 import { VOICE_PERIOD_EVALUATEES } from 'src/common/Entities/hradmin/table/VOICE_PERIOD_EVALUATEES.entity';
 import { VOICE_POSITION_CONFIGS } from 'src/common/Entities/hradmin/table/VOICE_POSITION_CONFIGS.entity';
+import { resolveVoiceActor } from '../shared/voice-audit.util';
 
 import { CreatePositionConfigDto } from './dto/create-position-config.dto';
 import { UpdatePositionConfigDto } from './dto/update-position-config.dto';
@@ -64,8 +65,8 @@ export class PositionConfigsService {
         }
 
         const now = new Date();
-        const createdBy = dto.CREATED_BY || actor || null;
-        const updatedBy = dto.UPDATED_BY || actor || createdBy;
+        const createdBy = resolveVoiceActor(dto.CREATED_BY, actor);
+        const updatedBy = resolveVoiceActor(dto.UPDATED_BY, actor, createdBy);
 
         const entity = this.positionConfigRepo.create({
             POSITION_CODE: positionCode,
@@ -94,7 +95,7 @@ export class PositionConfigsService {
         }
 
         const updatePayload: Partial<VOICE_POSITION_CONFIGS> = {
-            UPDATED_BY: dto.UPDATED_BY ?? actor ?? existing.UPDATED_BY,
+            UPDATED_BY: resolveVoiceActor(dto.UPDATED_BY, actor, existing.UPDATED_BY),
             UPDATED_AT: dto.UPDATED_AT ?? new Date(),
         };
 

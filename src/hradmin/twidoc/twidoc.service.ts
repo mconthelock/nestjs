@@ -38,16 +38,9 @@ export class TwidocService {
     ) {}
 
     async findAll(credentials: any, body: any) {
-        let hrAdminDataSource: DataSource;
-        let conn: oracledb.Connection;
-        try {
-            const connection = await this.dbService.createConnection(credentials);
-            hrAdminDataSource = connection.hrAdminDataSource;
-            conn = connection.conn;
-
-            const { passcode } = await this.dbService.getHrAdminCredentials(credentials);
-
-            const result = await conn.execute(
+        return this.dbService.withConnection(credentials, async ({ conn, passcode }) => {
+            return this.dbService.executeRefCursor(
+                conn!,
                 `DECLARE v_cursor SYS_REFCURSOR;
         BEGIN
             TWI50(:KEYVALUE, :NYEAR, :EMTYPE, v_cursor);
@@ -57,36 +50,15 @@ export class TwidocService {
                     KEYVALUE: passcode,
                     NYEAR: body.year,
                     EMTYPE: body.type,
-                    result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
                 },
-                { outFormat: oracledb.OUT_FORMAT_OBJECT },
             );
-            const resultSet = result.outBinds.result;
-            const rows = await resultSet.getRows();
-            await resultSet.close();
-            return rows;
-        } catch (error) {
-            if (error.message.includes('ORA-01017')) {
-                throw new UnauthorizedException('Invalid credentials for sensitive data access.');
-            }
-            console.error('Error fetching Twi 50 data:', error);
-            throw new InternalServerErrorException('Failed to fetch Twi 50 data.');
-        } finally {
-            await this.dbService.closeConnection(hrAdminDataSource, conn);
-        }
+        });
     }
 
     async findById(credentials: any, body: any) {
-        let hrAdminDataSource: DataSource;
-        let conn: oracledb.Connection;
-        try {
-            const connection = await this.dbService.createConnection(credentials);
-            hrAdminDataSource = connection.hrAdminDataSource;
-            conn = connection.conn;
-
-            // Add your query logic here
-            const { passcode } = await this.dbService.getHrAdminCredentials(credentials);
-            const result = await conn.execute(
+        return this.dbService.withConnection(credentials, async ({ conn, passcode }) => {
+            const rows = await this.dbService.executeRefCursor(
+                conn!,
                 `DECLARE v_cursor SYS_REFCURSOR;
                 BEGIN
                     TWIEMPLOYEE(:KEYVALUE, :NYEAR, :EMPID, v_cursor);
@@ -96,33 +68,16 @@ export class TwidocService {
                     KEYVALUE: passcode,
                     NYEAR: body.year,
                     EMPID: body.empno,
-                    result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
                 },
-                { outFormat: oracledb.OUT_FORMAT_OBJECT },
             );
-            const resultSet = result.outBinds.result;
-            const rows = await resultSet.getRow();
-            await resultSet.close();
-            return rows;
-        } catch (error) {
-            console.error('Error fetching Twi 50 data:', error);
-            throw new InternalServerErrorException('Failed to fetch Twi 50 data.');
-        } finally {
-            await this.dbService.closeConnection(hrAdminDataSource, conn);
-        }
+            return rows[0];
+        });
     }
 
     async adjust(credentials: any, body: any) {
-        let hrAdminDataSource: DataSource;
-        let conn: oracledb.Connection;
-        try {
-            const connection = await this.dbService.createConnection(credentials);
-            hrAdminDataSource = connection.hrAdminDataSource;
-            conn = connection.conn;
-
-            // Add your query logic here
+        return this.dbService.withConnection(credentials, async ({ conn }) => {
             const { user } = await this.dbService.getHrAdminCredentials(credentials);
-            const result = await conn.execute(
+            return conn!.execute(
                 `UPDATE MHEPAYTWI
                 SET TWIADDINCOME = :income, TWIADDTAX= :tax, TWIADDUSER = :admin, TWIADDUPDATE = SYSDATE
                 WHERE TWIEMPCOD = :empno AND TWIYEAR = :year`,
@@ -137,14 +92,7 @@ export class TwidocService {
                     autoCommit: true,
                 },
             );
-            return result;
-            //   return null;
-        } catch (error) {
-            console.error('Error fetching Twi 50 data:', error);
-            throw new InternalServerErrorException('Failed to fetch Twi 50 data.');
-        } finally {
-            await this.dbService.closeConnection(hrAdminDataSource, conn);
-        }
+        });
     }
 
     async createFile(data: any) {

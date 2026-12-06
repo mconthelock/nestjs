@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Put, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Delete, Req } from '@nestjs/common';
 import { CategoryService } from './category.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { extractVoiceAuditContext } from '../shared/voice-audit.util';
 
 @Controller('voice/categories')
 export class CategoryController {
@@ -18,13 +19,13 @@ export class CategoryController {
     }
 
     @Post()
-    create(@Body() data: CreateCategoryDto) {
-        return this.cate.create(data);
+    create(@Body() data: CreateCategoryDto, @Req() req: any) {
+        return this.cate.create(data, extractVoiceAuditContext(req).actor);
     }
 
     @Put(':id')
-    update(@Param('id') id: string, @Body() data: UpdateCategoryDto) {
-        return this.cate.update(+id, data);
+    update(@Param('id') id: string, @Body() data: UpdateCategoryDto, @Req() req: any) {
+        return this.cate.update(+id, data, extractVoiceAuditContext(req).actor);
     }
 
     // @Patch(':id/reorder')

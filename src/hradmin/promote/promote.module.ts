@@ -1,20 +1,14 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { PromoteService } from './promote.service';
 import { PromoteController } from './promote.controller';
 import { MasterkeyModule } from '../masterkey/masterkey.module';
-import { DatabaseService } from '../shared/database.service';
+import { HrAdminSharedModule } from '../shared/hradmin-shared.module';
 import { JobpromoteController } from './jobpromote.controller';
 import { MailModule } from 'src/common/services/mail/mail.module';
-import { Masterkey } from '../../common/Entities/hradmin/table/MASTERKEY.entity';
 
 @Module({
-    imports: [
-        TypeOrmModule.forFeature([Masterkey], 'datacenterConnection'),
-        MasterkeyModule,
-        MailModule,
-    ],
+    imports: [HrAdminSharedModule, MasterkeyModule, MailModule],
     controllers: [PromoteController, JobpromoteController],
-    providers: [PromoteService, DatabaseService],
+    providers: [PromoteService],
 })
 export class PromoteModule {}

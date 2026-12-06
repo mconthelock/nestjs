@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
 
 import { VOICE_EVALUATION_PERIODS } from 'src/common/Entities/hradmin/table/VOICE_EVALUATION_PERIODS.entity';
+import { resolveVoiceActor } from '../shared/voice-audit.util';
 import { VOICE_PERIOD_EVALUATEES } from 'src/common/Entities/hradmin/table/VOICE_PERIOD_EVALUATEES.entity';
 
 import { CreatePeriodDto } from './dto/create-period.dto';
@@ -104,8 +105,8 @@ export class PeriodsService {
         }
 
         const now = new Date();
-        const createdBy = dto.CREATED_BY || actor || null;
-        const updatedBy = dto.UPDATED_BY || actor || createdBy;
+        const createdBy = resolveVoiceActor(dto.CREATED_BY, actor);
+        const updatedBy = resolveVoiceActor(dto.UPDATED_BY, actor, createdBy);
 
         const entity = this.periodRepo.create({
             PERIOD_CODE: periodCode,
@@ -241,7 +242,7 @@ export class PeriodsService {
             MIN_ANON_RESPONDENTS:
                 dto.MIN_ANON_RESPONDENTS ?? existing.MIN_ANON_RESPONDENTS,
             STATUS: status,
-            UPDATED_BY: dto.UPDATED_BY ?? actor ?? existing.UPDATED_BY,
+            UPDATED_BY: resolveVoiceActor(dto.UPDATED_BY, actor, existing.UPDATED_BY),
             UPDATED_AT: dto.UPDATED_AT ?? new Date(),
         };
 
@@ -267,7 +268,7 @@ export class PeriodsService {
             { PERIOD_ID: id },
             {
                 STATUS: status,
-                UPDATED_BY: dto.UPDATED_BY ?? actor ?? existing.UPDATED_BY,
+                UPDATED_BY: resolveVoiceActor(dto.UPDATED_BY, actor, existing.UPDATED_BY),
                 UPDATED_AT: dto.UPDATED_AT ?? new Date(),
             },
         );
@@ -312,7 +313,7 @@ export class PeriodsService {
         const newName = `${baseName.slice(0, maxBaseNameLen)}${copySuffix}`;
 
         const now = new Date();
-        const createdBy = actor || source.CREATED_BY || null;
+        const createdBy = resolveVoiceActor(actor, source.CREATED_BY);
 
         const entity = this.periodRepo.create({
             PERIOD_CODE: newCode,

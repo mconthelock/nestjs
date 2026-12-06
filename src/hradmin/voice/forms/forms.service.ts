@@ -7,6 +7,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 
 import { VOICE_EVALUATION_FORMS } from 'src/common/Entities/hradmin/table/VOICE_EVALUATION_FORMS.entity';
+import { resolveVoiceActor } from '../shared/voice-audit.util';
 import { VOICE_FORM_ITEMS } from 'src/common/Entities/hradmin/table/VOICE_FORM_ITEMS.entity';
 import { VOICE_POSITION_CONFIGS } from 'src/common/Entities/hradmin/table/VOICE_POSITION_CONFIGS.entity';
 import { VOICE_QUESTIONS } from 'src/common/Entities/hradmin/table/VOICE_QUESTIONS.entity';
@@ -155,8 +156,11 @@ export class FormsService {
                 });
 
                 if (form) {
-                    const updatedBy =
-                        dto.UPDATED_BY ?? actor ?? form.UPDATED_BY ?? null;
+                    const updatedBy = resolveVoiceActor(
+                        dto.UPDATED_BY,
+                        actor,
+                        form.UPDATED_BY,
+                    );
                     await manager.update(
                         VOICE_EVALUATION_FORMS,
                         { FORM_ID: form.FORM_ID },
@@ -171,8 +175,12 @@ export class FormsService {
                         },
                     );
                 } else {
-                    const createdBy = dto.CREATED_BY ?? actor ?? null;
-                    const updatedBy = dto.UPDATED_BY ?? actor ?? createdBy;
+                    const createdBy = resolveVoiceActor(dto.CREATED_BY, actor);
+                    const updatedBy = resolveVoiceActor(
+                        dto.UPDATED_BY,
+                        actor,
+                        createdBy,
+                    );
                     const entity = manager.create(VOICE_EVALUATION_FORMS, {
                         EVALUATION_TYPE: evaluationType,
                         POSITION_CONFIG_ID: positionConfigId,
@@ -325,11 +333,15 @@ export class FormsService {
                             ALLOW_ADMIN_EDITING:
                                 sourceForm?.ALLOW_ADMIN_EDITING ??
                                 targetForm.ALLOW_ADMIN_EDITING,
-                            UPDATED_BY: actor ?? targetForm.UPDATED_BY ?? null,
+                            UPDATED_BY: resolveVoiceActor(
+                                actor,
+                                targetForm.UPDATED_BY,
+                            ),
                             UPDATED_AT: now,
                         },
                     );
                 } else {
+                    const resolvedActor = resolveVoiceActor(actor);
                     const entity = manager.create(VOICE_EVALUATION_FORMS, {
                         EVALUATION_TYPE: targetEvalType,
                         POSITION_CONFIG_ID: targetPositionId,
@@ -337,9 +349,9 @@ export class FormsService {
                         STATUS: sourceForm?.STATUS ?? 'DRAFT',
                         ALLOW_ADMIN_EDITING:
                             sourceForm?.ALLOW_ADMIN_EDITING ?? 0,
-                        CREATED_BY: actor ?? null,
+                        CREATED_BY: resolvedActor,
                         CREATED_AT: now,
-                        UPDATED_BY: actor ?? null,
+                        UPDATED_BY: resolvedActor,
                         UPDATED_AT: now,
                     });
                     targetForm = await manager.save(

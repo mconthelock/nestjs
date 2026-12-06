@@ -1,4 +1,9 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import {
+    HttpException,
+    Injectable,
+    InternalServerErrorException,
+    UnauthorizedException,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import * as oracledb from 'oracledb';
@@ -83,17 +88,22 @@ export class DatabaseService {
     }
 
     //: Promise<{ hrAdminDataSource: DataSource; conn: oracledb.Connection }>
-    async createConnection(credentials: any) {
+    async createConnection(credentials: any, entities: any[] = [Masterkey]) {
         const { admin, password, passcode } = await this.getHrAdminCredentials(credentials);
         const { hrAdminDataSource, conn } = await this.createConnectionWithCredentials(
             admin,
             password,
+            entities,
         );
 
         return { hrAdminDataSource, conn, passcode };
     }
 
-    async createConnectionWithCredentials(admin: string, password: string) {
+    async createConnectionWithCredentials(
+        admin: string,
+        password: string,
+        entities: any[] = [Masterkey],
+    ) {
         const cfg = this.ds.options as any;
         const isOracle = cfg.type === 'oracle';
         const dataSourceOptions: any = isOracle
@@ -103,7 +113,7 @@ export class DatabaseService {
                   extra: cfg.extra,
                   username: admin,
                   password: password,
-                  entities: [Masterkey],
+                  entities,
               }
             : {
                   type: cfg.type,
@@ -113,7 +123,7 @@ export class DatabaseService {
                   extra: cfg.extra,
                   username: admin,
                   password: password,
-                  entities: [Masterkey],
+                  entities,
               };
 
         const hrAdminDataSource = new DataSource(dataSourceOptions);
@@ -129,6 +139,68 @@ export class DatabaseService {
         }
 
         return { hrAdminDataSource, conn };
+    }
+
+    async withConnection<T>(
+        credentials: any,
+        fn: (ctx: {
+            hrAdminDataSource: DataSource;
+            conn: oracledb.Connection | null;
+            passcode: string;
+        }) => Promise<T>,
+        entities: any[] = [Masterkey],
+    ): Promise<T> {
+        if (!credentials) {
+            throw new UnauthorizedException('Missing PIN credentials for sensitive data access.');
+        }
+
+        let hrAdminDataSource: DataSource | undefined;
+        let conn: oracledb.Connection | null | undefined;
+
+        try {
+            const connection = await this.createConnection(credentials, entities);
+            hrAdminDataSource = connection.hrAdminDataSource;
+            conn = connection.conn;
+
+            return await fn(connection);
+        } catch (error: any) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            if (
+                error?.errorNum === 1017 ||
+                (typeof error?.message === 'string' && error.message.includes('ORA-01017'))
+            ) {
+                throw new UnauthorizedException('Invalid credentials for sensitive data access.');
+            }
+            throw error;
+        } finally {
+            await this.closeConnection(hrAdminDataSource as DataSource, conn ?? undefined);
+        }
+    }
+
+    async executeRefCursor<T = any>(
+        conn: oracledb.Connection,
+        plsql: string,
+        binds: Record<string, any>,
+    ): Promise<T[]> {
+        const result = await conn.execute(
+            plsql,
+            {
+                ...binds,
+                result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
+            },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT },
+        );
+        const resultSet = (result.outBinds as any)?.result;
+        if (!resultSet) {
+            return [];
+        }
+        try {
+            return await resultSet.getRows();
+        } finally {
+            await resultSet.close();
+        }
     }
 
     async closeConnection(

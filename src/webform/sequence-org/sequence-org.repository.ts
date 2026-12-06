@@ -3,7 +3,12 @@ import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { SEQUENCEORG } from 'src/common/Entities/webform/table/SEQUENCEORG.entity';
+import { AMECUSERALL } from 'src/common/Entities/amec/views/AMECUSERALL.entity';
 import { SearchSequenceOrgDto } from './dto/search-sequence-org.dto';
+import {
+    findManagersByEmpno,
+    findSubordinatesByEmpno,
+} from './sequence-org.helper';
 
 @Injectable()
 export class SequenceOrgRepository extends BaseRepository {
@@ -16,51 +21,19 @@ export class SequenceOrgRepository extends BaseRepository {
     }
 
     async getManager(empno: string, selectFields?: string[]) {
-        const query = this.getRepository(SEQUENCEORG)
-            .createQueryBuilder('seq')
-            .select('seq.HEADNO', 'HEADNO')
-            .where('seq.EMPNO = :empno', { empno })
-            .andWhere(
-                'seq.SPOSCODE = (select SPOSCODE from WEBFORM.AMECUSERALL where SEMPNO = :empno2)',
-                {
-                    empno2: empno,
-                },
-            )
-            .orderBy('seq.CCO', 'ASC');
-        if (selectFields && selectFields.length > 0) {
-            const select = selectFields.map((field) => ({
-                column: `seq.${field}`,
-                alias: field,
-            }));
-            for (const s of select) {
-                query.addSelect(s.column, s.alias);
-            }
-        }
-        return query.getRawMany();
-
-        //  return this.getRepository(SEQUENCEORG)
-        //     .createQueryBuilder('seq')
-        //     .select('seq.HEADNO', 'HEADNO')
-        //     .where('seq.EMPNO = :empno', { empno })
-        //     .andWhere(
-        //         'seq.SPOSCODE = (select SPOSCODE from AMECUSERALL where sEmpNo = :empno2)',
-        //         { empno2: empno },
-        //     )
-        //     .orderBy('seq.CCO', 'ASC')
-        //     .getRawMany();
+        return findManagersByEmpno(
+            this.getRepository(SEQUENCEORG),
+            empno,
+            selectFields,
+        );
     }
 
     async getSubordinates(empno: string) {
-        const sql = `
-                 SELECT DISTINCT B.* FROM
-                    (
-                        SELECT * FROM WEBFORM.SEQUENCEORG
-                        START WITH HEADNO = :1 AND EMPNO != :2 CONNECT BY PRIOR EMPNO = HEADNO AND PRIOR CCO = CCO1
-                    ) A
-                    JOIN WEBFORM.AMECUSERALL B ON A.EMPNO = B.SEMPNO
-                    WHERE B.SEMPNO != :3  AND B.CSTATUS = 1
-                `;
-        return await this.manager.query(sql, [empno, empno, empno]);
+        return findSubordinatesByEmpno(
+            this.getRepository(SEQUENCEORG),
+            this.getRepository(AMECUSERALL),
+            empno,
+        );
     }
 
     async search(dto: SearchSequenceOrgDto): Promise<SEQUENCEORG[]> {

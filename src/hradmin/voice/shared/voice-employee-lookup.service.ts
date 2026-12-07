@@ -11,6 +11,14 @@ export interface VoiceEmployeeInfo {
     name: string;
     position: string;
     department: string;
+    posCode?: string;
+    posName?: string;
+    divCode?: string;
+    divName?: string;
+    deptCode?: string;
+    deptName?: string;
+    secCode?: string;
+    secName?: string;
 }
 
 @Injectable()
@@ -31,11 +39,20 @@ export class VoiceEmployeeLookupService {
             });
             for (const row of rows) {
                 const key = normalizeEmpno(row.SEMPNO);
+                const posName = (row.SPOSNAME || row.SPOSITION || '').trim();
                 map.set(key, {
                     empno: key,
                     name: (row.STNAME || row.SNAME || key).trim(),
-                    position: (row.SPOSNAME || row.SPOSITION || '').trim(),
+                    position: posName,
                     department: (row.SDEPT || row.SSEC || row.SDIV || '').trim(),
+                    posCode: (row.SPOSCODE || '').trim() || undefined,
+                    posName: posName || undefined,
+                    divCode: (row.SDIVCODE || '').trim() || undefined,
+                    divName: (row.SDIV || '').trim() || undefined,
+                    deptCode: (row.SDEPCODE || '').trim() || undefined,
+                    deptName: (row.SDEPT || '').trim() || undefined,
+                    secCode: (row.SSECCODE || '').trim() || undefined,
+                    secName: (row.SSEC || '').trim() || undefined,
                 });
             }
         } catch {

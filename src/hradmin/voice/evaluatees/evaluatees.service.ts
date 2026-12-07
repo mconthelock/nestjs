@@ -22,6 +22,10 @@ import {
 } from '../shared/voice-audit.util';
 import { VoiceConnectionService } from '../shared/voice-connection.service';
 import {
+    VoiceEmployeeInfo,
+    VoiceEmployeeLookupService,
+} from '../shared/voice-employee-lookup.service';
+import {
     decryptVoiceValue,
     encryptVoiceValue,
     hashVoiceValue,
@@ -87,7 +91,10 @@ export interface EvaluateeResponse extends VOICE_PERIOD_EVALUATEES {
 
 @Injectable()
 export class EvaluateesService {
-    constructor(private readonly voiceConnection: VoiceConnectionService) {}
+    constructor(
+        private readonly voiceConnection: VoiceConnectionService,
+        private readonly employeeLookup: VoiceEmployeeLookupService,
+    ) {}
 
     async findAll(periodId: number, credentials: string): Promise<EvaluateeResponse[]> {
         return this.withVoiceConnection(credentials, async (ds) => {
@@ -120,7 +127,10 @@ export class EvaluateesService {
 
                 const existingRows = await evalRepo.find({ where: { PERIOD_ID: periodId } });
                 const existingHashes = new Set(existingRows.map((row) => row.EMPNO_HASH));
-                const posConfigByCode = await this.loadPositionConfigIdByCode(manager);
+                const [posConfigByCode, employeeMap] = await Promise.all([
+                    this.loadPositionConfigIdByCode(manager),
+                    this.employeeLookup.lookupByEmpnos(dto.ITEMS.map((item) => item.EMPNO)),
+                ]);
 
                 const insertedIds: number[] = [];
 
@@ -130,11 +140,15 @@ export class EvaluateesService {
                     if (existingHashes.has(empnoHash)) continue;
                     existingHashes.add(empnoHash);
 
+                    const enrichedItem = this.enrichWithEmployeeInfo(
+                        item,
+                        employeeMap.get(empno),
+                    );
                     const payload = this.buildCreateEvaluateePayload(
                         periodId,
                         empno,
                         empnoHash,
-                        item,
+                        enrichedItem,
                         actor,
                         now,
                         posConfigByCode,
@@ -203,7 +217,11 @@ export class EvaluateesService {
                     PERIOD_ID: periodId,
                     EMPNO_HASH: empnoHash,
                 });
-                const posConfigByCode = await this.loadPositionConfigIdByCode(manager);
+                const [posConfigByCode, employeeMap] = await Promise.all([
+                    this.loadPositionConfigIdByCode(manager),
+                    this.employeeLookup.lookupByEmpnos([empno]),
+                ]);
+                const enrichedDto = this.enrichWithEmployeeInfo(dto, employeeMap.get(empno));
 
                 let evaluateeId: number;
                 let effectiveSubEnabled: number;
@@ -212,7 +230,7 @@ export class EvaluateesService {
                 if (existing) {
                     const updatePayload = this.buildUpdateEvaluateePayload(
                         existing,
-                        dto,
+                        enrichedDto,
                         actor,
                         now,
                         false,
@@ -228,7 +246,7 @@ export class EvaluateesService {
                         periodId,
                         empno,
                         empnoHash,
-                        dto,
+                        enrichedDto,
                         actor,
                         now,
                         posConfigByCode,
@@ -466,7 +484,10 @@ export class EvaluateesService {
 
                 const existingRows = await evalRepo.find({ where: { PERIOD_ID: periodId } });
                 const existingByHash = new Map(existingRows.map((row) => [row.EMPNO_HASH, row]));
-                const posConfigByCode = await this.loadPositionConfigIdByCode(manager);
+                const [posConfigByCode, employeeMap] = await Promise.all([
+                    this.loadPositionConfigIdByCode(manager),
+                    this.employeeLookup.lookupByEmpnos(dto.ITEMS.map((item) => item.EMPNO)),
+                ]);
 
                 const touchedIds = new Set<number>();
                 let createdCount = 0;
@@ -476,6 +497,10 @@ export class EvaluateesService {
                     const empno = normalizeEmpno(item.EMPNO);
                     const empnoHash = hashVoiceValue(empno);
                     const existing = existingByHash.get(empnoHash);
+                    const enrichedItem = this.enrichWithEmployeeInfo(
+                        item,
+                        employeeMap.get(empno),
+                    );
 
                     let evaluateeId: number;
                     let effectiveSubEnabled: number;
@@ -484,7 +509,7 @@ export class EvaluateesService {
                     if (existing) {
                         const updatePayload = this.buildUpdateEvaluateePayload(
                             existing,
-                            item,
+                            enrichedItem,
                             actor,
                             now,
                             true,
@@ -500,7 +525,7 @@ export class EvaluateesService {
                             periodId,
                             empno,
                             empnoHash,
-                            item,
+                            enrichedItem,
                             actor,
                             now,
                             posConfigByCode,
@@ -607,6 +632,16 @@ export class EvaluateesService {
         const formIdByKey = new Map(
             forms.map((f) => [`${f.POSITION_CONFIG_ID}:${f.EVALUATOR_TYPE}`, f.FORM_ID]),
         );
+        const activeFormsByEvaluatorType = this.groupBy(
+            forms.filter((f) => f.STATUS === 'ACTIVE'),
+            (f) => f.EVALUATOR_TYPE,
+        );
+        const fallbackFormIdByEvaluatorType = new Map<string, number>();
+        for (const [evaluatorType, activeForms] of activeFormsByEvaluatorType.entries()) {
+            if (activeForms.length === 1) {
+                fallbackFormIdByEvaluatorType.set(evaluatorType, activeForms[0].FORM_ID);
+            }
+        }
         const peersByEvaluatee = this.groupBy(peers, (p) => p.EVALUATEE_ID);
         const subsByEvaluatee = this.groupBy(subs, (s) => s.EVALUATEE_ID);
         const existingByEvaluatee = this.groupBy(existingAssignments, (a) => a.EVALUATEE_ID);
@@ -631,10 +666,12 @@ export class EvaluateesService {
                 const key = `${item.evaluatorType}:${item.evaluatorEmpnoHash}`;
                 desiredKeys.add(key);
 
-                const formId =
+                const exactFormId =
                     ev.POSITION_CONFIG_ID !== null && ev.POSITION_CONFIG_ID !== undefined
                         ? (formIdByKey.get(`${ev.POSITION_CONFIG_ID}:${item.evaluatorType}`) ?? null)
                         : null;
+                const formId =
+                    exactFormId ?? fallbackFormIdByEvaluatorType.get(item.evaluatorType) ?? null;
                 const allowAdminEditing = item.channel === 'PAPER' ? 1 : 0;
                 const existing = existingByKey.get(key);
 
@@ -775,6 +812,25 @@ export class EvaluateesService {
             }
         }
         return map;
+    }
+
+    private enrichWithEmployeeInfo<T extends EvaluateeFieldsDto>(
+        dto: T,
+        employee?: VoiceEmployeeInfo,
+    ): T {
+        if (!employee) return dto;
+        return {
+            ...dto,
+            SNAPSHOT_EMP_NAME: dto.SNAPSHOT_EMP_NAME ?? employee.name ?? undefined,
+            SNAPSHOT_POS_CODE: dto.SNAPSHOT_POS_CODE ?? employee.posCode ?? undefined,
+            SNAPSHOT_POS_NAME: dto.SNAPSHOT_POS_NAME ?? employee.posName ?? undefined,
+            SNAPSHOT_DIV_CODE: dto.SNAPSHOT_DIV_CODE ?? employee.divCode ?? undefined,
+            SNAPSHOT_DIV_NAME: dto.SNAPSHOT_DIV_NAME ?? employee.divName ?? undefined,
+            SNAPSHOT_DEPT_CODE: dto.SNAPSHOT_DEPT_CODE ?? employee.deptCode ?? undefined,
+            SNAPSHOT_DEPT_NAME: dto.SNAPSHOT_DEPT_NAME ?? employee.deptName ?? undefined,
+            SNAPSHOT_SEC_CODE: dto.SNAPSHOT_SEC_CODE ?? employee.secCode ?? undefined,
+            SNAPSHOT_SEC_NAME: dto.SNAPSHOT_SEC_NAME ?? employee.secName ?? undefined,
+        };
     }
 
     private resolvePositionConfigId(

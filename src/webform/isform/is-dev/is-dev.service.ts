@@ -81,8 +81,8 @@ export class IsDevService {
                 NRUNNO: createForm.data.NRUNNO,
             };
             await this.repo.create({ ...form, ...dto });
-            // Insert file
-            for (const file of files ?? []) {
+            // Insert files
+            if (files && files.length > 0) {
                 await this.fileService.insertFiles(
                     {
                         ...form,
@@ -90,7 +90,7 @@ export class IsDevService {
                         FILE_CODE: 'FILE',
                         CREATEBY: INPUTBY,
                     },
-                    file,
+                    files,
                 );
             }
 
@@ -132,13 +132,14 @@ export class IsDevService {
                 }
             }
 
-            return this.search({
+            const result = await this.search({
                 NFRMNO: form.NFRMNO,
                 VORGNO: form.VORGNO,
                 CYEAR: form.CYEAR,
                 CYEAR2: form.CYEAR2,
                 NRUNNO: form.NRUNNO,
             });
+            return result.length > 0 ? result : [form];
         } catch (error) {
             console.log(error);
             throw new Error('Request IS-DEV Form Error: ' + error.message);
@@ -162,7 +163,14 @@ export class IsDevService {
 
             await this.repo.create({ ...form, ...dto });
 
-            for (const file of files ?? []) {
+            if (dto.DELETE_FILES && dto.DELETE_FILES.length > 0) {
+                await this.fileService.deleteFileByIds(
+                    { ...form, FORM_TYPE: 'IS' },
+                    dto.DELETE_FILES,
+                );
+            }
+
+            if (files && files.length > 0) {
                 await this.fileService.insertFiles(
                     {
                         ...form,
@@ -170,7 +178,7 @@ export class IsDevService {
                         FILE_CODE: 'FILE',
                         CREATEBY: INPUTBY,
                     },
-                    file,
+                    files,
                 );
             }
 
@@ -226,6 +234,15 @@ export class IsDevService {
                     throw new Error(actionResult.message);
                 }
             }
+
+            const result = await this.search({
+                NFRMNO: form.NFRMNO,
+                VORGNO: form.VORGNO,
+                CYEAR: form.CYEAR,
+                CYEAR2: form.CYEAR2,
+                NRUNNO: form.NRUNNO,
+            });
+            return result.length > 0 ? result : [form];
         } catch (error) {
             console.log(error);
             throw new Error('Update IS-DEV Form Error: ' + error.message);

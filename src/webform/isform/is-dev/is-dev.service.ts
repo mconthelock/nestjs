@@ -131,6 +131,14 @@ export class IsDevService {
                     await this.repo.createInvest(investData);
                 }
             }
+
+            return this.search({
+                NFRMNO: form.NFRMNO,
+                VORGNO: form.VORGNO,
+                CYEAR: form.CYEAR,
+                CYEAR2: form.CYEAR2,
+                NRUNNO: form.NRUNNO,
+            });
         } catch (error) {
             console.log(error);
             throw new Error('Request IS-DEV Form Error: ' + error.message);

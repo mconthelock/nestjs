@@ -21,6 +21,24 @@ export interface CategoryBreadcrumbItem {
     description_en?: string;
 }
 
+export interface DecryptedTierScores {
+    SELF: number | null;
+    MANAGER: number | null;
+    PEER: number | null;
+    SUBORDINATE: number | null;
+}
+
+export interface CompetencyFactorItem {
+    code: string;
+    name: string;
+    score: number | null;
+    tiers: DecryptedTierScores;
+    subfactors: Array<{
+        name: string;
+        score: number | null;
+    }>;
+}
+
 @Injectable()
 export class VoiceScoringService {
     async recalculateEvaluateeResults(
@@ -99,18 +117,25 @@ export class VoiceScoringService {
             if (q) {
                 const rootCat = this.resolveRootCategory(q.CATEGORY_ID, categoryMap);
                 const rootId = rootCat?.CATEGORY_ID ?? q.CATEGORY_ID;
-                const bucket = factorBuckets.get(rootId) ?? {
-                    SELF: [],
-                    MANAGER: [],
-                    PEER: [],
-                    SUBORDINATE: [],
-                    ALL: [],
-                };
-                if (bucket[asgn.EVALUATOR_TYPE as keyof typeof bucket]) {
-                    (bucket[asgn.EVALUATOR_TYPE as keyof typeof bucket] as number[]).push(score);
+                const targetCategoryIds =
+                    q.CATEGORY_ID !== rootId ? [rootId, q.CATEGORY_ID] : [rootId];
+
+                for (const targetCatId of targetCategoryIds) {
+                    const bucket = factorBuckets.get(targetCatId) ?? {
+                        SELF: [],
+                        MANAGER: [],
+                        PEER: [],
+                        SUBORDINATE: [],
+                        ALL: [],
+                    };
+                    if (bucket[asgn.EVALUATOR_TYPE as keyof typeof bucket]) {
+                        (bucket[asgn.EVALUATOR_TYPE as keyof typeof bucket] as number[]).push(
+                            score,
+                        );
+                    }
+                    bucket.ALL.push(score);
+                    factorBuckets.set(targetCatId, bucket);
                 }
-                bucket.ALL.push(score);
-                factorBuckets.set(rootId, bucket);
             }
         }
 
@@ -294,6 +319,90 @@ export class VoiceScoringService {
         }
 
         return current;
+    }
+
+    getCategoryDisplayName(category: VOICE_CATEGORIES): string {
+        return category.NAME_EN || category.NAME_TH || category.CATEGORY_CODE || String(category.CATEGORY_ID);
+    }
+
+    decryptTierScores(
+        source?: Pick<
+            VOICE_EVALUATION_RESULTS,
+            | 'SELF_AVG_SCORE_ENC'
+            | 'MANAGER_AVG_SCORE_ENC'
+            | 'PEER_AVG_SCORE_ENC'
+            | 'SUB_AVG_SCORE_ENC'
+        > | null,
+    ): DecryptedTierScores {
+        return {
+            SELF: this.decryptNumber(source?.SELF_AVG_SCORE_ENC),
+            MANAGER: this.decryptNumber(source?.MANAGER_AVG_SCORE_ENC),
+            PEER: this.decryptNumber(source?.PEER_AVG_SCORE_ENC),
+            SUBORDINATE: this.decryptNumber(source?.SUB_AVG_SCORE_ENC),
+        };
+    }
+
+    buildCompetencyScoresFromFactors(
+        factors: VOICE_RESULT_FACTORS[],
+        categories: VOICE_CATEGORIES[],
+        categoryMap?: Map<number, VOICE_CATEGORIES>,
+    ): CompetencyFactorItem[] {
+        if (factors.length === 0) {
+            return [];
+        }
+
+        const catMap =
+            categoryMap ?? new Map<number, VOICE_CATEGORIES>(categories.map((c) => [c.CATEGORY_ID, c]));
+        const factorByCategoryId = new Map<number, VOICE_RESULT_FACTORS>();
+        const rootCategoryIds = new Set<number>();
+
+        for (const rf of factors) {
+            factorByCategoryId.set(rf.CATEGORY_ID, rf);
+            const rootCat = this.resolveRootCategory(rf.CATEGORY_ID, catMap);
+            if (rootCat) {
+                rootCategoryIds.add(rootCat.CATEGORY_ID);
+            }
+        }
+
+        const childrenByParent = new Map<number, VOICE_CATEGORIES[]>();
+        for (const cat of categories) {
+            if (cat.PARENT_ID) {
+                const list = childrenByParent.get(cat.PARENT_ID) ?? [];
+                list.push(cat);
+                childrenByParent.set(cat.PARENT_ID, list);
+            }
+        }
+
+        const competencyScores: CompetencyFactorItem[] = [];
+        for (const cat of categories) {
+            if (!rootCategoryIds.has(cat.CATEGORY_ID)) continue;
+
+            const rootFactor = factorByCategoryId.get(cat.CATEGORY_ID);
+            const childCats = childrenByParent.get(cat.CATEGORY_ID) ?? [];
+            const subfactors = childCats
+                .filter((child) => factorByCategoryId.has(child.CATEGORY_ID))
+                .map((child) => ({
+                    name: this.getCategoryDisplayName(child),
+                    score: this.decryptNumber(
+                        factorByCategoryId.get(child.CATEGORY_ID)?.OVERALL_SCORE_ENC,
+                    ),
+                }));
+
+            competencyScores.push({
+                code: cat.CATEGORY_CODE || String(cat.CATEGORY_ID),
+                name: this.getCategoryDisplayName(cat),
+                score: this.decryptNumber(rootFactor?.OVERALL_SCORE_ENC),
+                tiers: {
+                    SELF: this.decryptNumber(rootFactor?.SELF_SCORE_ENC),
+                    MANAGER: this.decryptNumber(rootFactor?.MANAGER_SCORE_ENC),
+                    PEER: this.decryptNumber(rootFactor?.PEER_SCORE_ENC),
+                    SUBORDINATE: this.decryptNumber(rootFactor?.SUB_SCORE_ENC),
+                },
+                subfactors,
+            });
+        }
+
+        return competencyScores;
     }
 
     decryptNumber(value: string | null | undefined, aad?: string): number | null {

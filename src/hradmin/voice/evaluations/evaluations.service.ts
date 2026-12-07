@@ -44,9 +44,11 @@ import {
     AdminEvaluationQuestionDto,
     CompetencyScoreDto,
     EvaluationPersonDto,
+    GetOverviewResultsQueryDto,
     MyAssignmentDetailDto,
     MyAssignmentListItemDto,
     OverviewResultDto,
+    OverviewResultListItemDto,
     QuestionBreakdownDto,
     SaveAdminEvaluationResponseDto,
     SaveAdminEvaluationResultDto,
@@ -916,6 +918,170 @@ export class EvaluationsService {
         });
     }
 
+    async listOverviewResults(
+        query: GetOverviewResultsQueryDto,
+        credentials: string,
+        audit?: VoiceAuditContext,
+    ): Promise<OverviewResultListItemDto[]> {
+        const periodId = query.period_id;
+
+        return this.voiceConnection.withConnection(
+            credentials,
+            VOICE_EVALUATION_ENTITIES,
+            async (ds) => {
+                await this.voiceConnection.ensurePeriodExists(ds, periodId);
+
+                const evalResults = await ds.getRepository(VOICE_EVALUATION_RESULTS).find({
+                    where: { PERIOD_ID: periodId },
+                });
+
+                if (evalResults.length === 0) {
+                    await writeVoiceAuditLog(ds.manager, {
+                        ACTOR_EMPNO: audit?.actor || 'SYSTEM',
+                        ACTOR_ROLE: audit?.role || 'HR_ADMIN',
+                        ACTION_TYPE: 'VIEW_REPORT',
+                        TARGET_TABLE: 'VOICE_EVALUATION_RESULTS',
+                        PERIOD_ID: periodId,
+                        IP_ADDRESS: audit?.ipAddress ?? null,
+                        USER_AGENT: audit?.userAgent ?? null,
+                        DETAIL_NOTE: `Viewed 9-box overview results for periodId=${periodId} (count=0)`,
+                    });
+                    return [];
+                }
+
+                const evaluateeIds = Array.from(new Set(evalResults.map((r) => r.EVALUATEE_ID)));
+                const resultIds = evalResults.map((r) => r.RESULT_ID);
+
+                const [evaluatees, allFactors, categories, nineBoxConfigs] = await Promise.all([
+                    ds.getRepository(VOICE_PERIOD_EVALUATEES).find({
+                        where: { EVALUATEE_ID: In(evaluateeIds) },
+                    }),
+                    ds.getRepository(VOICE_RESULT_FACTORS).find({
+                        where: { RESULT_ID: In(resultIds) },
+                    }),
+                    ds.getRepository(VOICE_CATEGORIES).find({
+                        order: { SORT_ORDER: 'ASC', CATEGORY_ID: 'ASC' },
+                    }),
+                    ds.getRepository(VOICE_NINE_BOX_CONFIG).find(),
+                ]);
+
+                const evaluateeMap = new Map<number, VOICE_PERIOD_EVALUATEES>(
+                    evaluatees.map((ev) => [ev.EVALUATEE_ID, ev]),
+                );
+                const categoryMap = new Map<number, VOICE_CATEGORIES>(
+                    categories.map((c) => [c.CATEGORY_ID, c]),
+                );
+                const factorsByResultId = new Map<number, VOICE_RESULT_FACTORS[]>();
+                for (const rf of allFactors) {
+                    const list = factorsByResultId.get(rf.RESULT_ID) ?? [];
+                    list.push(rf);
+                    factorsByResultId.set(rf.RESULT_ID, list);
+                }
+
+                const empnos = evalResults
+                    .map((r) => {
+                        const ev = evaluateeMap.get(r.EVALUATEE_ID);
+                        return this.decryptEmpno(r.EMPNO_ENC) || this.decryptEmpno(ev?.EMPNO_ENC);
+                    })
+                    .filter(Boolean);
+                const userMap = await this.employeeLookup.lookupByEmpnos(empnos);
+
+                const deptCodeFilter = query.dept_code?.trim().toUpperCase();
+                const posCodeFilter = query.pos_code?.trim().toUpperCase();
+                const groupFilter = query.group;
+
+                const items: OverviewResultListItemDto[] = [];
+
+                for (const r of evalResults) {
+                    const evaluatee = evaluateeMap.get(r.EVALUATEE_ID);
+                    const empno =
+                        this.decryptEmpno(r.EMPNO_ENC) ||
+                        this.decryptEmpno(evaluatee?.EMPNO_ENC);
+                    const empUser = empno ? userMap.get(empno) : undefined;
+
+                    const deptCode = evaluatee?.SNAPSHOT_DEPT_CODE ?? null;
+                    const posCode = evaluatee?.SNAPSHOT_POS_CODE ?? null;
+
+                    if (deptCodeFilter && (deptCode ?? '').trim().toUpperCase() !== deptCodeFilter) {
+                        continue;
+                    }
+                    if (posCodeFilter && (posCode ?? '').trim().toUpperCase() !== posCodeFilter) {
+                        continue;
+                    }
+
+                    const performanceScore =
+                        this.scoring.decryptNumber(r.PERFORMANCE_SCORE_ENC) ?? 0;
+                    const potentialPercent =
+                        this.scoring.decryptNumber(r.POTENTIAL_PERCENT_ENC) ?? 0;
+                    const group =
+                        r.NINE_BOX_GROUP !== null && r.NINE_BOX_GROUP !== undefined
+                            ? Number(r.NINE_BOX_GROUP)
+                            : this.scoring.resolveNineBoxGroup(
+                                  potentialPercent,
+                                  performanceScore,
+                                  nineBoxConfigs,
+                              );
+
+                    if (groupFilter !== undefined && group !== groupFilter) {
+                        continue;
+                    }
+
+                    items.push({
+                        empno,
+                        name:
+                            decryptVoiceValue(evaluatee?.SNAPSHOT_EMP_NAME_ENC) ||
+                            empUser?.name ||
+                            empno,
+                        dept_code: deptCode,
+                        department:
+                            evaluatee?.SNAPSHOT_DEPT_NAME ||
+                            evaluatee?.SNAPSHOT_SEC_NAME ||
+                            evaluatee?.SNAPSHOT_DIV_NAME ||
+                            empUser?.department ||
+                            '',
+                        pos_code: posCode,
+                        position: evaluatee?.SNAPSHOT_POS_NAME || empUser?.position || '',
+                        performance_score: performanceScore,
+                        potential_percent: potentialPercent,
+                        group,
+                        status: r.EVALUATION_STATUS || 'PENDING',
+                        tier_scores: this.scoring.decryptTierScores(r),
+                        competency_scores: this.scoring.buildCompetencyScoresFromFactors(
+                            factorsByResultId.get(r.RESULT_ID) ?? [],
+                            categories,
+                            categoryMap,
+                        ),
+                    });
+                }
+
+                items.sort((a, b) => {
+                    const groupA = a.group ?? -1;
+                    const groupB = b.group ?? -1;
+                    if (groupB !== groupA) {
+                        return groupB - groupA;
+                    }
+                    if (b.performance_score !== a.performance_score) {
+                        return b.performance_score - a.performance_score;
+                    }
+                    return a.empno.localeCompare(b.empno);
+                });
+
+                await writeVoiceAuditLog(ds.manager, {
+                    ACTOR_EMPNO: audit?.actor || 'SYSTEM',
+                    ACTOR_ROLE: audit?.role || 'HR_ADMIN',
+                    ACTION_TYPE: 'VIEW_REPORT',
+                    TARGET_TABLE: 'VOICE_EVALUATION_RESULTS',
+                    PERIOD_ID: periodId,
+                    IP_ADDRESS: audit?.ipAddress ?? null,
+                    USER_AGENT: audit?.userAgent ?? null,
+                    DETAIL_NOTE: `Viewed 9-box overview results for periodId=${periodId} (count=${items.length})`,
+                });
+
+                return items;
+            },
+        );
+    }
+
     async getOverviewResult(
         empno: string,
         periodId: number,
@@ -943,21 +1109,23 @@ export class EvaluationsService {
                 );
             }
 
-            const [assignments, evalResult, categories, allPeriodResults] = await Promise.all([
-                ds.getRepository(VOICE_ASSIGNMENTS).find({
-                    where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluatee.EVALUATEE_ID },
-                    order: { ASSIGNMENT_ID: 'ASC' },
-                }),
-                ds.getRepository(VOICE_EVALUATION_RESULTS).findOne({
-                    where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluatee.EVALUATEE_ID },
-                }),
-                ds.getRepository(VOICE_CATEGORIES).find({
-                    order: { SORT_ORDER: 'ASC', CATEGORY_ID: 'ASC' },
-                }),
-                ds.getRepository(VOICE_EVALUATION_RESULTS).find({
-                    where: { PERIOD_ID: periodId },
-                }),
-            ]);
+            const [assignments, evalResult, categories, allPeriodResults, nineBoxConfigs] =
+                await Promise.all([
+                    ds.getRepository(VOICE_ASSIGNMENTS).find({
+                        where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluatee.EVALUATEE_ID },
+                        order: { ASSIGNMENT_ID: 'ASC' },
+                    }),
+                    ds.getRepository(VOICE_EVALUATION_RESULTS).findOne({
+                        where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluatee.EVALUATEE_ID },
+                    }),
+                    ds.getRepository(VOICE_CATEGORIES).find({
+                        order: { SORT_ORDER: 'ASC', CATEGORY_ID: 'ASC' },
+                    }),
+                    ds.getRepository(VOICE_EVALUATION_RESULTS).find({
+                        where: { PERIOD_ID: periodId },
+                    }),
+                    ds.getRepository(VOICE_NINE_BOX_CONFIG).find(),
+                ]);
 
             const categoryMap = new Map<number, VOICE_CATEGORIES>();
             for (const c of categories) {
@@ -1165,19 +1333,16 @@ export class EvaluationsService {
                 }
             }
 
+            const decryptedTiers = this.scoring.decryptTierScores(evalResult);
             const tierScores = {
-                SELF:
-                    this.scoring.decryptNumber(evalResult?.SELF_AVG_SCORE_ENC) ??
-                    this.scoring.averageNumbers(tierAllScores.SELF),
+                SELF: decryptedTiers.SELF ?? this.scoring.averageNumbers(tierAllScores.SELF),
                 MANAGER:
-                    this.scoring.decryptNumber(evalResult?.MANAGER_AVG_SCORE_ENC) ??
-                    this.scoring.averageNumbers(tierAllScores.MANAGER),
+                    decryptedTiers.MANAGER ?? this.scoring.averageNumbers(tierAllScores.MANAGER),
                 PEER: showPeers
-                    ? (this.scoring.decryptNumber(evalResult?.PEER_AVG_SCORE_ENC) ??
-                      this.scoring.averageNumbers(tierAllScores.PEER))
+                    ? (decryptedTiers.PEER ?? this.scoring.averageNumbers(tierAllScores.PEER))
                     : null,
                 SUBORDINATE: showSubs
-                    ? (this.scoring.decryptNumber(evalResult?.SUB_AVG_SCORE_ENC) ??
+                    ? (decryptedTiers.SUBORDINATE ??
                       this.scoring.averageNumbers(tierAllScores.SUBORDINATE))
                     : null,
             };
@@ -1206,13 +1371,13 @@ export class EvaluationsService {
                 const subfactors = childCats
                     .filter((c) => subfactorScores.has(c.CATEGORY_ID))
                     .map((c) => ({
-                        name: c.NAME_EN || c.NAME_TH || c.CATEGORY_CODE,
+                        name: this.scoring.getCategoryDisplayName(c),
                         score: this.scoring.averageNumbers(subfactorScores.get(c.CATEGORY_ID) ?? []),
                     }));
 
                 competencyScores.push({
                     code: rootCat.CATEGORY_CODE || String(rootCat.CATEGORY_ID),
-                    name: rootCat.NAME_EN || rootCat.NAME_TH || rootCat.CATEGORY_CODE,
+                    name: this.scoring.getCategoryDisplayName(rootCat),
                     score: this.scoring.averageNumbers(bucket.ALL),
                     org_avg: orgAvgByCategory.get(rootCatId) ?? null,
                     tiers: {
@@ -1356,7 +1521,14 @@ export class EvaluationsService {
                     evaluatee.SNAPSHOT_DIV_NAME ||
                     empUser?.department ||
                     '',
-                group: evalResult?.NINE_BOX_GROUP ?? null,
+                group:
+                    evalResult?.NINE_BOX_GROUP !== null && evalResult?.NINE_BOX_GROUP !== undefined
+                        ? Number(evalResult.NINE_BOX_GROUP)
+                        : this.scoring.resolveNineBoxGroup(
+                              potentialPercent,
+                              performanceScore,
+                              nineBoxConfigs,
+                          ),
                 performance_score: performanceScore,
                 potential_percent: potentialPercent,
                 superior_name: managerUser?.name || managerEmpno || null,

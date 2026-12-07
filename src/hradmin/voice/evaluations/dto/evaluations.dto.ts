@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
     IsIn,
     IsInt,
@@ -6,10 +6,18 @@ import {
     IsObject,
     IsOptional,
     IsString,
+    Max,
     MaxLength,
     Min,
     ValidateNested,
 } from 'class-validator';
+
+const emptyStringToUndefined = ({ value }: { value: unknown }) => {
+    if (typeof value === 'string' && value.trim() === '') {
+        return undefined;
+    }
+    return value;
+};
 
 export class GetPeriodQueryDto {
     @Type(() => Number)
@@ -23,6 +31,28 @@ export class GetMyAssignmentsQueryDto extends GetPeriodQueryDto {
     @IsString()
     @MaxLength(20)
     evaluator_empno?: string;
+}
+
+export class GetOverviewResultsQueryDto extends GetPeriodQueryDto {
+    @IsOptional()
+    @Transform(emptyStringToUndefined)
+    @IsString()
+    @MaxLength(50)
+    dept_code?: string;
+
+    @IsOptional()
+    @Transform(emptyStringToUndefined)
+    @IsString()
+    @MaxLength(20)
+    pos_code?: string;
+
+    @IsOptional()
+    @Transform(emptyStringToUndefined)
+    @Type(() => Number)
+    @IsInt({ message: 'group must be a valid integer between 1 and 9' })
+    @Min(1, { message: 'group must be between 1 and 9' })
+    @Max(9, { message: 'group must be between 1 and 9' })
+    group?: number;
 }
 
 export class EnteredByAdminDto {
@@ -209,21 +239,43 @@ export interface TierCountDto {
     total: number;
 }
 
-export interface CompetencyScoreDto {
+export interface TierScoresDto {
+    SELF: number | null;
+    MANAGER: number | null;
+    PEER: number | null;
+    SUBORDINATE: number | null;
+}
+
+export interface CompetencySubfactorDto {
+    name: string;
+    score: number | null;
+}
+
+export interface OverviewCompetencyScoreDto {
     code: string;
     name: string;
     score: number | null;
+    tiers: TierScoresDto;
+    subfactors: CompetencySubfactorDto[];
+}
+
+export interface CompetencyScoreDto extends OverviewCompetencyScoreDto {
     org_avg: number | null;
-    tiers: {
-        SELF: number | null;
-        MANAGER: number | null;
-        PEER: number | null;
-        SUBORDINATE: number | null;
-    };
-    subfactors: Array<{
-        name: string;
-        score: number | null;
-    }>;
+}
+
+export interface OverviewResultListItemDto {
+    empno: string;
+    name: string;
+    dept_code: string | null;
+    department: string;
+    pos_code: string | null;
+    position: string;
+    performance_score: number;
+    potential_percent: number;
+    group: number | null;
+    status: string;
+    tier_scores: TierScoresDto;
+    competency_scores: OverviewCompetencyScoreDto[];
 }
 
 export interface QuestionBreakdownDto {
@@ -255,12 +307,7 @@ export interface OverviewResultDto {
     superior_name: string | null;
     peer_codes: string[];
     subordinate_codes: string[];
-    tier_scores: {
-        SELF: number | null;
-        MANAGER: number | null;
-        PEER: number | null;
-        SUBORDINATE: number | null;
-    };
+    tier_scores: TierScoresDto;
     evaluator_counts: {
         SELF: TierCountDto;
         MANAGER: TierCountDto;

@@ -56,7 +56,8 @@ export class VoiceScoringService {
         const assignments = await manager.getRepository(VOICE_ASSIGNMENTS).find({
             where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluateeId },
         });
-        const submitted = assignments.filter((a) => a.STATUS === 'SUBMITTED');
+        const activeAssignments = assignments.filter((a) => a.STATUS !== 'DECLINED');
+        const submitted = activeAssignments.filter((a) => a.STATUS === 'SUBMITTED');
         const submittedIds = submitted.map((a) => a.ASSIGNMENT_ID);
 
         const answers =
@@ -154,7 +155,7 @@ export class VoiceScoringService {
             overallAvg !== null ? this.round2((overallAvg / 4) * 100) : null;
 
         const evalStatus =
-            assignments.length > 0 && submitted.length === assignments.length
+            activeAssignments.length > 0 && submitted.length === activeAssignments.length
                 ? 'COMPLETED'
                 : submitted.length > 0
                   ? 'IN_PROGRESS'

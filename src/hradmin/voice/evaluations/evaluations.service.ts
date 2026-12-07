@@ -92,6 +92,14 @@ export class EvaluationsService {
         return normalizeEmpno(decryptVoiceValue(encrypted) ?? '');
     }
 
+    private decryptDeclineReason(assignment: VOICE_ASSIGNMENTS): string {
+        if (!assignment.DECLINE_REASON_ENC) {
+            return '';
+        }
+        const aad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+        return decryptVoiceValue(assignment.DECLINE_REASON_ENC, aad) ?? '';
+    }
+
     private lookupAssignmentUsers(
         assignments: VOICE_ASSIGNMENTS[],
         extraEmpnos: string[] = [],
@@ -145,6 +153,8 @@ export class EvaluationsService {
             status: assignment.STATUS,
             allow_admin_editing: Number(assignment.ALLOW_ADMIN_EDITING) === 1,
             submitted_via: assignment.SUBMITTED_VIA ?? null,
+            decline_reason: this.decryptDeclineReason(assignment),
+            declined_at: this.scoring.formatDateTime(assignment.DECLINED_AT),
             updated_at: this.scoring.formatDateTime(assignment.UPDATED_AT),
             evaluator: {
                 empno: evalEmpno,
@@ -749,6 +759,8 @@ export class EvaluationsService {
                     : 0,
                 answered_count: counts.answeredCountByAssignment.get(a.ASSIGNMENT_ID) ?? 0,
                 submitted_at: this.scoring.formatDateTime(a.SUBMITTED_AT),
+                decline_reason: this.decryptDeclineReason(a),
+                declined_at: this.scoring.formatDateTime(a.DECLINED_AT),
                 updated_at: this.scoring.formatDateTime(a.UPDATED_AT),
                 target: this.buildTargetInfo(a, evaluateeMap.get(a.EVALUATEE_ID), userMap),
             }))
@@ -795,6 +807,8 @@ export class EvaluationsService {
             evaluation_type: assignment.EVALUATION_TYPE,
             status: assignment.STATUS,
             submitted_at: this.scoring.formatDateTime(assignment.SUBMITTED_AT),
+            decline_reason: this.decryptDeclineReason(assignment),
+            declined_at: this.scoring.formatDateTime(assignment.DECLINED_AT),
             updated_at: this.scoring.formatDateTime(assignment.UPDATED_AT),
             period: {
                 id: period.PERIOD_ID,
@@ -819,8 +833,12 @@ export class EvaluationsService {
         authEmpno: string,
         audit?: VoiceAuditContext,
     ): Promise<SaveMyAssignmentResultDto> {
-        if (dto.status !== 'DRAFT' && dto.status !== 'SUBMITTED') {
-            throw new BadRequestException('status must be either DRAFT or SUBMITTED');
+        if (
+            dto.status !== 'DRAFT' &&
+            dto.status !== 'SUBMITTED' &&
+            dto.status !== 'DECLINED'
+        ) {
+            throw new BadRequestException('status must be DRAFT, SUBMITTED, or DECLINED');
         }
 
         const normalizedAuth = normalizeEmpno(authEmpno);
@@ -861,6 +879,72 @@ export class EvaluationsService {
                 );
             }
 
+            if (dto.status === 'DECLINED') {
+                if (assignment.EVALUATOR_TYPE !== 'PEER') {
+                    throw new ForbiddenException('Only PEER evaluations can be declined');
+                }
+                const trimmedReason = (dto.decline_reason ?? '').trim();
+                if (trimmedReason.length === 0) {
+                    throw new UnprocessableEntityException(
+                        'decline_reason is required when declining an evaluation',
+                    );
+                }
+
+                const wasSubmitted = assignment.STATUS === 'SUBMITTED';
+                const assignmentAad = `${assignment.PERIOD_ID}|${assignment.ASSIGNMENT_ID}`;
+                assignment.STATUS = 'DECLINED';
+                assignment.DECLINE_REASON_ENC = encryptVoiceValue(trimmedReason, assignmentAad);
+                assignment.DECLINED_AT = now;
+                assignment.UPDATED_BY = normalizedAuth;
+                assignment.UPDATED_AT = now;
+                await assignmentRepo.save(assignment);
+
+                if (wasSubmitted) {
+                    await this.scoring.recalculateEvaluateeResults(
+                        manager,
+                        assignment.PERIOD_ID,
+                        assignment.EVALUATEE_ID,
+                        normalizedAuth,
+                        now,
+                    );
+                }
+
+                const [questionCount, answeredCount] = await Promise.all([
+                    assignment.FORM_ID
+                        ? manager.getRepository(VOICE_FORM_ITEMS).count({
+                              where: { FORM_ID: assignment.FORM_ID },
+                          })
+                        : Promise.resolve(0),
+                    manager.getRepository(VOICE_ASSIGNMENT_ANSWERS).count({
+                        where: { ASSIGNMENT_ID: assignment.ASSIGNMENT_ID, IS_ANSWERED: 1 },
+                    }),
+                ]);
+
+                await writeVoiceAuditLog(manager, {
+                    ACTOR_EMPNO: normalizedAuth,
+                    ACTOR_ROLE: 'EVALUATOR',
+                    ACTION_TYPE: 'DECLINE_EVAL',
+                    TARGET_TABLE: 'VOICE_ASSIGNMENTS',
+                    TARGET_RECORD_ID: assignment.ASSIGNMENT_ID,
+                    PERIOD_ID: assignment.PERIOD_ID,
+                    TARGET_EMPNO_HASH: assignment.TARGET_EMPNO_HASH,
+                    IP_ADDRESS: audit?.ipAddress ?? null,
+                    USER_AGENT: audit?.userAgent ?? null,
+                    DETAIL_NOTE: 'Peer evaluator declined assignment',
+                });
+
+                return {
+                    id: assignment.ASSIGNMENT_ID,
+                    status: assignment.STATUS,
+                    submitted_via: assignment.SUBMITTED_VIA ?? 'ONLINE',
+                    submitted_at: this.scoring.formatDateTime(assignment.SUBMITTED_AT),
+                    declined_at: this.scoring.formatDateTime(now),
+                    updated_at: this.scoring.formatDateTime(now) ?? '',
+                    answered_count: answeredCount,
+                    question_count: questionCount,
+                };
+            }
+
             const { questionCount, answeredCount } = await this.validateAndUpsertAnswers(
                 manager,
                 assignment,
@@ -871,6 +955,8 @@ export class EvaluationsService {
 
             assignment.STATUS = dto.status;
             assignment.SUBMITTED_VIA = 'ONLINE';
+            assignment.DECLINE_REASON_ENC = null as any;
+            assignment.DECLINED_AT = null as any;
             this.encryptOverallComments(
                 assignment,
                 dto.overall_strength,
@@ -911,6 +997,7 @@ export class EvaluationsService {
                 status: assignment.STATUS,
                 submitted_via: assignment.SUBMITTED_VIA,
                 submitted_at: this.scoring.formatDateTime(assignment.SUBMITTED_AT),
+                declined_at: null,
                 updated_at: this.scoring.formatDateTime(now) ?? '',
                 answered_count: answeredCount,
                 question_count: questionCount,
@@ -1219,6 +1306,7 @@ export class EvaluationsService {
             let subCounter = 1;
 
             for (const a of assignments) {
+                if (a.STATUS === 'DECLINED') continue;
                 assignmentById.set(a.ASSIGNMENT_ID, a);
                 const tier = a.EVALUATOR_TYPE as keyof typeof evaluatorCounts;
                 if (evaluatorCounts[tier]) {

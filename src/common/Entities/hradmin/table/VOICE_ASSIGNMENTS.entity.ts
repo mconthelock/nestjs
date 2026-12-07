@@ -64,6 +64,12 @@ export class VOICE_ASSIGNMENTS {
     OVERALL_IMPROVEMENT_ENC: string;
 
     @Column({ nullable: true })
+    DECLINE_REASON_ENC: string;
+
+    @Column({ nullable: true })
+    DECLINED_AT: Date;
+
+    @Column({ nullable: true })
     SUBMITTED_AT: Date;
 
     @Column({ nullable: true })

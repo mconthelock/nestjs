@@ -78,10 +78,10 @@ export class AdminEvaluationAnswerItemDto {
 }
 
 export class SaveEvaluationResponseDto {
-    @IsIn(['DRAFT', 'SUBMITTED'], {
-        message: 'status must be either DRAFT or SUBMITTED',
+    @IsIn(['DRAFT', 'SUBMITTED', 'DECLINED'], {
+        message: 'status must be DRAFT, SUBMITTED, or DECLINED',
     })
-    status: 'DRAFT' | 'SUBMITTED';
+    status: 'DRAFT' | 'SUBMITTED' | 'DECLINED';
 
     @IsOptional()
     @IsObject({ message: 'answers must be an object keyed by questionId' })
@@ -94,9 +94,18 @@ export class SaveEvaluationResponseDto {
     @IsOptional()
     @IsString()
     overall_improvement?: string | null;
+
+    @IsOptional()
+    @IsString()
+    decline_reason?: string | null;
 }
 
 export class SaveAdminEvaluationResponseDto extends SaveEvaluationResponseDto {
+    @IsIn(['DRAFT', 'SUBMITTED'], {
+        message: 'status must be either DRAFT or SUBMITTED',
+    })
+    declare status: 'DRAFT' | 'SUBMITTED';
+
     @IsOptional()
     @ValidateNested()
     @Type(() => EnteredByAdminDto)
@@ -125,6 +134,8 @@ export interface AdminEvaluationListItemDto {
     allow_admin_editing: boolean;
     submitted_via: string | null;
     submitted_at: string | null;
+    decline_reason: string;
+    declined_at: string | null;
     updated_at: string | null;
     evaluator: EvaluationPersonDto;
     target: EvaluationPersonDto;
@@ -165,6 +176,8 @@ export interface AdminEvaluationDetailDto {
     evaluation_type: string;
     status: string;
     submitted_via: string | null;
+    decline_reason: string;
+    declined_at: string | null;
     updated_at: string | null;
     admin_note: string;
     overall_strength: string;
@@ -200,6 +213,8 @@ export interface MyAssignmentListItemDto {
     question_count: number;
     answered_count: number;
     submitted_at: string | null;
+    decline_reason: string;
+    declined_at: string | null;
     updated_at: string | null;
     target: EvaluationPersonDto;
 }
@@ -221,6 +236,8 @@ export interface MyAssignmentDetailDto {
     evaluation_type: string;
     status: string;
     submitted_at: string | null;
+    decline_reason: string;
+    declined_at: string | null;
     updated_at: string | null;
     period: MyAssignmentPeriodDto;
     target: EvaluationPersonDto;
@@ -232,6 +249,7 @@ export interface MyAssignmentDetailDto {
 
 export interface SaveMyAssignmentResultDto extends SaveAdminEvaluationResultDto {
     submitted_at: string | null;
+    declined_at?: string | null;
 }
 
 export interface TierCountDto {

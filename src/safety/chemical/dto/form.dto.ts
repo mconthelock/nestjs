@@ -1,12 +1,16 @@
 import {
+    IsBoolean,
     IsNotEmpty,
     IsNumber,
     IsOptional,
     IsString,
     MaxLength,
+    ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { PickType } from '@nestjs/swagger';
+import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
+import { ToBoolean } from 'src/common/utils/transform';
 
 export class CreateFormDto {
     @IsOptional()
@@ -101,4 +105,30 @@ export class CancelDto extends PickType(ModifyDto, [
     @IsString()
     @Type(() => String)
     REASON_CANCEL: string;
+}
+
+
+export class ApproveDto extends doactionFlowDto {
+    @ValidateIf((o) => o.CEXTDATA_APV === "00" && o.NEW_CHEMICAL === true)
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    BP: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === "00")
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    EFC: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === "00")
+    @IsNotEmpty()
+    @IsBoolean()
+    @ToBoolean()
+    NEW_CHEMICAL: boolean;
+
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    CEXTDATA_APV: string;
 }

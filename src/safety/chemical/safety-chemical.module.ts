@@ -37,6 +37,8 @@ import { FormmstModule } from 'src/webform/formmst/formmst.module';
 import { FlowModule } from 'src/webform/flow/flow.module';
 import { FormRepository } from './repository/form.repository';
 import { ModifyService } from './services/modify.service';
+import { ApproveService } from './services/approve.service';
+import { SequenceOrgModule } from 'src/webform/sequence-org/sequence-org.module';
 
 @Module({
     imports: [
@@ -54,6 +56,7 @@ import { ModifyService } from './services/modify.service';
         FormmstModule,
         FlowModule,
         OrganizationsModule,
+        SequenceOrgModule,
         StyFilesModule,
         MailModule,
         AmecUserAllModule,
@@ -76,6 +79,7 @@ import { ModifyService } from './services/modify.service';
         SectionService,
         FormService,
         ModifyService,
+        ApproveService,
 
         // Repository
         FollowRepository,

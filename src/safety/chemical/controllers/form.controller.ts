@@ -12,14 +12,16 @@ import { Request } from 'express';
 import { UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 import { getClientIP } from 'src/common/utils/ip.utils';
-import { CreateFormDto, ModifyDto, CancelDto } from '../dto/form.dto';
+import { CreateFormDto, ModifyDto, CancelDto, ApproveDto } from '../dto/form.dto';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import { ApproveService } from '../services/approve.service';
 
 @Controller('safety/chemical/form')
 export class FormController {
     constructor(
         private readonly service: FormService,
         private readonly modifyService: ModifyService,
+        private readonly approveService: ApproveService  ,
     ) {}
 
     @Post()
@@ -50,5 +52,12 @@ export class FormController {
     @Post('detail')
     detail(@Body() form: FormDto){
         return this.service.detail(form);
+    }
+
+    @Post('approve')
+    @UseTransaction('gpreportConnection')
+    @UseInterceptors(getFileUploadInterceptor())
+    approve(@Body() dto: ApproveDto, @Req() req: Request) {
+        return this.approveService.approve(dto, getClientIP(req));
     }
 }

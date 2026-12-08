@@ -40,4 +40,9 @@ export class EKittingController {
     deleteMaster(@Body('item') item: string,@Body('DWG') DWG: string) {
         return this.eKittingService.deleteMaster(item, DWG);
     }
+
+    @Post('getM008KP')
+    getM008KP(@Body('jun') jun: string, @Body('p') p?: string) {
+        return this.eKittingService.getM008KP(jun, p);
+    }
 }

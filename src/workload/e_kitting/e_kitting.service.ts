@@ -31,4 +31,8 @@ export class EKittingService {
     findQ141KP(order: string, item: string) {
         return this.eKittingRepository.findQ141KP(order, item);
     }
+    
+    getM008KP(jun: string, p?: string) {
+        return this.eKittingRepository.getM008KP(jun, p);
+    }
 }

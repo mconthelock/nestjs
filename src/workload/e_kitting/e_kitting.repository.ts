@@ -7,6 +7,7 @@ import { V_Q141KP_KITTING_LIST } from 'src/common/Entities/workload/views/V_Q141
 import { CreateEKittingDto } from './dto/create-e_kitting.dto';
 import { CheckResultDto } from './dto/checkResult.dto';
 import { EKITTING_CHECK_RESULT } from 'src/common/Entities/workload/table/EKITTING_CHECK_RESULT';
+import { M008KP } from 'src/common/Entities/datacenter/table/M008KP.entity';
 
 @Injectable()
 export class EKittingRepository extends BaseRepository {
@@ -17,11 +18,13 @@ export class EKittingRepository extends BaseRepository {
         super(wk);
     }
 
-    findQ141KP(order: string, item: string){
-        return this.datacenter.createQueryBuilder()
+    findQ141KP(order: string, item: string) {
+        return this.wk
+            .createQueryBuilder()
             .select('*')
-            .from('Q141KP', 'Q')
+            .from('WORKLOAD.Q141KP', 'Q')
             .where('Q.Q41K01 = :order', { order })
+            .leftJoin('(WORKLOAD.S010MP)', 'S', 'Q.Q41K01 = S.S01M01 and Q.Q41K03 = S.S01M06')
             .andWhere('Q.Q41K03 = :item', { item })
             .orderBy('Q.Q41K05', 'ASC')
             .getRawMany();
@@ -36,6 +39,15 @@ export class EKittingRepository extends BaseRepository {
             .andWhere('Q.S11M02 = :packing', { packing })
             .orderBy('Q.Q41K01,Q.Q41K03,Q.Q41K04,Q.Q41K07,TO_NUMBER(Q.Q41K05)');
         return result.getRawMany();
+    }
+
+    getM008KP(jun: string, p?: string) {
+        return this.datacenter.getRepository(M008KP).find({
+            where: {
+                M8K01: jun,
+                ...(p !== undefined ? { M8K02: p } : {}),
+            },
+        });
     }
 
     async getMaster(item?: string) {

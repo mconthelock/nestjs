@@ -8,6 +8,7 @@ import { FormService } from 'src/webform/form/form.service';
 import { MailService } from 'src/common/services/mail/mail.service';
 import { IEMDWFormRepository } from './iemdw_form/iemdw_form.repository';
 import { IetsFormRepository } from '../ie-ts/iets_form/iets_form.repository';
+import { FormmstRepository } from 'src/webform/formmst/formmst.repository';
 import { log } from 'console';
 import { formatDate } from 'src/common/utils/dayjs.utils';
 import { url } from 'inspector/promises';
@@ -20,6 +21,7 @@ export class IeMdwService {
         private readonly mailService: MailService,
         private readonly repoform: IEMDWFormRepository,
         private readonly repoiets: IetsFormRepository,
+        private readonly repofrmst: FormmstRepository,
     ) {}
     create(createIeMdwDto: CreateIeMdwDto) {
         return 'This action adds a new ieMdw';
@@ -49,6 +51,9 @@ export class IeMdwService {
             const formno = await this.formService.getFormno({ ...form });
             const jun = `${data[0]?.MONMDW.slice(0, 4)}/${data[0]?.MONMDW.slice(4, 6)}`;
             const iets = await this.repoiets.getDataFinishByJun(jun);
+            const iemdwfrmmst = await this.repofrmst.findByVanameAll('IE-MDW');
+            const ietsfrmmst = await this.repofrmst.findByVanameAll('IE-TS');
+
             let ietslist = '';
             if (iets && iets.length > 0) {
                 const items: string[] = [];
@@ -72,7 +77,7 @@ export class IeMdwService {
                         runNo: String(formts.NRUNNO ?? ''),
                         empno: String(EMPNO ?? ''),
                     });
-                    const formUrl = `${process.env.APP_ENV}/ieform/IE-MDW/form/main?${strformurl.toString()}`;
+                    const formUrl = `${ietsfrmmst[0]?.VFORMPAGE}&${strformurl.toString()}`;
                     items.push(
                         `<p><div><a href="${formUrl}">${String(ietsformNo ?? '')}</a></div></p>`,
                     );
@@ -90,7 +95,7 @@ export class IeMdwService {
                 empno: String(EMPNO ?? ''),
             });
 
-            const url = `${process.env.APP_ENV}/ieform/IE-MDW/form/main?${strurl.toString()}`;
+            const url = `${iemdwfrmmst[0]?.VFORMPAGE}&${strurl.toString()}`;
             //console.log(data);
             const period = String(data[0]?.MONMDW ?? '');
 

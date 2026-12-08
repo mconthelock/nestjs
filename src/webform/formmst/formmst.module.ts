@@ -17,6 +17,6 @@ import { USRAUTH } from 'src/common/Entities/webform/table/USRAUTH.entity';
     ],
     controllers: [FormmstController],
     providers: [FormmstService, FormmstRepository],
-    exports: [FormmstService],
+    exports: [FormmstService, FormmstRepository],
 })
 export class FormmstModule {}

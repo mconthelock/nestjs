@@ -107,28 +107,49 @@ export class CancelDto extends PickType(ModifyDto, [
     REASON_CANCEL: string;
 }
 
-
 export class ApproveDto extends doactionFlowDto {
-    @ValidateIf((o) => o.CEXTDATA_APV === "00" && o.NEW_CHEMICAL === true)
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    CEXTDATA_APV: string;
+
+    // safety 1
+    @ValidateIf((o) => o.CEXTDATA_APV === '00' && o.NEW_CHEMICAL === true)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
     BP: string;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === "00")
+    @ValidateIf((o) => o.CEXTDATA_APV === '00')
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
     EFC: string;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === "00")
+    @ValidateIf((o) => o.CEXTDATA_APV === '00')
     @IsNotEmpty()
     @IsBoolean()
     @ToBoolean()
     NEW_CHEMICAL: boolean;
 
+    // efc
+    @ValidateIf((o) => o.CEXTDATA_APV === '02')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    EFC_WASTE: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '02')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    EFC_RESULT: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '02')
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
-    CEXTDATA_APV: string;
+    EFC_REASON: string;
+
+    // bp
 }

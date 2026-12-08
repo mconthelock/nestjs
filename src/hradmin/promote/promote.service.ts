@@ -10,10 +10,22 @@ import 'dayjs/locale/th';
 import { digitsNumber, intVal } from '../../common/helpers/baht-text.helper';
 import { drawGrid, writeLineBox, protectedFile } from '../../common/helpers/file-pdf.helper';
 import { cloneRows } from 'src/common/helpers/file-excel.helper';
-import { DatabaseService } from '../shared/database.service';
+import { DatabaseService } from '../masterkey/database.service';
+import { PROMOTE } from 'src/common/Entities/hradmin/views/PROMOTE.entity';
 const fontkit = require('@pdf-lib/fontkit');
 import * as oracledb from 'oracledb';
 import { MailService } from 'src/common/services/mail/mail.service';
+
+const PROMOTE_ENCRYPTED_FIELDS = [
+    'OLDSALARY',
+    'NEWSALARY',
+    'OLDJOBAW',
+    'NEWJOBAW',
+    'OLDEXAW',
+    'NEWEXAW',
+    'OLDSPAW',
+    'NEWSPAW',
+] as const;
 
 @Injectable()
 export class PromoteService {
@@ -34,41 +46,46 @@ export class PromoteService {
     ) {}
 
     async findAll(credentials: any, body: any) {
-        return this.dbService.withConnection(credentials, async ({ conn, passcode }) => {
-            return this.dbService.executeRefCursor(
-                conn!,
-                `DECLARE v_cursor SYS_REFCURSOR;
-          BEGIN
-              PROMOTE(:KEYVALUE, :FYEAR, :EMPCYCL, :EMTYPE, v_cursor);
-              :result := v_cursor;
-          END;`,
-                {
-                    KEYVALUE: passcode,
-                    FYEAR: body.year,
-                    EMPCYCL: body.cycle,
-                    EMTYPE: body.type,
-                },
-            );
-        });
+        return this.dbService.withConnection(
+            credentials,
+            async ({ hrAdminDataSource, passcode }) => {
+                const where: Record<string, any> = {};
+                if (body.year !== undefined && body.year !== null && body.year !== '') {
+                    where.ASYEAR = Number(body.year);
+                }
+                if (body.cycle !== undefined && body.cycle !== null && body.cycle !== '') {
+                    where.ASCYCL = body.cycle;
+                }
+                if (body.type !== undefined && body.type !== null && body.type !== '') {
+                    where.ASETYP = body.type;
+                }
+
+                const rows = await hrAdminDataSource.getRepository(PROMOTE).find({
+                    where,
+                    order: { ASECOD: 'ASC' },
+                });
+                return rows.map((row) =>
+                    this.dbService.decryptRowFields(row, PROMOTE_ENCRYPTED_FIELDS, passcode),
+                );
+            },
+            [PROMOTE],
+        );
     }
 
     async findById(credentials: any, body: any) {
-        return this.dbService.withConnection(credentials, async ({ conn, passcode }) => {
-            const rows = await this.dbService.executeRefCursor(
-                conn!,
-                `DECLARE v_cursor SYS_REFCURSOR;
-                    BEGIN
-                        PROMOTEEMPLOYEE(:KEYVALUE, :EFFDATE, :EMPNO, v_cursor);
-                        :result := v_cursor;
-                    END;`,
-                {
-                    KEYVALUE: passcode,
-                    EFFDATE: body.period,
-                    EMPNO: body.empno,
-                },
-            );
-            return rows[0];
-        });
+        return this.dbService.withConnection(
+            credentials,
+            async ({ hrAdminDataSource, passcode }) => {
+                const row = await hrAdminDataSource.getRepository(PROMOTE).findOne({
+                    where: {
+                        ASEFDT: Number(body.period),
+                        ASECOD: body.empno,
+                    },
+                });
+                return this.dbService.decryptRowFields(row, PROMOTE_ENCRYPTED_FIELDS, passcode);
+            },
+            [PROMOTE],
+        );
     }
 
     async createFile(data: any) {

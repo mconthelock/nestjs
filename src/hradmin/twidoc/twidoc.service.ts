@@ -14,10 +14,21 @@ import {
 } from '../../common/helpers/baht-text.helper';
 import { drawGrid, writeLineBox, protectedFile } from '../../common/helpers/file-pdf.helper';
 import { cloneRows } from '../../common/helpers/file-excel.helper';
-import { DatabaseService } from '../shared/database.service';
+import { DatabaseService } from '../masterkey/database.service';
 import * as oracledb from 'oracledb';
 const fontkit = require('@pdf-lib/fontkit');
 import { MailService } from 'src/common/services/mail/mail.service';
+
+const TWI_ENCRYPTED_FIELDS = [
+    'TWIINCOME',
+    'TWITAX',
+    'TWIPVF',
+    'TWISSO',
+    'TWIADDINCOME',
+    'TWIADDTAX',
+    'TWIEMPTAX',
+    'PSNIDN',
+] as const;
 
 @Injectable()
 export class TwidocService {
@@ -39,7 +50,7 @@ export class TwidocService {
 
     async findAll(credentials: any, body: any) {
         return this.dbService.withConnection(credentials, async ({ conn, passcode }) => {
-            return this.dbService.executeRefCursor(
+            const rows = await this.dbService.executeRefCursor(
                 conn!,
                 `DECLARE v_cursor SYS_REFCURSOR;
         BEGIN
@@ -51,6 +62,9 @@ export class TwidocService {
                     NYEAR: body.year,
                     EMTYPE: body.type,
                 },
+            );
+            return rows.map((row) =>
+                this.dbService.decryptRowFields(row, TWI_ENCRYPTED_FIELDS, passcode),
             );
         });
     }
@@ -70,7 +84,7 @@ export class TwidocService {
                     EMPID: body.empno,
                 },
             );
-            return rows[0];
+            return this.dbService.decryptRowFields(rows[0], TWI_ENCRYPTED_FIELDS, passcode);
         });
     }
 

@@ -99,7 +99,13 @@ export class VoiceScoringService {
         };
         const factorBuckets = new Map<
             number,
-            { SELF: number[]; MANAGER: number[]; PEER: number[]; SUBORDINATE: number[]; ALL: number[] }
+            {
+                SELF: number[];
+                MANAGER: number[];
+                PEER: number[];
+                SUBORDINATE: number[];
+                ALL: number[];
+            }
         >();
 
         for (const ans of answers) {
@@ -151,8 +157,7 @@ export class VoiceScoringService {
             ...tierScores.SUBORDINATE,
         ];
         const overallAvg = this.averageNumbers(allValid);
-        const potentialPct =
-            overallAvg !== null ? this.round2((overallAvg / 4) * 100) : null;
+        const potentialPct = overallAvg !== null ? this.round2((overallAvg / 4) * 100) : null;
 
         const evalStatus =
             activeAssignments.length > 0 && submitted.length === activeAssignments.length
@@ -166,14 +171,8 @@ export class VoiceScoringService {
             where: { PERIOD_ID: periodId, EVALUATEE_ID: evaluateeId },
         });
 
-        const existingPerfScore = result
-            ? this.decryptNumber(result.PERFORMANCE_SCORE_ENC)
-            : null;
-        const nineBoxGroup = this.resolveNineBoxGroup(
-            potentialPct,
-            existingPerfScore,
-            nineBoxes,
-        );
+        const existingPerfScore = result ? this.decryptNumber(result.PERFORMANCE_SCORE_ENC) : null;
+        const nineBoxGroup = this.resolveNineBoxGroup(potentialPct, existingPerfScore, nineBoxes);
 
         if (!result) {
             result = resultRepo.create({
@@ -240,21 +239,11 @@ export class VoiceScoringService {
             rf.OVERALL_SCORE_ENC = (
                 fOverall !== null ? encryptVoiceValue(String(fOverall)) : null
             ) as any;
-            rf.POTENTIAL_PCT_ENC = (
-                fPct !== null ? encryptVoiceValue(String(fPct)) : null
-            ) as any;
-            rf.SELF_SCORE_ENC = (
-                fSelf !== null ? encryptVoiceValue(String(fSelf)) : null
-            ) as any;
-            rf.MANAGER_SCORE_ENC = (
-                fMgr !== null ? encryptVoiceValue(String(fMgr)) : null
-            ) as any;
-            rf.PEER_SCORE_ENC = (
-                fPeer !== null ? encryptVoiceValue(String(fPeer)) : null
-            ) as any;
-            rf.SUB_SCORE_ENC = (
-                fSub !== null ? encryptVoiceValue(String(fSub)) : null
-            ) as any;
+            rf.POTENTIAL_PCT_ENC = (fPct !== null ? encryptVoiceValue(String(fPct)) : null) as any;
+            rf.SELF_SCORE_ENC = (fSelf !== null ? encryptVoiceValue(String(fSelf)) : null) as any;
+            rf.MANAGER_SCORE_ENC = (fMgr !== null ? encryptVoiceValue(String(fMgr)) : null) as any;
+            rf.PEER_SCORE_ENC = (fPeer !== null ? encryptVoiceValue(String(fPeer)) : null) as any;
+            rf.SUB_SCORE_ENC = (fSub !== null ? encryptVoiceValue(String(fSub)) : null) as any;
             rf.UPDATED_AT = now;
 
             await factorRepo.save(rf);
@@ -323,7 +312,12 @@ export class VoiceScoringService {
     }
 
     getCategoryDisplayName(category: VOICE_CATEGORIES): string {
-        return category.NAME_EN || category.NAME_TH || category.CATEGORY_CODE || String(category.CATEGORY_ID);
+        return (
+            category.NAME_EN ||
+            category.NAME_TH ||
+            category.CATEGORY_CODE ||
+            String(category.CATEGORY_ID)
+        );
     }
 
     decryptTierScores(
@@ -353,7 +347,8 @@ export class VoiceScoringService {
         }
 
         const catMap =
-            categoryMap ?? new Map<number, VOICE_CATEGORIES>(categories.map((c) => [c.CATEGORY_ID, c]));
+            categoryMap ??
+            new Map<number, VOICE_CATEGORIES>(categories.map((c) => [c.CATEGORY_ID, c]));
         const factorByCategoryId = new Map<number, VOICE_RESULT_FACTORS>();
         const rootCategoryIds = new Set<number>();
 

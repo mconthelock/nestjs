@@ -20,7 +20,7 @@ import {
     VoiceAuditContext,
     writeVoiceAuditLog,
 } from '../shared/voice-audit.util';
-import { VoiceConnectionService } from '../shared/voice-connection.service';
+import { DatabaseService } from 'src/hradmin/masterkey/database.service';
 import {
     VoiceEmployeeInfo,
     VoiceEmployeeLookupService,
@@ -92,7 +92,7 @@ export interface EvaluateeResponse extends VOICE_PERIOD_EVALUATEES {
 @Injectable()
 export class EvaluateesService {
     constructor(
-        private readonly voiceConnection: VoiceConnectionService,
+        private readonly dbService: DatabaseService,
         private readonly employeeLookup: VoiceEmployeeLookupService,
     ) {}
 
@@ -140,10 +140,7 @@ export class EvaluateesService {
                     if (existingHashes.has(empnoHash)) continue;
                     existingHashes.add(empnoHash);
 
-                    const enrichedItem = this.enrichWithEmployeeInfo(
-                        item,
-                        employeeMap.get(empno),
-                    );
+                    const enrichedItem = this.enrichWithEmployeeInfo(item, employeeMap.get(empno));
                     const payload = this.buildCreateEvaluateePayload(
                         periodId,
                         empno,
@@ -497,10 +494,7 @@ export class EvaluateesService {
                     const empno = normalizeEmpno(item.EMPNO);
                     const empnoHash = hashVoiceValue(empno);
                     const existing = existingByHash.get(empnoHash);
-                    const enrichedItem = this.enrichWithEmployeeInfo(
-                        item,
-                        employeeMap.get(empno),
-                    );
+                    const enrichedItem = this.enrichWithEmployeeInfo(item, employeeMap.get(empno));
 
                     let evaluateeId: number;
                     let effectiveSubEnabled: number;
@@ -515,7 +509,10 @@ export class EvaluateesService {
                             true,
                             posConfigByCode,
                         );
-                        await evalRepo.update({ EVALUATEE_ID: existing.EVALUATEE_ID }, updatePayload);
+                        await evalRepo.update(
+                            { EVALUATEE_ID: existing.EVALUATEE_ID },
+                            updatePayload,
+                        );
                         evaluateeId = existing.EVALUATEE_ID;
                         effectiveSubEnabled = updatePayload.SUBORDINATE_ENABLED!;
                         effectiveSubChannel = existing.SUBORDINATE_CHANNEL || 'ONLINE';
@@ -668,7 +665,8 @@ export class EvaluateesService {
 
                 const exactFormId =
                     ev.POSITION_CONFIG_ID !== null && ev.POSITION_CONFIG_ID !== undefined
-                        ? (formIdByKey.get(`${ev.POSITION_CONFIG_ID}:${item.evaluatorType}`) ?? null)
+                        ? (formIdByKey.get(`${ev.POSITION_CONFIG_ID}:${item.evaluatorType}`) ??
+                          null)
                         : null;
                 const formId =
                     exactFormId ?? fallbackFormIdByEvaluatorType.get(item.evaluatorType) ?? null;
@@ -798,15 +796,15 @@ export class EvaluateesService {
         return desired;
     }
 
-    private async loadPositionConfigIdByCode(
-        manager: EntityManager,
-    ): Promise<Map<string, number>> {
+    private async loadPositionConfigIdByCode(manager: EntityManager): Promise<Map<string, number>> {
         const configs = await manager.getRepository(VOICE_POSITION_CONFIGS).find({
             where: { IS_ACTIVE: 1 },
         });
         const map = new Map<string, number>();
         for (const cfg of configs) {
-            const code = String(cfg.POSITION_CODE ?? '').trim().toUpperCase();
+            const code = String(cfg.POSITION_CODE ?? '')
+                .trim()
+                .toUpperCase();
             if (code && !map.has(code)) {
                 map.set(code, Number(cfg.POSITION_CONFIG_ID));
             }
@@ -841,7 +839,9 @@ export class EvaluateesService {
         if (explicitId !== null && explicitId !== undefined) {
             return Number(explicitId);
         }
-        const code = String(posCode ?? '').trim().toUpperCase();
+        const code = String(posCode ?? '')
+            .trim()
+            .toUpperCase();
         if (!code) return null;
         return posConfigByCode.get(code) ?? null;
     }
@@ -876,7 +876,8 @@ export class EvaluateesService {
             ...snapshots,
             IS_INCLUDED: dto.IS_INCLUDED !== undefined ? (dto.IS_INCLUDED ? 1 : 0) : 1,
             SELF_ENABLED: dto.SELF_ENABLED !== undefined ? (dto.SELF_ENABLED ? 1 : 0) : 1,
-            SELF_CHANNEL: this.validateOptionalChannel(dto.SELF_CHANNEL, 'SELF_CHANNEL') ?? 'ONLINE',
+            SELF_CHANNEL:
+                this.validateOptionalChannel(dto.SELF_CHANNEL, 'SELF_CHANNEL') ?? 'ONLINE',
             MANAGER_EMPNO_HASH: managerEmpno ? hashVoiceValue(managerEmpno) : null,
             MANAGER_EMPNO_ENC: managerEmpno ? encryptVoiceValue(managerEmpno) : null,
             MANAGER_CHANNEL:
@@ -1049,14 +1050,24 @@ export class EvaluateesService {
         credentials: string,
         fn: (ds: DataSource) => Promise<T>,
     ): Promise<T> {
-        return this.voiceConnection.withConnection(credentials, VOICE_EVALUATEE_ENTITIES, fn);
+        return this.dbService.withConnection(
+            credentials,
+            ({ hrAdminDataSource }) => fn(hrAdminDataSource),
+            VOICE_EVALUATEE_ENTITIES,
+        );
     }
 
     private async ensurePeriodExists(
         ds: DataSource,
         periodId: number,
     ): Promise<VOICE_EVALUATION_PERIODS> {
-        return this.voiceConnection.ensurePeriodExists(ds, periodId);
+        const period = await ds.getRepository(VOICE_EVALUATION_PERIODS).findOne({
+            where: { PERIOD_ID: periodId },
+        });
+        if (!period) {
+            throw new NotFoundException(`Evaluation period ${periodId} not found`);
+        }
+        return period;
     }
 
     private async loadPeriodEvaluatees(
@@ -1259,9 +1270,7 @@ export class EvaluateesService {
             percent !== undefined &&
             (typeof percent !== 'number' || Number.isNaN(percent) || percent < 0 || percent > 100)
         ) {
-            throw new UnprocessableEntityException(
-                'SUBORDINATE_PERCENT must be between 0 and 100',
-            );
+            throw new UnprocessableEntityException('SUBORDINATE_PERCENT must be between 0 and 100');
         }
         if (
             minCount !== undefined &&
@@ -1270,9 +1279,7 @@ export class EvaluateesService {
                 !Number.isInteger(minCount) ||
                 minCount < 0)
         ) {
-            throw new UnprocessableEntityException(
-                'SUBORDINATE_MIN_COUNT must be an integer >= 0',
-            );
+            throw new UnprocessableEntityException('SUBORDINATE_MIN_COUNT must be an integer >= 0');
         }
     }
 

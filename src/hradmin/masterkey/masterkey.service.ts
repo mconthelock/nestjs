@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DatabaseService } from '../shared/database.service';
+import { DatabaseService } from './database.service';
 import { DataSource, Repository } from 'typeorm';
 import * as oracledb from 'oracledb';
 import * as crypto from 'crypto';
@@ -66,9 +66,7 @@ export class MasterkeyService {
             resolveScopeFromTarget(requestedGroup) || resolveScopeFromLocation(jwtUser?.location);
         if (targetScope) {
             if (!allowedScopes.includes(targetScope)) {
-                throw new ForbiddenException(
-                    `You have no authorization to access ${targetScope}.`,
-                );
+                throw new ForbiddenException(`You have no authorization to access ${targetScope}.`);
             }
             return { groupCode, scopes: [targetScope] };
         }
@@ -196,10 +194,7 @@ export class MasterkeyService {
             hrAdminDataSource = connection.hrAdminDataSource;
             conn = connection.conn;
             const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
-            return await masterKeyRepo.update(
-                { KEY_OWNER: empno },
-                { KEY_ROLE: newRole },
-            );
+            return await masterKeyRepo.update({ KEY_OWNER: empno }, { KEY_ROLE: newRole });
         } catch (error) {
             console.error('Error fetching Master data:', error);
             throw new InternalServerErrorException('Failed to fetch Master data.');
@@ -458,15 +453,14 @@ export class MasterkeyService {
             conn = connection.conn;
         } catch (error) {
             console.error('Failed to verify new Oracle credentials:', error);
-            throw new BadRequestException('Cannot connect to database with the provided credentials.');
+            throw new BadRequestException(
+                'Cannot connect to database with the provided credentials.',
+            );
         }
 
         try {
             const masterKeyRepo = hrAdminDataSource.getRepository(Masterkey);
-            await masterKeyRepo.update(
-                { KEY_OWNER: 'SYSTEM' },
-                { KEY_CODE: newCredentials },
-            );
+            await masterKeyRepo.update({ KEY_OWNER: 'SYSTEM' }, { KEY_CODE: newCredentials });
             return {
                 status: true,
                 message: 'SYSTEM database credentials updated successfully.',

@@ -15,6 +15,9 @@ export class DatabaseService {
     private readonly algorithm = 'aes-256-cbc';
     private readonly keyHex = process.env.MASTER_DECRYPTION_KEY;
     private readonly ivHex = process.env.MASTER_DECRYPTION_IV;
+    private readonly dbDecryptionKeyHex = process.env.HRADMIN_DB_DECRYPTION_KEY?.trim();
+    private readonly dbDecryptionIvHex =
+        process.env.HRADMIN_DB_DECRYPTION_IV?.trim() || '055b2bf1df65d5dfff1cf8a5f7eb0ac0';
 
     // ตัวแปร 2 ตัวนี้ต้องเป็น Buffer
     private readonly key: Buffer;
@@ -60,21 +63,21 @@ export class DatabaseService {
             const credential = matchedKey.KEY_CODE;
 
             const decryptedCredsMaster = this.decrypt(credential);
-            const [user, pinpass, passcode, pdfpass, userAdmin, userPassword] =
+            const [user, pinpass, userPasscode, pdfpass, userAdmin, userPassword] =
                 decryptedCredsMaster.split(':');
 
             let admin = process.env.HRADMIN_DB_USER?.trim();
             let password = process.env.HRADMIN_DB_PASSWORD?.trim();
+            let passcode = userPasscode?.trim() || '';
 
-            if (!admin || !password) {
-                const systemKey = masterKeys.find((k) => k.KEY_OWNER === 'SYSTEM');
-                if (systemKey?.KEY_CODE) {
-                    const [, , , , systemAdmin, systemPassword] = this.decrypt(
-                        systemKey.KEY_CODE,
-                    ).split(':');
-                    admin = admin || systemAdmin;
-                    password = password || systemPassword;
-                }
+            const systemKey = masterKeys.find((k) => k.KEY_OWNER === 'SYSTEM');
+            if (systemKey?.KEY_CODE) {
+                const [, , systemPasscode, , systemAdmin, systemPassword] = this.decrypt(
+                    systemKey.KEY_CODE,
+                ).split(':');
+                admin = admin || systemAdmin;
+                password = password || systemPassword;
+                passcode = passcode || systemPasscode?.trim() || '';
             }
 
             admin = admin || userAdmin;
@@ -179,6 +182,73 @@ export class DatabaseService {
         }
     }
 
+    async getSystemHrAdminCredentials() {
+        let admin = process.env.HRADMIN_DB_USER?.trim();
+        let password = process.env.HRADMIN_DB_PASSWORD?.trim();
+        let passcode = this.dbDecryptionKeyHex || '';
+
+        if (!admin || !password || !passcode) {
+            const masterKeys = await this.getMasterKey();
+            const systemKey = masterKeys.find((k) => k.KEY_OWNER === 'SYSTEM');
+            if (systemKey?.KEY_CODE) {
+                const [, , systemPasscode, , systemAdmin, systemPassword] = this.decrypt(
+                    systemKey.KEY_CODE,
+                ).split(':');
+                admin = admin || systemAdmin;
+                password = password || systemPassword;
+                passcode = passcode || systemPasscode?.trim() || '';
+            }
+        }
+
+        if (!admin || !password) {
+            throw new InternalServerErrorException(
+                'System HR admin database credentials are not configured.',
+            );
+        }
+
+        return { admin, password, passcode };
+    }
+
+    async withSystemConnection<T>(
+        fn: (ctx: {
+            hrAdminDataSource: DataSource;
+            conn: oracledb.Connection | null;
+            passcode: string;
+        }) => Promise<T>,
+        entities: any[] = [Masterkey],
+    ): Promise<T> {
+        let hrAdminDataSource: DataSource | undefined;
+        let conn: oracledb.Connection | null | undefined;
+
+        try {
+            const { admin, password, passcode } = await this.getSystemHrAdminCredentials();
+            const connection = await this.createConnectionWithCredentials(
+                admin,
+                password,
+                entities,
+            );
+            hrAdminDataSource = connection.hrAdminDataSource;
+            conn = connection.conn;
+
+            return await fn({ hrAdminDataSource, conn, passcode });
+        } catch (error: any) {
+            if (error instanceof HttpException) {
+                throw error;
+            }
+            if (
+                error?.errorNum === 1017 ||
+                (typeof error?.message === 'string' && error.message.includes('ORA-01017'))
+            ) {
+                throw new InternalServerErrorException(
+                    'Invalid system credentials for sensitive data access.',
+                );
+            }
+            throw error;
+        } finally {
+            await this.closeConnection(hrAdminDataSource as DataSource, conn ?? undefined);
+        }
+    }
+
     async executeRefCursor<T = any>(
         conn: oracledb.Connection,
         plsql: string,
@@ -236,5 +306,102 @@ export class DatabaseService {
         let decrypted = decipher.update(encryptedBuffer);
         decrypted = Buffer.concat([decrypted, decipher.final()]);
         return decrypted.toString();
+    }
+
+    private resolveDbKeyCandidates(passcode: string): Buffer[] {
+        const candidates: Buffer[] = [];
+        const addCandidate = (buf: Buffer) => {
+            if (buf.length === 32 && !candidates.some((c) => c.equals(buf))) {
+                candidates.push(buf);
+            }
+        };
+
+        const addFromRaw = (raw?: string) => {
+            const trimmed = String(raw ?? '').trim();
+            if (!trimmed) return;
+
+            if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+                addCandidate(Buffer.from(trimmed, 'hex'));
+            } else if (/^[0-9a-fA-F]+$/.test(trimmed) && trimmed.length % 2 === 0 && trimmed.length < 64) {
+                const hexBuf = Buffer.alloc(32);
+                Buffer.from(trimmed, 'hex').copy(hexBuf);
+                addCandidate(hexBuf);
+            }
+
+            const utf8Buf = Buffer.alloc(32);
+            Buffer.from(trimmed, 'utf8').copy(utf8Buf);
+            addCandidate(utf8Buf);
+        };
+
+        addFromRaw(passcode);
+        addFromRaw(this.dbDecryptionKeyHex);
+        return candidates;
+    }
+
+    decryptDbValue<T = any>(encryptedValue: T, passcode: string, ivHex?: string): T | string {
+        if (encryptedValue === null || encryptedValue === undefined || encryptedValue === '') {
+            return encryptedValue;
+        }
+        if (!passcode && !this.dbDecryptionKeyHex) {
+            return encryptedValue;
+        }
+
+        let encryptedBuffer: Buffer;
+        if (Buffer.isBuffer(encryptedValue)) {
+            if (encryptedValue.length === 0 || encryptedValue.length % 16 !== 0) {
+                return encryptedValue;
+            }
+            encryptedBuffer = encryptedValue;
+        } else if (typeof encryptedValue === 'string') {
+            const trimmed = encryptedValue.trim();
+            if (
+                trimmed.length < 32 ||
+                trimmed.length % 32 !== 0 ||
+                !/^[0-9a-fA-F]+$/.test(trimmed)
+            ) {
+                return encryptedValue;
+            }
+            encryptedBuffer = Buffer.from(trimmed, 'hex');
+        } else {
+            return encryptedValue;
+        }
+
+        const ivBuffer = Buffer.from((ivHex || this.dbDecryptionIvHex).trim(), 'hex');
+        const keyCandidates = this.resolveDbKeyCandidates(passcode);
+
+        for (const keyBuffer of keyCandidates) {
+            try {
+                const decipher = crypto.createDecipheriv(this.algorithm, keyBuffer, ivBuffer);
+                const decrypted = Buffer.concat([
+                    decipher.update(encryptedBuffer),
+                    decipher.final(),
+                ]);
+                return decrypted.toString('utf8');
+            } catch {
+                // try next candidate
+            }
+        }
+
+        console.warn(
+            `[DatabaseService] decryptDbValue failed (passcodeLen=${String(passcode ?? '').trim().length}, hasEnvKey=${Boolean(this.dbDecryptionKeyHex)})`,
+        );
+        return encryptedValue;
+    }
+
+    decryptRowFields<T extends Record<string, any>>(
+        row: T | null | undefined,
+        fields: readonly string[],
+        passcode: string,
+    ): T {
+        if (!row) {
+            return row as T;
+        }
+        const result: Record<string, any> = { ...row };
+        for (const field of fields) {
+            if (field in result && result[field] !== null && result[field] !== undefined) {
+                result[field] = this.decryptDbValue(result[field], passcode);
+            }
+        }
+        return result as T;
     }
 }

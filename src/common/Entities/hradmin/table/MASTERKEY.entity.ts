@@ -1,6 +1,10 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-@Entity({ name: 'MASTERKEY', schema: 'HRADMIN', database: 'hradmin' })
+@Entity({
+    name: 'MASTERKEY',
+    schema: process.env.STATE == 'development' ? 'HRADMINTS' : 'HRADMIN',
+    database: 'hradmin',
+})
 export class Masterkey {
     @PrimaryColumn()
     KEY_OWNER: string;
@@ -10,6 +14,9 @@ export class Masterkey {
 
     @Column()
     KEY_ROLE: string;
+
+    @Column()
+    KEY_GROUP: string;
 
     @Column()
     KEY_EXPIRE: Date;

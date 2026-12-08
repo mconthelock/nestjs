@@ -18,6 +18,6 @@ import { STEPMST } from 'src/common/Entities/webform/table/STEPMST.entity';
     ],
     controllers: [FormmstController],
     providers: [FormmstService, FormmstRepository],
-    exports: [FormmstService],
+    exports: [FormmstService, FormmstRepository],
 })
 export class FormmstModule {}

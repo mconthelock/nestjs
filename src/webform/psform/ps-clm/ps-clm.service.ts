@@ -138,7 +138,7 @@ export class PsClmService {
             throw new Error('Original Order must start with E or S');
         }
 
-        await this.repo.lockForms();
+        //await this.repo.lockForms();
         const { newOrderNo, duplicateOrderNo } = await this.allocateNewOrder(originalOrder);
 
         const createForm = await this.formCreateService.create(

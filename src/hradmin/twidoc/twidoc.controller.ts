@@ -3,7 +3,7 @@ import { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { TwidocService } from './twidoc.service';
 import { MasterkeyService } from '../masterkey/masterkey.service';
-import { DatabaseService } from '../shared/database.service';
+import { DatabaseService } from '../masterkey/database.service';
 
 @Controller('hradmin/twidoc')
 export class TwidocController {

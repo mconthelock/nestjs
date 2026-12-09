@@ -14,10 +14,22 @@ import {
 } from '../../common/helpers/baht-text.helper';
 import { drawGrid, writeLineBox, protectedFile } from '../../common/helpers/file-pdf.helper';
 import { cloneRows } from '../../common/helpers/file-excel.helper';
-import { DatabaseService } from '../shared/database.service';
+import { DatabaseService } from '../masterkey/database.service';
+import { TAXVERIFY } from 'src/common/Entities/hradmin/views/TAXVERIFY.entity';
 import * as oracledb from 'oracledb';
 const fontkit = require('@pdf-lib/fontkit');
 import { MailService } from 'src/common/services/mail/mail.service';
+
+const TWI_ENCRYPTED_FIELDS = [
+    'TWIINCOME',
+    'TWITAX',
+    'TWIPVF',
+    'TWISSO',
+    'TWIADDINCOME',
+    'TWIADDTAX',
+    'TWIEMPTAX',
+    'PSNIDN',
+] as const;
 
 @Injectable()
 export class TwidocService {
@@ -37,92 +49,88 @@ export class TwidocService {
         private mailService: MailService,
     ) {}
 
+    private readonly twiSeqOrder = {
+        TWIYEAR: 'ASC' as const,
+        SEQINDEX: 'ASC' as const,
+        TWIEND: 'ASC' as const,
+        SDIVCODE: 'ASC' as const,
+        SDEPCODE: 'ASC' as const,
+        SSECCODE: 'ASC' as const,
+        SPOSCODE: 'ASC' as const,
+        STARTDATE: 'ASC' as const,
+    };
+
     async findAll(credentials: any, body: any) {
-        let hrAdminDataSource: DataSource;
-        let conn: oracledb.Connection;
-        try {
-            const connection = await this.dbService.createConnection(credentials);
-            hrAdminDataSource = connection.hrAdminDataSource;
-            conn = connection.conn;
+        return this.dbService.withConnection(
+            credentials,
+            async ({ hrAdminDataSource, passcode }) => {
+                const where: Record<string, any> = {};
+                if (body.year !== undefined && body.year !== null && body.year !== '') {
+                    where.TWIYEAR = Number(body.year);
+                }
 
-            const { passcode } = await this.dbService.getHrAdminCredentials(credentials);
+                const rows = await hrAdminDataSource.getRepository(TAXVERIFY).find({
+                    where,
+                    order: this.twiSeqOrder,
+                });
 
-            const result = await conn.execute(
-                `DECLARE v_cursor SYS_REFCURSOR;
-        BEGIN
-            TWI50(:KEYVALUE, :NYEAR, :EMTYPE, v_cursor);
-            :result := v_cursor;
-        END;`,
-                {
-                    KEYVALUE: passcode,
-                    NYEAR: body.year,
-                    EMTYPE: body.type,
-                    result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
-                },
-                { outFormat: oracledb.OUT_FORMAT_OBJECT },
-            );
-            const resultSet = result.outBinds.result;
-            const rows = await resultSet.getRows();
-            await resultSet.close();
-            return rows;
-        } catch (error) {
-            if (error.message.includes('ORA-01017')) {
-                throw new UnauthorizedException('Invalid credentials for sensitive data access.');
-            }
-            console.error('Error fetching Twi 50 data:', error);
-            throw new InternalServerErrorException('Failed to fetch Twi 50 data.');
-        } finally {
-            await this.dbService.closeConnection(hrAdminDataSource, conn);
-        }
+                const seqByYear = new Map<number, number>();
+                const rowsWithSeq = rows.map((row) => {
+                    const seq = (seqByYear.get(row.TWIYEAR) ?? 0) + 1;
+                    seqByYear.set(row.TWIYEAR, seq);
+                    return { row, seq };
+                });
+
+                const hasType = body.type !== undefined && body.type !== null && body.type !== '';
+                const filtered = hasType
+                    ? rowsWithSeq.filter(({ row }) => row.TWITYPE === body.type)
+                    : rowsWithSeq;
+
+                return filtered.map(({ row, seq }) => ({
+                    ...this.dbService.decryptRowFields(row, TWI_ENCRYPTED_FIELDS, passcode),
+                    SEQ_NO: seq,
+                    EMPCOD: row.TWIEMPCOD,
+                    EMPNMT: `${row.SEMPPRT ?? ''}${row.STNAME ?? ''}`,
+                }));
+            },
+            [TAXVERIFY],
+        );
     }
 
     async findById(credentials: any, body: any) {
-        let hrAdminDataSource: DataSource;
-        let conn: oracledb.Connection;
-        try {
-            const connection = await this.dbService.createConnection(credentials);
-            hrAdminDataSource = connection.hrAdminDataSource;
-            conn = connection.conn;
+        return this.dbService.withConnection(
+            credentials,
+            async ({ hrAdminDataSource, passcode }) => {
+                const rows = await hrAdminDataSource.getRepository(TAXVERIFY).find({
+                    where: { TWIYEAR: Number(body.year) },
+                    order: this.twiSeqOrder,
+                });
 
-            // Add your query logic here
-            const { passcode } = await this.dbService.getHrAdminCredentials(credentials);
-            const result = await conn.execute(
-                `DECLARE v_cursor SYS_REFCURSOR;
-                BEGIN
-                    TWIEMPLOYEE(:KEYVALUE, :NYEAR, :EMPID, v_cursor);
-                    :result := v_cursor;
-                END;`,
-                {
-                    KEYVALUE: passcode,
-                    NYEAR: body.year,
-                    EMPID: body.empno,
-                    result: { dir: oracledb.BIND_OUT, type: oracledb.CURSOR },
-                },
-                { outFormat: oracledb.OUT_FORMAT_OBJECT },
-            );
-            const resultSet = result.outBinds.result;
-            const rows = await resultSet.getRow();
-            await resultSet.close();
-            return rows;
-        } catch (error) {
-            console.error('Error fetching Twi 50 data:', error);
-            throw new InternalServerErrorException('Failed to fetch Twi 50 data.');
-        } finally {
-            await this.dbService.closeConnection(hrAdminDataSource, conn);
-        }
+                const empno = String(body.empno ?? '').trim();
+                const index = rows.findIndex(
+                    (r) =>
+                        String(r.TWIEMPCOD ?? '').trim() === empno ||
+                        String(r.SEMPNO ?? '').trim() === empno ||
+                        String(r.EMPNO ?? '').trim() === empno,
+                );
+                if (index === -1) return null;
+
+                const row = rows[index];
+                return {
+                    ...this.dbService.decryptRowFields(row, TWI_ENCRYPTED_FIELDS, passcode),
+                    SEQ_NO: index + 1,
+                    EMPCOD: row.TWIEMPCOD,
+                    EMPNMT: `${row.SEMPPRT ?? ''}${row.STNAME ?? ''}`,
+                };
+            },
+            [TAXVERIFY],
+        );
     }
 
     async adjust(credentials: any, body: any) {
-        let hrAdminDataSource: DataSource;
-        let conn: oracledb.Connection;
-        try {
-            const connection = await this.dbService.createConnection(credentials);
-            hrAdminDataSource = connection.hrAdminDataSource;
-            conn = connection.conn;
-
-            // Add your query logic here
+        return this.dbService.withConnection(credentials, async ({ conn }) => {
             const { user } = await this.dbService.getHrAdminCredentials(credentials);
-            const result = await conn.execute(
+            return conn!.execute(
                 `UPDATE MHEPAYTWI
                 SET TWIADDINCOME = :income, TWIADDTAX= :tax, TWIADDUSER = :admin, TWIADDUPDATE = SYSDATE
                 WHERE TWIEMPCOD = :empno AND TWIYEAR = :year`,
@@ -137,14 +145,7 @@ export class TwidocService {
                     autoCommit: true,
                 },
             );
-            return result;
-            //   return null;
-        } catch (error) {
-            console.error('Error fetching Twi 50 data:', error);
-            throw new InternalServerErrorException('Failed to fetch Twi 50 data.');
-        } finally {
-            await this.dbService.closeConnection(hrAdminDataSource, conn);
-        }
+        });
     }
 
     async createFile(data: any) {
@@ -218,12 +219,12 @@ export class TwidocService {
         const month = data.TWIEND == 13 ? 12 : data.TWIEND;
         const lastmonth = dayjs().month(month - 1).format('MMM');
         const periodText = data.TWIEND == 1 ? `ม.ค.` : `ม.ค. - ${lastmonth}`;
-        writeLineBox({...lineOption, text: data.SEQ_NO.toString(), boxX: 505, boxY: 50, boxWidth: 50, boxHeight: 10, align: 'center'});
-        writeLineBox({...lineOption, text: `${data.SEMPPRT}${data.STNAME}`, boxX: 60, boxY: 163, boxWidth: 200, boxHeight: 15, align: 'left'});
+        writeLineBox({...lineOption, text: (data.SEQ_NO ?? '').toString(), boxX: 505, boxY: 50, boxWidth: 50, boxHeight: 10, align: 'center'});
+        writeLineBox({...lineOption, text: `${data.SEMPPRT ?? ''}${data.STNAME ?? ''}`, boxX: 60, boxY: 163, boxWidth: 200, boxHeight: 15, align: 'left'});
         writeLineBox({...lineOption, text: this.formatPNID(data.TWIEMPTAX), boxX: 450, boxY: 148, boxWidth: 120, boxHeight: 15, align: 'left'});
         writeLineBox({...lineOption, text: this.formatPNID(data.TWIEMPTAX), boxX: 450, boxY: 165, boxWidth: 120, boxHeight: 15, align: 'left'});
         writeLineBox({...lineOption, text: data.EMPADDR, boxX: 60, boxY: 195, boxWidth: 400, boxHeight: 15, align: 'left'});
-        writeLineBox({...lineOption, text: data.SEQ_NO.toString(), boxX: 70, boxY: 222, boxWidth: 60, boxHeight: 15, align: 'center'});
+        writeLineBox({...lineOption, text: (data.SEQ_NO ?? '').toString(), boxX: 70, boxY: 222, boxWidth: 60, boxHeight: 15, align: 'center'});
         writeLineBox({...lineOption, text: periodText, boxX: 365, boxY: 293, boxWidth: 65, boxHeight: 10, align: 'center'});
         writeLineBox({...lineOption, text: (data.TWIYEAR+543).toString(), boxX: 365, boxY: 303, boxWidth: 65, boxHeight: 10, align: 'center'});
         writeLineBox({...lineOption, text: digitsNumber(data.TWIINCOME,2), boxX: 432, boxY: 293, boxWidth: 64, boxHeight: 10, align: 'right'});

@@ -1,5 +1,5 @@
 import { IsString, IsNumber, IsDate, ValidateNested, IsOptional } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { PickType } from '@nestjs/swagger';
 import { CreateFormDto } from 'src/webform/form/dto/create-form.dto';
 
@@ -149,4 +149,13 @@ export class CreateIsDevDto extends PickType(CreateFormDto, [
     @ValidateNested()
     @Type(() => CreateInvestDto)
     invest?: CreateInvestDto[];
+
+    @IsOptional()
+    @Transform(({ value }) => {
+        if (value === undefined || value === null || value === '') return undefined;
+        const arr = Array.isArray(value) ? value : [value];
+        return arr.map((v) => Number(v)).filter((n) => Number.isFinite(n));
+    })
+    @IsNumber({}, { each: true })
+    DELETE_FILES?: number[];
 }

@@ -87,7 +87,9 @@ export class MasterkeyController {
         //     throw new UnauthorizedException('You nave no authorization');
 
         const isValid = await this.keys.verify(users, body.pin);
-        if (!isValid) throw new UnauthorizedException('You nave no authorization');
+        if (!isValid || !isValid.status || !isValid.token) {
+            throw new UnauthorizedException('You nave no authorization');
+        }
 
         return await this.keys.updateMasterKey(isValid.token, users, body.newpin);
     }
@@ -108,6 +110,32 @@ export class MasterkeyController {
     @UseGuards(AuthGuard('key'))
     async delete(@Request() req, @Body() body: { empno: string }) {
         return await this.keys.deleteMasterKey(req.user.user, body.empno);
+    }
+
+    @Post('system')
+    @UseGuards(AuthGuard('jwt'))
+    async createSystem(
+        @Request() req,
+        @Body()
+        body: {
+            admin: string;
+            password: string;
+            pincode: string;
+            pdfkey: string;
+            pin?: string;
+            role?: string;
+        },
+    ) {
+        return await this.keys.createSystemMasterKey(req.user.user, body);
+    }
+
+    @Post('system-password')
+    @UseGuards(AuthGuard('key'))
+    async updateSystemPassword(
+        @Request() req,
+        @Body() body: { password: string; admin?: string },
+    ) {
+        return await this.keys.updateSystemDbPassword(req.user, body);
     }
 
     @Post('forgot')

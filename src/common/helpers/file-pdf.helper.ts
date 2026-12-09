@@ -27,14 +27,15 @@ export async function writeLineBox(opt) {
         });
     }
 
-    const textWidth = fontstyle.widthOfTextAtSize(opt.text, opt.fontsize);
+    const text = opt.text !== null && opt.text !== undefined ? String(opt.text) : '';
+    const textWidth = fontstyle.widthOfTextAtSize(text, opt.fontsize);
     let xPos = opt.boxX;
     if (opt.align === 'center') xPos = opt.boxX + (opt.boxWidth - textWidth) / 2;
     else if (opt.align === 'right') xPos = opt.boxX + opt.boxWidth - textWidth;
 
     const yPos = yTop - (opt.boxHeight - fontHeight) / 2 - fontHeight + 4;
     // วาดข้อความ
-    opt.pdfpage.drawText(opt.text, {
+    opt.pdfpage.drawText(text, {
         x: xPos,
         y: yPos,
         size: opt.fontsize,

@@ -2,8 +2,8 @@ import { Controller, UseGuards, Post, Body } from '@nestjs/common';
 import { ApiKeyGuard } from '../../auth/job.strategy';
 import { TwidocService } from './twidoc.service';
 import { MasterkeyService } from '../masterkey/masterkey.service';
-import { Masterkey } from '../masterkey/entities/masterkey.entity';
-import { DatabaseService } from '../shared/database.service';
+import { Masterkey } from '../../common/Entities/hradmin/table/MASTERKEY.entity';
+import { DatabaseService } from '../masterkey/database.service';
 
 @Controller('hradmin/job/twi')
 @UseGuards(ApiKeyGuard)

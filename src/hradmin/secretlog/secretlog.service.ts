@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Secretlog } from './entities/doc.entity';
+import { Secretlog } from '../../common/Entities/hradmin/table/SECRETLOG.entity';
 import { createDocDto } from './dto/create.dto';
 
 @Injectable()

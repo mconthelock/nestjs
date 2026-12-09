@@ -3,7 +3,7 @@ import { Response } from 'express';
 import { PromoteService } from './promote.service';
 import { AuthGuard } from '@nestjs/passport';
 import { MasterkeyService } from '../masterkey/masterkey.service';
-import { DatabaseService } from '../shared/database.service';
+import { DatabaseService } from '../masterkey/database.service';
 
 @Controller('hradmin/promote')
 export class PromoteController {

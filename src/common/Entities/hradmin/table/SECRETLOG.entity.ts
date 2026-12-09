@@ -1,6 +1,10 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-@Entity('SECRETLOG')
+@Entity({
+    name: 'SECRETLOG',
+    schema: process.env.STATE == 'development' ? 'HRADMINTS' : 'HRADMIN',
+    database: 'hradmin',
+})
 export class Secretlog {
     @PrimaryColumn({ default: () => new Date() })
     LOGDATE: Date;

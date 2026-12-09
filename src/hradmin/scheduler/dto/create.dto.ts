@@ -1,6 +1,5 @@
 import { Type } from 'class-transformer';
 import { IsDate, IsNumber, IsOptional, IsString } from 'class-validator';
-import { Column } from 'typeorm';
 
 export class createSchdDto {
     @Type(() => Date)
@@ -29,18 +28,15 @@ export class createSchdDto {
     @IsOptional()
     CREATEAT: Date;
 
-    @Column()
     @IsString()
     @IsOptional()
     CREATEBY: string;
 
-    @Column()
     @Type(() => Date)
     @IsDate()
     @IsOptional()
     UPDATEAT: Date;
 
-    @Column()
     @IsString()
     @IsOptional()
     UPDATEBY: string;

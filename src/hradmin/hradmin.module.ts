@@ -7,6 +7,13 @@ import { SchedulerModule } from './scheduler/scheduler.module';
 import { VoiceModule } from './voice/voice.module';
 
 @Module({
-    imports: [MasterkeyModule, TwidocModule, PromoteModule, SecretlogModule, SchedulerModule, VoiceModule],
+    imports: [
+        MasterkeyModule,
+        TwidocModule,
+        PromoteModule,
+        SecretlogModule,
+        SchedulerModule,
+        VoiceModule,
+    ],
 })
 export class HradminModule {}

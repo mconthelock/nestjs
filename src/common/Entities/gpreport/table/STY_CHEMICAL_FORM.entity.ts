@@ -179,6 +179,18 @@ export class STY_CHEMICAL_FORM {
     @Column()
     REASON_CANCEL?: string;
 
+    @Column()
+    PACKING_UNIT?: string;
+
+    @Column()
+    PACKING_MATERIAL?: string;
+
+    @Column()
+    PACKING_TYPE?: string;
+
+    @Column()
+    PACKING_TYPE_OTHER?: string;
+
     @OneToOne(() => FORM)
     @JoinColumn({ name: 'NFRMNO', referencedColumnName: 'NFRMNO' })
     @JoinColumn({ name: 'VORGNO', referencedColumnName: 'VORGNO' })

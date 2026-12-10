@@ -8,17 +8,42 @@ import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 import { SEQUENCEORG } from 'src/common/Entities/webform/table/SEQUENCEORG.entity';
 
 import { FormRepository } from '../repository/form.repository';
+import { FormService } from './form.service';
+import { StyFilesService } from 'src/gpreport/sty-files/sty-files.service';
+import { StyFormFilesRepository } from 'src/gpreport/sty-form-files/sty-form-files.repository';
+import { FormCreateService } from 'src/webform/form/create-form.service';
+import { FormmstService } from 'src/webform/formmst/formmst.service';
+import { RevRepository } from '../repository/rev.repository';
+import { DeleteFlowStepService } from 'src/webform/flow/delete-flow-step.service';
+import { deleteFile } from 'src/common/utils/files.utils';
 
 @Injectable()
-export class ApproveService {
+export class ApproveService extends FormService {
     constructor(
-        private readonly flowService: FlowService,
+        protected readonly fileService: StyFilesService,
+        protected readonly linkRepo: StyFormFilesRepository,
+        protected readonly createFormService: FormCreateService,
+        protected readonly formmstService: FormmstService,
+        protected readonly repo: FormRepository,
+        protected readonly revRepo: RevRepository,
+        protected readonly deleteFlowService: DeleteFlowStepService,
+        protected readonly flowService: FlowService,
         private readonly seqOrgService: SequenceOrgService,
         private readonly doactionService: DoactionFlowService,
-        private readonly repo: FormRepository,
-    ) {}
+    ) {
+        super(
+            fileService,
+            linkRepo,
+            createFormService,
+            formmstService,
+            repo,
+            revRepo,
+            deleteFlowService,
+            flowService,
+        );
+    }
 
-    async approve(dto: ApproveDto, ip: string) {
+    async approve(dto: ApproveDto, files: Express.Multer.File[], ip: string) {
         try {
             const {
                 NFRMNO,
@@ -47,6 +72,9 @@ export class ApproveService {
                         EFC_RESULT: dto.EFC_RESULT,
                         EFC_WASTE: dto.EFC_WASTE,
                     });
+                    break;
+                case '04':
+                    await this.bp(form, dto, files);
                     break;
                 default:
                     break;
@@ -134,6 +162,59 @@ export class ApproveService {
                 },
                 VAPVNO: sem,
             });
+        }
+    }
+
+    /**
+     * @author Sutthipong Tangmongkhoncharoen(24008)
+     * @since 2026-12-10
+     * @description บันทึกข้อมูลการอนุมัติของ BP และจัดการไฟล์ที่เกี่ยวข้อง
+     */
+    private async bp(
+        form: FormDto,
+        dto: ApproveDto,
+        files: Express.Multer.File[],
+    ) {
+        let movedTargets: string[] = [];
+        try {
+            await this.repo.create({
+                ...form,
+                PUR_CODE: dto.PUR_CODE,
+                PUR_INCHARGE: dto.PUR_INCHARGE,
+                PRODUCT_CODE: dto.PRODUCT_CODE,
+                VENDOR: dto.VENDOR,
+                VENDOR_NAME: dto.VENDOR_NAME,
+                VENDOR_TAX_NO: dto.VENDOR_TAX_NO,
+                VENDOR_ADDRESS: dto.VENDOR_ADDRESS,
+                PACKING_UNIT: dto.PACKING_UNIT,
+                PACKING_MATERIAL: dto.PACKING_MATERIAL,
+                PACKING_TYPE: dto.PACKING_TYPE,
+                PACKING_TYPE_OTHER: dto.PACKING_TYPE_OTHER || null,
+            });
+
+             // ลบไฟล์ที่ถูกระบุใน DELETE_FILES
+            if (dto.DELETE_FILES && dto.DELETE_FILES.length > 0) {
+                await this.fileService.disable(
+                    dto.DELETE_FILES,
+                    dto.EMPNO,
+                );
+                await this.linkRepo.deleteByFileId(dto.DELETE_FILES);
+            }
+
+            // บันทึกไฟล์
+            if (files && files.length > 0) {
+                movedTargets = await this.handleFiles({
+                    files,
+                    dto,
+                    form,
+                });
+            }
+        } catch (error) {
+            await Promise.allSettled([
+                ...movedTargets.map((p) => deleteFile(p)), // - ลบไฟล์ที่ "ปลายทาง" ทั้งหมดที่ย้ายสำเร็จไปแล้ว (กัน orphan file)
+                ...files.map((f) => deleteFile(f.path)), // - ลบไฟล์ใน tmp ที่ยังไม่ได้ย้าย (กันค้าง)
+            ]);
+            throw error;
         }
     }
 }

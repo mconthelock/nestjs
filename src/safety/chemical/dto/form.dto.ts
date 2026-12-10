@@ -152,4 +152,74 @@ export class ApproveDto extends doactionFlowDto {
     EFC_REASON: string;
 
     // bp
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PUR_CODE: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PUR_INCHARGE: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PRODUCT_CODE: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    VENDOR: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    VENDOR_NAME: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    VENDOR_TAX_NO: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    VENDOR_ADDRESS: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PACKING_UNIT: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PACKING_MATERIAL: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PACKING_TYPE: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '04' && o.PACKING_TYPE === 'other')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PACKING_TYPE_OTHER: string;
+
+    @IsOptional()
+    @IsNumber({}, { each: true })
+    @Type(() => Number)
+    DELETE_FILES?: number[];
 }

@@ -13,4 +13,15 @@ export class StyFormFilesRepository extends BaseRepository {
     create(data: STY_FORM_FILES) {
         return this.getRepository(STY_FORM_FILES).save(data);
     }
+
+    deleteByFileId(fileId: number | number[]) {
+        if (Array.isArray(fileId)) {
+            return this.getRepository(STY_FORM_FILES).delete({
+                FILE_ID: In(fileId),
+            });
+        }
+        return this.getRepository(STY_FORM_FILES).delete({
+            FILE_ID: fileId,
+        });
+    }
 }

@@ -718,24 +718,47 @@ export class VpsRepository extends BaseRepository {
     async checkQtyPrintBlock(order: string, block: string) {
         return this.wk.query(
             `
-            SELECT ORDER_NO, PACKING_NO, PRINT_QTY, PRINTDATE
+            SELECT plvo.ORDER_NO, plvo.PACKING_NO, plvo.PRINT_QTY, plvo.PRINTDATE, plvo.SOURCE_TABLE
             FROM (
                 SELECT
                     ORDER_NO,
                     PACKING_NO,
                     PRINT_QTY,
                     PRINTDATE,
+                    SOURCE_TABLE,
                     ROW_NUMBER() OVER (
-                        PARTITION BY ORDER_NO,PACKING_NO
-                        ORDER BY PRINTDATE DESC
+                        PARTITION BY ORDER_NO, PACKING_NO
+                        ORDER BY PRIORITY ASC, PRINTDATE DESC
                     ) AS RN
-                FROM WORKLOAD.PRINT_LOG_VPS_OTHER
-                WHERE ORDER_NO IN (:1)
+                FROM (
+                    SELECT
+                        ORDER_NO,
+                        PACKING_NO,
+                        PRINT_QTY,
+                        PRINTDATE,
+                        'PRINT_LOG_VPS_OTHER' AS SOURCE_TABLE,
+                        1 AS PRIORITY
+                    FROM WORKLOAD.PRINT_LOG_VPS_OTHER
+                    WHERE ORDER_NO IN (:1)
+                    UNION ALL
+                    SELECT
+                        ORDER_NO,
+                        PACKING_NO,
+                        TO_NUMBER(QUANTITY) AS PRINT_QTY,
+                        DATE_PRINT AS PRINTDATE,
+                        'PRINT_HISTORY' AS SOURCE_TABLE,
+                        2 AS PRIORITY
+                    FROM WORKLOAD.PRINT_HISTORY
+                    WHERE ORDER_NO IN (:2)
+                ) src
             ) plvo
-            JOIN WORKLOAD.AMECORDERS_PACKNO ap ON plvo.ORDER_NO = ap.ORDERNO AND plvo.PACKING_NO = ap.PACKNO  AND BLOCK_PACKING = :2
-            WHERE RN = 1
-            ORDER BY PACKING_NO ASC`,
-            [order, block],
+            JOIN WORKLOAD.AMECORDERS_PACKNO ap
+                ON plvo.ORDER_NO = ap.ORDERNO
+                AND plvo.PACKING_NO = ap.PACKNO
+                AND ap.BLOCK_PACKING = :3
+            WHERE plvo.RN = 1
+            ORDER BY plvo.PACKING_NO ASC`,
+            [order, order, block],
         );
     }
 

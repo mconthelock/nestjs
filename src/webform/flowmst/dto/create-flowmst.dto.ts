@@ -19,7 +19,8 @@ export class CreateFlowmstDto {
     CSTEPNEXTNO: string;
 
     @IsString()
-    VPOSNO: string;
+    @IsOptional()
+    VPOSNO?: string;
 
     @IsString()
     VAPVNO: string;

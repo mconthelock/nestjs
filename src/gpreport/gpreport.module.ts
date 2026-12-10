@@ -24,6 +24,7 @@ import { ExpatModule } from './expat/expat.module';
 import { DiligentModule } from './diligent/diligent.module';
 import { ReportPermissionModule } from './report-permission/report-permission.module';
 import { BeneficiaryModule } from './beneficiary/beneficiary.module';
+import { ContractModule } from './contract/contract.module';
 
 @Module({
     imports: [
@@ -53,6 +54,7 @@ import { BeneficiaryModule } from './beneficiary/beneficiary.module';
         DiligentModule,
         ReportPermissionModule,
         BeneficiaryModule,
+        ContractModule,
     ],
 })
 export class gpreportModule {}

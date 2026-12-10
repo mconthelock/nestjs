@@ -4,6 +4,11 @@ import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource } from 'typeorm';
 import { LOSS_TARGET_MASTER } from 'src/common/Entities/escs/table/LOSS_TARGET_MASTER.entity';
 import { SaveQcTargetDto } from './dto/save-qc-target.dto';
+import { GetRejectNoDto } from './dto/get-reject-no.dto';
+import { GetRejectDetailDto } from './dto/get-reject-detail.dto';
+import { GetDailyDetailDto } from './dto/get-daily-detail.dto';
+import { PIN_LAYOUT } from 'src/common/Entities/escs/table/PIN_LAYOUT.entity';
+import { SavePinLayoutDto } from './dto/save-pin-layout.dto';
 
 @Injectable()
 export class QcTargetRepository extends BaseRepository {
@@ -27,10 +32,83 @@ export class QcTargetRepository extends BaseRepository {
         return this.getRepository(LOSS_TARGET_MASTER).delete({ ID: id });
     }
 
-    getPinLayout(){
-        return this.manager.query(`
+    getPinLayout() {
+        return this.getRepository(PIN_LAYOUT).find();
+    }
+
+    // save() จะเช็ค NAME ก่อน: มีอยู่แล้ว = UPDATE, ยังไม่มี = INSERT
+    savePinLayout(dto: SavePinLayoutDto) {
+        return this.getRepository(PIN_LAYOUT).save(dto);
+    }
+
+    deletePinLayout(name: string) {
+        return this.getRepository(PIN_LAYOUT).delete({ NAME: name });
+    }
+
+    // period = เดือน 4 ของปีตั้งต้น ถึง เดือน 3 ของปีถัดไป
+    // ถ้าไม่ส่ง year มา จะใช้ period ของวันปัจจุบัน (ม.ค.-มี.ค. นับเป็นปีก่อนหน้า)
+    private getPeriodRange(year?: number): [string, string] {
+        const now = new Date();
+        const y = year ?? (now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1);
+        return [`${y}-04`, `${y + 1}-03`];
+    }
+
+    getRejectNo(dto: GetRejectNoDto) {
+        return this.manager.query(
+            `
+            SELECT SEC, RES_SECCODE, COUNT(*) AS TOTAL_CASE, SUM(QTY) AS TOTAL_QTY, SUM(SLOSS) AS TOTAL_LOSS, TO_CHAR(DREQDATE, 'YYYY-MM') AS PERIOD
+            FROM WEBFORM.VIEW_RN_REPORT
+            WHERE TO_CHAR(DREQDATE, 'YYYY-MM') BETWEEN :1 AND :2
+            AND STATUS != 'R'
+            AND WASTE LIKE '%Scrap%'
+            GROUP BY SEC, TO_CHAR(DREQDATE, 'YYYY-MM'), RES_SECCODE
+            ORDER BY MAX(DREQDATE) DESC
+        `,
+            this.getPeriodRange(dto.year),
+        );
+    }
+
+    getRejectDetail(dto: GetRejectDetailDto) {
+        return this.manager.query(
+            `
             SELECT *
-            FROM ESCCHKSHT.PIN_LAYOUT
-        `);
+            FROM WEBFORM.VIEW_RN_REPORT
+            WHERE TO_CHAR(DREQDATE, 'YYYY-MM') BETWEEN :1 AND :2
+            AND STATUS != 'R'
+            AND WASTE LIKE '%Scrap%'
+            AND RES_SECCODE = :3
+            ORDER BY DREQDATE DESC
+        `,
+            [...this.getPeriodRange(dto.year), dto.resSecCode],
+        );
+    }
+
+    getDailyDetail(dto: GetDailyDetailDto) {
+        return this.manager.query(
+            `
+            SELECT *
+            FROM WEBFORM.VIEW_EDR_REPORT
+            WHERE TO_CHAR(DREQDATE, 'YYYY-MM') BETWEEN :1 AND :2
+            AND CST != 3
+            AND SSECCODE = :3
+            ORDER BY DREQDATE DESC
+        `,
+            [...this.getPeriodRange(dto.year), dto.sSecCode],
+        );
+    }
+
+    getDailyNo(dto: GetRejectNoDto) {
+        // ISSUE_DATE ใน view เป็น string 'DD/MM/YYYY'
+        return this.manager.query(
+            `
+            SELECT TO_CHAR(TO_DATE(ISSUE_DATE, 'DD/MM/YYYY'), 'YYYY-MM') AS PERIOD, SSEC, SUM(QTY) AS TOTAL_QTY
+            FROM WEBFORM.VIEW_EDR_REPORT
+            WHERE TO_CHAR(TO_DATE(ISSUE_DATE, 'DD/MM/YYYY'), 'YYYY-MM') BETWEEN :1 AND :2
+            AND CST != 3
+            GROUP BY TO_CHAR(TO_DATE(ISSUE_DATE, 'DD/MM/YYYY'), 'YYYY-MM'), SSEC
+            ORDER BY PERIOD
+        `,
+            this.getPeriodRange(dto.year),
+        );
     }
 }

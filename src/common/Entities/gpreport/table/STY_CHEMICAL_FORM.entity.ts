@@ -11,6 +11,7 @@ import {
 import { FORM } from '../../webform/table/FORM.entity';
 import { STY_CHEMICAL } from './STY_CHEMICAL.entity';
 import { STY_FILES } from './STY_FILES.entity';
+import { STY_TYPE } from './STY_TYPE.entity';
 
 @Entity({ name: 'STY_CHEMICAL_FORM', schema: 'GPREPORT' })
 export class STY_CHEMICAL_FORM {
@@ -202,6 +203,26 @@ export class STY_CHEMICAL_FORM {
     @OneToOne(() => STY_CHEMICAL)
     @JoinColumn({ name: 'AMEC_SDS_ID', referencedColumnName: 'AMEC_SDS_ID' })
     MASTER?: STY_CHEMICAL;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'PACKING_UNIT', referencedColumnName: 'TYPE_ID' })
+    PACKING_UNIT_DETAIL?: STY_TYPE;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'PACKING_MATERIAL', referencedColumnName: 'TYPE_ID' })
+    PACKING_MATERIAL_DETAIL?: STY_TYPE;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'PACKING_TYPE', referencedColumnName: 'TYPE_ID' })
+    PACKING_TYPE_DETAIL?: STY_TYPE;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'CLASS', referencedColumnName: 'TYPE_ID' })
+    CLASS_DETAIL?: STY_TYPE;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'CARCINOGENS_TYPE', referencedColumnName: 'TYPE_ID' })
+    CARCINOGENS_TYPE_DETAIL?: STY_TYPE;
 
     // ความสัมพันธ์กับไฟล์ที่เกี่ยวข้องกับสารเคมี
     @ManyToMany(() => STY_FILES)

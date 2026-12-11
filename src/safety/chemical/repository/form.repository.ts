@@ -21,6 +21,11 @@ export class FormRepository extends BaseRepository {
             relations: {
                 MASTER: true,
                 FILES: true,
+                PACKING_UNIT_DETAIL: true,
+                PACKING_MATERIAL_DETAIL: true,
+                PACKING_TYPE_DETAIL: true,
+                CLASS_DETAIL: true,
+                CARCINOGENS_TYPE_DETAIL: true,
             },
         });
     }

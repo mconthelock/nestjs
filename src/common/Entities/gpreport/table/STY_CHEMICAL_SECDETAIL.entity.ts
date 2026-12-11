@@ -96,6 +96,18 @@ export class STY_CHEMICAL_SECDETAIL {
     @Column()
     CARCINOGENS_TYPE: number;
 
+    @Column()
+    PACKING_UNIT?: string;
+
+    @Column()
+    PACKING_MATERIAL?: string;
+
+    @Column()
+    PACKING_TYPE?: string;
+
+    @Column()
+    PACKING_TYPE_OTHER?: string;
+
     @OneToOne(() => STY_TYPE)
     @JoinColumn({ name: 'CARCINOGENS_TYPE', referencedColumnName: 'TYPE_ID' })
     SWCARCINOGENS_TYPE?: string;

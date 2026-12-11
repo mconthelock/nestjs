@@ -28,6 +28,7 @@ export class FormService {
 
     protected fieldname: Partial<Record<string, string>> = {
         SDS_FILE_ORIGIN: 'CHM_F_ORI',
+        SDS_FILE_TRANS: 'CHM_F_TRANS',
         CHEMICAL_IMAGE: 'CHM_IMAGE',
         LAYOUT_FILE: 'CHM_F_LAYOUT',
     };

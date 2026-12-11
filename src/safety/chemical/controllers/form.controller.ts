@@ -9,7 +9,10 @@ import {
 import { FormService } from '../services/form.service';
 import { ModifyService } from '../services/modify.service';
 import { Request } from 'express';
-import { UseTransaction } from 'src/common/decorator/transaction.decorator';
+import {
+    UseForceTransaction,
+    UseTransaction,
+} from 'src/common/decorator/transaction.decorator';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 import { getClientIP } from 'src/common/utils/ip.utils';
 import {
@@ -30,7 +33,8 @@ export class FormController {
     ) {}
 
     @Post()
-    @UseTransaction('gpreportConnection')
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     create(
         @Body() dto: CreateFormDto,
@@ -41,14 +45,16 @@ export class FormController {
     }
 
     @Post('modify')
-    @UseTransaction('gpreportConnection')
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     update(@Body() dto: ModifyDto, @Req() req: Request) {
         return this.modifyService.modify(dto, getClientIP(req));
     }
 
     @Post('cancel')
-    @UseTransaction('gpreportConnection')
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     cancel(@Body() dto: CancelDto, @Req() req: Request) {
         return this.modifyService.cancel(dto, getClientIP(req));
@@ -60,7 +66,8 @@ export class FormController {
     }
 
     @Post('approve')
-    @UseTransaction('gpreportConnection')
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     approve(
         @Body() dto: ApproveDto,

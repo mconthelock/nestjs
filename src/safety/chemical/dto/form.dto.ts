@@ -4,7 +4,9 @@ import {
     IsNumber,
     IsOptional,
     IsString,
+    Max,
     MaxLength,
+    Min,
     ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
@@ -217,6 +219,118 @@ export class ApproveDto extends doactionFlowDto {
     @IsString()
     @Type(() => String)
     PACKING_TYPE_OTHER: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    LAW: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    HEALTH: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    BEI: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    ENVIRONMENT: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    EVM_PARAMETER: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    PPE: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @Transform(({ value }) => (Array.isArray(value) ? value.join('|') : value))
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    PPE_EQUIPMENT: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    SPECIAL_CONTROLLER: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @Transform(({ value }) => (Array.isArray(value) ? value.join('|') : value))
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    FIRE_EQUIPMENT: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    CLASS: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    HAZARDOUS: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    CARCINOGENS: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    CARCINOGENS_DETAIL: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    CARCINOGENS_TYPE: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    CAS_NO: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsString()
+    @Type(() => String)
+    SUBSTANCE_NAME: string;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Max(100)
+    @Min(0)
+    @Type(() => Number)
+    SUBSTANCE_WEIGHT: number;
+
+    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @IsNotEmpty()
+    @IsNumber()
+    @Type(() => Number)
+    SUBSTANCE_TYPE: number;
 
     @IsOptional()
     @IsNumber({}, { each: true })

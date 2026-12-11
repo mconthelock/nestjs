@@ -44,6 +44,7 @@ export class ApproveService extends FormService {
     }
 
     async approve(dto: ApproveDto, files: Express.Multer.File[], ip: string) {
+        let movedTargets: string[] = [];
         try {
             const {
                 NFRMNO,
@@ -74,10 +75,60 @@ export class ApproveService extends FormService {
                     });
                     break;
                 case '04':
-                    await this.bp(form, dto, files);
+                    await this.repo.create({
+                        ...form,
+                        PUR_CODE: dto.PUR_CODE,
+                        PUR_INCHARGE: dto.PUR_INCHARGE,
+                        PRODUCT_CODE: dto.PRODUCT_CODE,
+                        VENDOR: dto.VENDOR,
+                        VENDOR_NAME: dto.VENDOR_NAME,
+                        VENDOR_TAX_NO: dto.VENDOR_TAX_NO,
+                        VENDOR_ADDRESS: dto.VENDOR_ADDRESS,
+                        PACKING_UNIT: dto.PACKING_UNIT,
+                        PACKING_MATERIAL: dto.PACKING_MATERIAL,
+                        PACKING_TYPE: dto.PACKING_TYPE,
+                        PACKING_TYPE_OTHER: dto.PACKING_TYPE_OTHER || null,
+                    });
+                    break;
+                case '06':
+                    await this.repo.create({
+                        ...form,
+                        LAW: dto.LAW,
+                        HEALTH: dto.HEALTH,
+                        BEI: dto.BEI,
+                        ENVIRONMENT: dto.ENVIRONMENT,
+                        EVM_PARAMETER: dto.EVM_PARAMETER,
+                        PPE: dto.PPE,
+                        PPE_EQUIPMENT: dto.PPE_EQUIPMENT,
+                        SPECIAL_CONTROLLER: dto.SPECIAL_CONTROLLER,
+                        FIRE_EQUIPMENT: dto.FIRE_EQUIPMENT,
+                        CLASS: dto.CLASS,
+                        HAZARDOUS: dto.HAZARDOUS,
+                        CARCINOGENS: dto.CARCINOGENS,
+                        CAS_NO: dto.CAS_NO,
+                        SUBSTANCE_NAME: dto.SUBSTANCE_NAME,
+                        SUBSTANCE_WEIGHT: dto.SUBSTANCE_WEIGHT,
+                        SUBSTANCE_TYPE: dto.SUBSTANCE_TYPE,
+                        CARCINOGENS_DETAIL: dto.CARCINOGENS_DETAIL,
+                        CARCINOGENS_TYPE: dto.CARCINOGENS_TYPE,
+                    });
                     break;
                 default:
                     break;
+            }
+            // ลบไฟล์ที่ถูกระบุใน DELETE_FILES
+            if (dto.DELETE_FILES && dto.DELETE_FILES.length > 0) {
+                await this.fileService.disable(dto.DELETE_FILES, dto.EMPNO);
+                await this.linkRepo.deleteByFileId(dto.DELETE_FILES);
+            }
+
+            // บันทึกไฟล์
+            if (files && files.length > 0) {
+                movedTargets = await this.handleFiles({
+                    files,
+                    dto,
+                    form,
+                });
             }
             // action flow
             await this.doactionService.doAction(
@@ -95,6 +146,10 @@ export class ApproveService extends FormService {
                 message: 'Approval process completed successfully',
             };
         } catch (error) {
+            await Promise.allSettled([
+                ...movedTargets.map((p) => deleteFile(p)), // - ลบไฟล์ที่ "ปลายทาง" ทั้งหมดที่ย้ายสำเร็จไปแล้ว (กัน orphan file)
+                ...files.map((f) => deleteFile(f.path)), // - ลบไฟล์ใน tmp ที่ยังไม่ได้ย้าย (กันค้าง)
+            ]);
             throw error;
         }
     }
@@ -162,59 +217,6 @@ export class ApproveService extends FormService {
                 },
                 VAPVNO: sem,
             });
-        }
-    }
-
-    /**
-     * @author Sutthipong Tangmongkhoncharoen(24008)
-     * @since 2026-12-10
-     * @description บันทึกข้อมูลการอนุมัติของ BP และจัดการไฟล์ที่เกี่ยวข้อง
-     */
-    private async bp(
-        form: FormDto,
-        dto: ApproveDto,
-        files: Express.Multer.File[],
-    ) {
-        let movedTargets: string[] = [];
-        try {
-            await this.repo.create({
-                ...form,
-                PUR_CODE: dto.PUR_CODE,
-                PUR_INCHARGE: dto.PUR_INCHARGE,
-                PRODUCT_CODE: dto.PRODUCT_CODE,
-                VENDOR: dto.VENDOR,
-                VENDOR_NAME: dto.VENDOR_NAME,
-                VENDOR_TAX_NO: dto.VENDOR_TAX_NO,
-                VENDOR_ADDRESS: dto.VENDOR_ADDRESS,
-                PACKING_UNIT: dto.PACKING_UNIT,
-                PACKING_MATERIAL: dto.PACKING_MATERIAL,
-                PACKING_TYPE: dto.PACKING_TYPE,
-                PACKING_TYPE_OTHER: dto.PACKING_TYPE_OTHER || null,
-            });
-
-             // ลบไฟล์ที่ถูกระบุใน DELETE_FILES
-            if (dto.DELETE_FILES && dto.DELETE_FILES.length > 0) {
-                await this.fileService.disable(
-                    dto.DELETE_FILES,
-                    dto.EMPNO,
-                );
-                await this.linkRepo.deleteByFileId(dto.DELETE_FILES);
-            }
-
-            // บันทึกไฟล์
-            if (files && files.length > 0) {
-                movedTargets = await this.handleFiles({
-                    files,
-                    dto,
-                    form,
-                });
-            }
-        } catch (error) {
-            await Promise.allSettled([
-                ...movedTargets.map((p) => deleteFile(p)), // - ลบไฟล์ที่ "ปลายทาง" ทั้งหมดที่ย้ายสำเร็จไปแล้ว (กัน orphan file)
-                ...files.map((f) => deleteFile(f.path)), // - ลบไฟล์ใน tmp ที่ยังไม่ได้ย้าย (กันค้าง)
-            ]);
-            throw error;
         }
     }
 }

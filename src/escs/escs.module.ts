@@ -31,6 +31,7 @@ import { ChecksheetModule } from './checksheet/checksheet.module';
 import { GetOrderModule } from './get-order/get-order.module';
 import { MachineModule } from './machine/machine.module';
 import { MfgFeederModule } from './mfg-feeder/mfg-feeder.module';
+import { QcTargetModule } from './qc-target/qc-target.module';
 
 @Module({
     imports: [
@@ -66,6 +67,7 @@ import { MfgFeederModule } from './mfg-feeder/mfg-feeder.module';
         GetOrderModule,
         MachineModule,
         MfgFeederModule,
+        QcTargetModule,
     ],
 })
 export class ESCSModule {}

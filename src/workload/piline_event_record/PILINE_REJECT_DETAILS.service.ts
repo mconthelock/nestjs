@@ -46,8 +46,6 @@ export class PilineRejectDetailsService {
         ) {
             throw new BadRequestException('Parts and positive integer quantities are required');
         }
-        // Serializes MAX+1 with inserts, including writers in the existing ASP application.
-        await manager.query('LOCK TABLE WEBFORM.RNFRM IN EXCLUSIVE MODE NOWAIT');
         if (await manager.getRepository(RNFRM).existsBy(key)) {
             throw new ConflictException('Reject Notice details already exist for this form');
         }

@@ -9,7 +9,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OcrService } from './ocr.service';
 
-const ALLOWED_EXTENSIONS = /\.(pdf|jpe?g|png|webp|xlsx)$/i;
+const ALLOWED_EXTENSIONS = /\.(pdf|jpe?g|png|webp)$/i;
 
 @Controller('ocr')
 export class OcrController {
@@ -18,10 +18,11 @@ export class OcrController {
     /**
      * POST /ocr/extract
      * Form-Data:
-     *  - file: (Binary File)
+     *  - file: (Binary File - PDF / JPG / PNG / WEBP)
+     *  - docType (or doc_type): "po" | "invoice" | "do" | "customs"
      *  - mode: "document" | "photo" (optional, default "document")
-     *  - forceOcr: "true" | "false" (optional, default "false")
-     *  - includeDetails: "true" | "false" (optional, default "false")
+     *  - useGemini (or use_gemini): "true" | "false" (optional, default "true")
+     *  - includeRaw (or include_raw): "true" | "false" (optional, default "false")
      */
     @Post('extract')
     @UseInterceptors(
@@ -33,7 +34,7 @@ export class OcrController {
                 if (!ALLOWED_EXTENSIONS.test(file.originalname)) {
                     return cb(
                         new BadRequestException(
-                            'รองรับเฉพาะไฟล์ PDF, รูปภาพ (JPG/PNG/WEBP) และ Excel (XLSX) เท่านั้น',
+                            'รองรับเฉพาะไฟล์ PDF และรูปภาพ (JPG/PNG/WEBP) เท่านั้น',
                         ),
                         false,
                     );
@@ -44,14 +45,16 @@ export class OcrController {
     )
     async extractDocument(
         @UploadedFile() file: Express.Multer.File,
+        @Body('docType') docType: string,
         @Body('mode') mode?: string,
-        @Body('forceOcr') forceOcr?: string,
-        @Body('includeDetails') includeDetails?: string,
+        @Body('useGemini') useGemini?: string,
+        @Body('includeRaw') includeRaw?: string,
     ) {
-        return this.ocrService.extractDocument(file, {
+        return this.ocrService.extractWithTemplate(file, {
+            docType: docType,
             mode: mode === 'photo' ? 'photo' : 'document',
-            forceOcr: forceOcr === 'true',
-            includeDetails: includeDetails === 'true',
+            useGemini: useGemini == 'false' || useGemini === undefined ? false : true,
+            includeRaw: includeRaw == 'false' || includeRaw === undefined ? false : true,
         });
     }
 }

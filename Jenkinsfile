@@ -142,7 +142,7 @@ pipeline {
                     fi
                     npm run build
                 '''
-                sh "tar --exclude='*.d.ts' --exclude='*.js.map' -cf dist.tar dist/"
+                sh "tar --exclude='*.d.ts' --exclude='*.js.map' -cf dist.tar dist/ public/ocr/templates/"
                 script {
                     def duration = (System.currentTimeMillis() - env.START_TIME_BUILD.toLong()) / 1000
                     echo "✅ [END] Install & Build ใช้เวลาทั้งหมด: ${duration} วินาที"

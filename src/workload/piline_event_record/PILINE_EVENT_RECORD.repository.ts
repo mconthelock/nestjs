@@ -18,7 +18,8 @@ export class PilineEventRecordRepository extends PilineCrudRepository<PILINE_EVE
         super(ds, PILINE_EVENT_RECORD);
     }
 
-    async findAll(issueOnly = false) {
+    async findAll(issueOnly = false, selectedNumbers?: readonly string[]) {
+        if (selectedNumbers?.length === 0) return { status: true, data: [] };
         const query = this.getRepository(PILINE_EVENT_RECORD)
             .createQueryBuilder('event')
             .leftJoinAndMapOne('event.NG', PILINE_NG_RECORD, 'ng', 'ng.PILINE_NO = event.PILINE_NO')
@@ -33,6 +34,9 @@ export class PilineEventRecordRepository extends PilineCrudRepository<PILINE_EVE
                 isNg: '1',
                 active: 'ACTIVE',
             });
+        }
+        if (selectedNumbers) {
+            query.andWhere('event.PILINE_NO IN (:...selectedNumbers)', { selectedNumbers });
         }
         const records = (await query.getMany()) as (PILINE_EVENT_RECORD & {
             NG?: PILINE_NG_RECORD;

@@ -24,9 +24,7 @@ export class PilineIdtagService {
     }[]> {
         if (!order || !drawing) return [];
         if (this.workload.options.type !== 'oracle') {
-            throw new ServiceUnavailableException(
-                'Material Code requires the Oracle workload database link',
-            );
+            throw new ServiceUnavailableException('Material Code requires the Oracle workload database link',);
         }
         const escapeLike = (value: string) => value.replace(/[!%_]/g, (char) => '!' + char);
         const pattern = `%${escapeLike(order)}%${drawing.split(/\s+/).map(escapeLike).join('%')}%`;

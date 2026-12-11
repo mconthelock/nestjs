@@ -34,7 +34,8 @@ export class PilineRejectRequestService {
             throw new BadRequestException('กรุณากรอก Process NG และอธิบายปัญหา');
         if ([1, 2].includes(dto.WID) && !dto.NEED_NEW_PART)
             throw new BadRequestException('กรุณาเลือกต้องการ/ไม่ต้องการ Part ใหม่');
-        if (new Set(dto.PARTS.map((p) => p.PILINE_NO)).size !== dto.PARTS.length)
+        const selectedNumbers = dto.PARTS.map((part) => part.PILINE_NO);
+        if (new Set(selectedNumbers).size !== selectedNumbers.length)
             throw new BadRequestException('มีรายการ PI Line ซ้ำ');
         const [requester, inputer] = await Promise.all([
             this.users.findEmp(dto.REQUESTER),
@@ -59,10 +60,11 @@ export class PilineRejectRequestService {
         );
         if (related.some((row) => !row))
             throw new BadRequestException('แผนกที่เกี่ยวข้องไม่ถูกต้อง');
-        const source = (await this.records.findAll(true)).data;
+        const { data: source } = await this.records.findAll(true, selectedNumbers);
+        const recordsByNumber = new Map(source.map((record) => [record.PILINE_NO, record]));
         const parts: PilineRejectDetails['parts'] = [];
         for (const selected of dto.PARTS) {
-            const record = source.find((row) => row.PILINE_NO === selected.PILINE_NO);
+            const record = recordsByNumber.get(selected.PILINE_NO);
             if (!record?.ORDER_NO || !record.DRAWING)
                 throw new BadRequestException(
                     `รายการ ${selected.PILINE_NO} ไม่ใช่ NG/ACTIVE หรือไม่มี Order/Drawing`,

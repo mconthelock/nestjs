@@ -8,6 +8,7 @@ import { User as WebformUser } from 'src/common/Entities/webform/views/AMECUSERA
 import { SectionSubscriber } from '../subscriber/section.subscriber';
 import { UpdateChemicalSectionDto } from '../dto/update-chemical-section.dto';
 import { FindOneSectionDto, FindSectionDto } from '../dto/section.dto';
+import { CreateChemicalSectionDto } from '../dto/create-chemical-section.dto';
 
 @Injectable()
 export class SectionRepository extends BaseRepository {
@@ -127,6 +128,10 @@ export class SectionRepository extends BaseRepository {
         data: Omit<UpdateChemicalSectionDto, 'AMEC_SDS_ID' | 'OWNERCODE'>,
     ) {
         return this.getRepository(STY_CHEMICAL_SECTION).update(condition, data);
+    }
+
+    create(data: CreateChemicalSectionDto) {
+        return this.getRepository(STY_CHEMICAL_SECTION).save(data);
     }
 
     findOne(dto: FindOneSectionDto) {

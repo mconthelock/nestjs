@@ -98,6 +98,13 @@ export class RevRepository extends BaseRepository {
         );
     }
 
+    create(data: Partial<STY_CHEMICAL_REV> | Partial<STY_CHEMICAL_REV>[]) {
+        if (Array.isArray(data)) {
+            return this.getRepository(STY_CHEMICAL_REV).save(data);
+        }
+        return this.getRepository(STY_CHEMICAL_REV).save(data);
+    }
+
     getManagerApprove(ownerCode: string) {
         return this.getRepository(STY_CHEMICAL_REV)
             .createQueryBuilder('R')

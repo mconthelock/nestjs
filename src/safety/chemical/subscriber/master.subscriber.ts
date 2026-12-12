@@ -48,7 +48,12 @@ export class MasterSubscriber implements EntitySubscriberInterface<STY_CHEMICAL>
             await event.manager.update(
                 STY_CHEMICAL_REV,
                 { OWNERCODE: '999999' },
-                { REV: this.nextRevision(masterRev.REV) },
+                {
+                    REV: this.nextRevision(masterRev.REV),
+                    USER_UPDATE:
+                        event.entity.USER_UPDATE || event.entity.USER_CREATE,
+                    UPDATE_DATE: new Date(),
+                },
             );
 
             // เพิ่มค่า REV ของทุกแผนกที่ใช้สารเคมี ขึ้น 1
@@ -64,7 +69,13 @@ export class MasterSubscriber implements EntitySubscriberInterface<STY_CHEMICAL>
                     await event.manager.update(
                         STY_CHEMICAL_REV,
                         { OWNERCODE: sectionRev.OWNERCODE },
-                        { REV: this.nextRevision(sectionRev.REV) },
+                        {
+                            REV: this.nextRevision(sectionRev.REV),
+                            USER_UPDATE:
+                                event.entity.USER_UPDATE ||
+                                event.entity.USER_CREATE,
+                            UPDATE_DATE: new Date(),
+                        },
                     );
                 }
             }
@@ -102,7 +113,12 @@ export class MasterSubscriber implements EntitySubscriberInterface<STY_CHEMICAL>
             await event.manager.update(
                 STY_CHEMICAL_REV,
                 { OWNERCODE: '999999' },
-                { REV: this.nextRevision(masterRev.REV) },
+                {
+                    REV: this.nextRevision(masterRev.REV),
+                    USER_UPDATE:
+                        event.entity.USER_UPDATE || event.entity.USER_CREATE,
+                    UPDATE_DATE: new Date(),
+                },
             );
         }
     }

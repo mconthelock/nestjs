@@ -1,21 +1,35 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+
 import { ApproveDto } from '../dto/form.dto';
 import { FormDto } from 'src/webform/form/dto/form.dto';
-import { FlowService } from 'src/webform/flow/flow.service';
-import { SequenceOrgService } from 'src/webform/sequence-org/sequence-org.service';
-import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 
 import { SEQUENCEORG } from 'src/common/Entities/webform/table/SEQUENCEORG.entity';
+import { STY_CHEMICAL } from 'src/common/Entities/gpreport/table/STY_CHEMICAL.entity';
 
-import { FormRepository } from '../repository/form.repository';
-import { FormService } from './form.service';
-import { StyFilesService } from 'src/gpreport/sty-files/sty-files.service';
-import { StyFormFilesRepository } from 'src/gpreport/sty-form-files/sty-form-files.repository';
-import { FormCreateService } from 'src/webform/form/create-form.service';
-import { FormmstService } from 'src/webform/formmst/formmst.service';
 import { RevRepository } from '../repository/rev.repository';
+import { FileRepository } from '../repository/file.repository';
+import { FormRepository } from '../repository/form.repository';
+import { MasterRepository } from '../repository/master.repository';
+import { StyFormFilesRepository } from 'src/gpreport/sty-form-files/sty-form-files.repository';
+import { SectionRepository } from '../repository/section.repository';
+
+import { FormService } from './form.service';
+import { FlowService } from 'src/webform/flow/flow.service';
+import { FormmstService } from 'src/webform/formmst/formmst.service';
+import { StyFilesService } from 'src/gpreport/sty-files/sty-files.service';
+import { FormCreateService } from 'src/webform/form/create-form.service';
+import { SequenceOrgService } from 'src/webform/sequence-org/sequence-org.service';
+import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 import { DeleteFlowStepService } from 'src/webform/flow/delete-flow-step.service';
+
 import { deleteFile } from 'src/common/utils/files.utils';
+import { nextRevision } from 'src/common/utils/format.utils';
+import {
+    IdataUpdateForm,
+    IdataRunRevision,
+} from '../interface/approve.interface';
+import { StyTypeService } from 'src/gpreport/sty-type/sty-type.service';
+import { SectionDetailRepository } from '../repository/section-detail.repository';
 
 @Injectable()
 export class ApproveService extends FormService {
@@ -30,6 +44,11 @@ export class ApproveService extends FormService {
         protected readonly flowService: FlowService,
         private readonly seqOrgService: SequenceOrgService,
         private readonly doactionService: DoactionFlowService,
+        private readonly masterRepo: MasterRepository,
+        private readonly linkChemicalRepo: FileRepository,
+        private readonly typeService: StyTypeService,
+        private readonly sectionRepo: SectionRepository,
+        private readonly detailRepo: SectionDetailRepository,
     ) {
         super(
             fileService,
@@ -112,6 +131,9 @@ export class ApproveService extends FormService {
                         CARCINOGENS_DETAIL: dto.CARCINOGENS_DETAIL,
                         CARCINOGENS_TYPE: dto.CARCINOGENS_TYPE,
                     });
+                    break;
+                case '07':
+                    await this.lastApprove(form, dto);
                     break;
                 default:
                     break;
@@ -217,6 +239,148 @@ export class ApproveService extends FormService {
                 },
                 VAPVNO: sem,
             });
+        }
+    }
+
+    private async lastApprove(form: FormDto, dto: ApproveDto) {
+        try {
+            const data = await this.repo.findOneByForm(form);
+            if (!data) {
+                throw new NotFoundException('Form not found');
+            }
+            const today = new Date();
+            const ownerCode = data.OWNERCODE;
+            const dataUpdateForm: IdataUpdateForm = {
+                ...form,
+                AMEC_SDS_ID: data.AMEC_SDS_ID || null,
+                REVISION: data.MASTER ? nextRevision(data.MASTER.REV) : '*',
+                LAYOUT_FILE: data.LAYOUT.FILE_ID,
+            };
+            // หากเป็นสารเคมีใหม่และยังไม่มี AMEC_SDS_ID ให้สร้างเรคคอร์ดใหม่ใน STY_CHEMICAL
+            if (!data.AMEC_SDS_ID && data.NEW_CHEMICAL === 1) {
+                const master: STY_CHEMICAL = await this.masterRepo.create({
+                    RECEIVED_SDS_DATE: today,
+                    EFFECTIVE_DATE: today,
+                    PRODUCT_CODE: data.PRODUCT_CODE,
+                    CHEMICAL_NAME: data.CHEMICAL_NAME,
+                    VENDOR: data.VENDOR_NAME,
+                    PUR_INCHARGE: data.PUR_INCHARGE,
+                    UN_CLASS: data.CLASS,
+                    REV: '*',
+                    USER_CREATE: dto.EMPNO,
+                });
+                dataUpdateForm['AMEC_SDS_ID'] = master.AMEC_SDS_ID;
+            }
+
+            // หากมีไฟล์ยกเว้น LAYOUT_FILE ให้สร้างลิงก์ใน STY_CHEMICAL_FILES
+            for (const [key, value] of Object.entries(this.fieldname)) {
+                if (key === 'LAYOUT_FILE') continue;
+                if (data[key] && data[key].FILE_ID) {
+                    await this.linkChemicalRepo.create({
+                        AMEC_SDS_ID: dataUpdateForm.AMEC_SDS_ID,
+                        FILE_ID: data[key].FILE_ID,
+                    });
+                }
+            }
+            // run revision master Chemical
+            const dataRunRevision: IdataRunRevision = {
+                USER_APPROVE: dto.EMPNO,
+                APPROVE_DATE: today,
+                REV: '*',
+            };
+            const dataMaster = await this.revRepo.findOneByCode('999999');
+            const dataOwner = await this.revRepo.findOneByCode(ownerCode);
+            const typeSection = await this.typeService.findOneByCode('CMS');
+            if (!typeSection.status) {
+                throw new Error(`Missing type section for code: CMS`);
+            }
+            const dataUpdateRevision: IdataRunRevision[] = [
+                dataMaster,
+                dataOwner,
+            ].map((owner) => {
+                console.log(owner);
+                if (!owner) {
+                    return {
+                        ...dataRunRevision,
+                        OWNER: data.OWNER,
+                        OWNERCODE: ownerCode,
+                        TYPE: typeSection.data.TYPE_ID,
+                        USER_CREATE: dto.EMPNO,
+                    };
+                }
+                const revision = nextRevision(owner.REV);
+                return {
+                    ...owner,
+                    ...dataRunRevision,
+                    USER_UPDATE: dto.EMPNO,
+                    UPDATE_DATE: today,
+                    REV: revision,
+                };
+            });
+            // อัปเดต STY_CHEMICAL_FORM (Chemical form data)
+            const saveForm = await this.repo.create(dataUpdateForm);
+            // console.log(saveForm);
+
+            // อัปเดต STY_CHEMICAL_REV (Chemical section master)
+            const saveRevision = await this.revRepo.create(dataUpdateRevision);
+            // console.log(saveRevision);
+
+            // STY_CHEMICAL_SECTION (Chemical section data)
+            const saveSection = await this.sectionRepo.create({
+                OWNER: data.OWNER,
+                OWNERCODE: ownerCode,
+                AMEC_SDS_ID: dataUpdateForm.AMEC_SDS_ID,
+                RECEIVED_SDS_DATE: today,
+                USED_FOR: data.USED_FOR,
+                USED_AREA: data.USED_AREA,
+                KEEPING_POINT: data.KEEPING_POINT,
+                QTY: data.QTY,
+                REC4052: 1,
+                REC4054: 1,
+                USER_CREATE: dto.EMPNO,
+            });
+            // console.log(saveSection);
+
+            // STY_CHEMICAL_SECDETAIL (Chemical section detail)
+            const saveSecDetail = await this.detailRepo.create({
+                OWNER: data.OWNER,
+                OWNERCODE: ownerCode,
+                AMEC_SDS_ID: dataUpdateForm.AMEC_SDS_ID,
+                QUANTITY_KG: data.QUANTITY_KG,
+                QUANTITY_TYPE: data.QUANTITY_TYPE,
+                LAYOUT_FILE: data.LAYOUT_FILE,
+                LAW: data.LAW,
+                HEALTH: data.HEALTH,
+                BEI: data.BEI,
+                ENVIRONMENT: data.ENVIRONMENT,
+                EVM_PARAMETER: data.EVM_PARAMETER,
+                PPE: data.PPE,
+                PPE_EQUIPMENT: data.PPE_EQUIPMENT,
+                SPECIAL_CONTROLLER: data.SPECIAL_CONTROLLER,
+                FIRE_EQUIPMENT: data.FIRE_EQUIPMENT,
+                EFC_WASTE: data.EFC_WASTE,
+                EFC_RESULT: data.EFC_RESULT,
+                EFC_REASON: data.EFC_REASON,
+                PUR_CODE: data.PUR_CODE,
+                VENDOR: data.VENDOR,
+                VENDOR_ADDRESS: data.VENDOR_ADDRESS,
+                VENDOR_TAX_NO: data.VENDOR_TAX_NO,
+                HAZARDOUS: data.HAZARDOUS,
+                CAS_NO: data.CAS_NO,
+                SUBSTANCE_NAME: data.SUBSTANCE_NAME,
+                SUBSTANCE_WEIGHT: data.SUBSTANCE_WEIGHT,
+                SUBSTANCE_TYPE: data.SUBSTANCE_TYPE,
+                CARCINOGENS: data.CARCINOGENS,
+                CARCINOGENS_DETAIL: data.CARCINOGENS_DETAIL,
+                CARCINOGENS_TYPE: data.CARCINOGENS_TYPE,
+                PACKING_MATERIAL: data.PACKING_MATERIAL,
+                PACKING_TYPE: data.PACKING_TYPE,
+                PACKING_TYPE_OTHER: data.PACKING_TYPE_OTHER,
+                PACKING_UNIT: data.PACKING_UNIT
+            });
+            // console.log(saveSecDetail);
+        } catch (error) {
+            throw error;
         }
     }
 }

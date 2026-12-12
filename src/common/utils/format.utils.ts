@@ -43,6 +43,21 @@ export function alphabetToNumberRevision(revision: string): number {
 }
 
 /**
+ * @author Sutthipong Tangmongkhoncharoen (24008)
+ * @since 2026-12-11
+ * @description แปลง revision เป็นตัวอักษรถัดไป
+ * @param {string} revision
+ * @returns {string} ตัวอักษร revision ถัดไป
+ * @example
+ * nextRevision("A"); // returns "B"
+ * nextRevision("Z"); // returns "AA"
+ * nextRevision("*"); // returns "A"
+ */
+export function nextRevision(revision: string): string {
+    return numberToAlphabetRevision(alphabetToNumberRevision(revision) + 1);
+}
+
+/**
  * @author Sutthipong Tangmonkhoncharoen(24008)
  * @since 2026-06-15
  * @param {string} text รูปแบบที่รองรับคือ ขึ้นต้นด้วยตัวเลขตามด้วยตัวอักษร หรือเป็นตัวอักษรเพียงอย่างเดียว เช่น 2026041, 202604X, X, A, Y, B, Z, C
@@ -173,7 +188,9 @@ export function ordinalIndicator(
                 break;
         }
     }
-    const finalIndicator: string = upperCase ? indicator.toUpperCase() : indicator;
+    const finalIndicator: string = upperCase
+        ? indicator.toUpperCase()
+        : indicator;
     return (
         number +
         (supperScript ? `<sup>${finalIndicator}</sup>` : finalIndicator)

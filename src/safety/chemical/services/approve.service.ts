@@ -274,10 +274,25 @@ export class ApproveService extends FormService {
                 dataUpdateForm['AMEC_SDS_ID'] = master.AMEC_SDS_ID;
             }
 
-            // หากมีไฟล์ยกเว้น LAYOUT_FILE ให้สร้างลิงก์ใน STY_CHEMICAL_FILES
-            for (const [key, value] of Object.entries(this.fieldname)) {
-                if (key === 'LAYOUT_FILE') continue;
+            // เปลี่ยนสถานะไฟล์และสร้างลิงก์ใน STY_CHEMICAL_FILES
+            for (const key of ['IMAGES', 'ORIGINAL_SDS', 'TRANSLATE_SDS', 'LAYOUT']) {
+                if(key === 'LAYOUT' && data[key] && data[key].FILE_ID) {
+                    await this.fileService.enable(data[key].FILE_ID, dto.EMPNO);
+                    continue;
+                }
+                if(data[key] && Array.isArray(data[key])) {
+                    for (const file of data[key]) {
+                        if (file && file.FILE_ID) {
+                            await this.fileService.enable(file.FILE_ID, dto.EMPNO);
+                            await this.linkChemicalRepo.create({
+                                AMEC_SDS_ID: dataUpdateForm.AMEC_SDS_ID,
+                                FILE_ID: file.FILE_ID,
+                            });
+                        }
+                    }
+                }
                 if (data[key] && data[key].FILE_ID) {
+                    await this.fileService.enable(data[key].FILE_ID, dto.EMPNO);
                     await this.linkChemicalRepo.create({
                         AMEC_SDS_ID: dataUpdateForm.AMEC_SDS_ID,
                         FILE_ID: data[key].FILE_ID,
@@ -300,7 +315,6 @@ export class ApproveService extends FormService {
                 dataMaster,
                 dataOwner,
             ].map((owner) => {
-                console.log(owner);
                 if (!owner) {
                     return {
                         ...dataRunRevision,

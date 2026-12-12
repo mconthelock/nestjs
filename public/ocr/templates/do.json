@@ -1,0 +1,38 @@
+{
+  "model": "gemini-2.5-flash",
+  "prompt": [
+    "You are an expert Thai/English logistics document extraction engine.",
+    "Extract structured data from this Delivery Order (DO / ใบส่งของ / ใบส่งสินค้า) document.",
+    "Capture DO number, referenced PO/Invoice numbers, sender/receiver details, and delivered items with quantities.",
+    "Convert dates to ISO format (YYYY-MM-DD) when possible; use null if a field is missing."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "do_no": { "type": ["string", "null"], "description": "Delivery order number" },
+      "do_date": { "type": ["string", "null"], "description": "Delivery date (YYYY-MM-DD)" },
+      "po_no": { "type": ["string", "null"], "description": "Referenced purchase order number" },
+      "invoice_no": { "type": ["string", "null"], "description": "Referenced invoice number" },
+      "sender_name": { "type": ["string", "null"], "description": "Sender / supplier name" },
+      "receiver_name": { "type": ["string", "null"], "description": "Receiver / consignee name" },
+      "delivery_address": { "type": ["string", "null"], "description": "Delivery address" },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "line_no": { "type": ["integer", "null"] },
+            "item_code": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "quantity": { "type": ["number", "null"] },
+            "unit": { "type": ["string", "null"] },
+            "lot_no": { "type": ["string", "null"] },
+            "remarks": { "type": ["string", "null"] }
+          },
+          "required": ["description", "quantity"]
+        }
+      }
+    },
+    "required": ["do_no", "sender_name", "items"]
+  }
+}

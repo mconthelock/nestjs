@@ -1,0 +1,44 @@
+{
+  "model": "gemini-2.5-flash",
+  "prompt": [
+    "You are an expert Thai/English accounting document extraction engine.",
+    "Extract structured data from this Invoice / Tax Invoice (ใบแจ้งหนี้ / ใบกำกับภาษี) document.",
+    "Capture invoice number, PO reference, tax IDs, amounts, VAT, and all line items accurately.",
+    "Convert dates to ISO format (YYYY-MM-DD) when possible; use null if a field is missing."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "invoice_no": { "type": ["string", "null"], "description": "Invoice or tax invoice number" },
+      "invoice_date": { "type": ["string", "null"], "description": "Invoice date (YYYY-MM-DD)" },
+      "due_date": { "type": ["string", "null"], "description": "Payment due date (YYYY-MM-DD)" },
+      "po_no": { "type": ["string", "null"], "description": "Referenced purchase order number" },
+      "seller_name": { "type": ["string", "null"], "description": "Seller / issuer company name" },
+      "seller_tax_id": { "type": ["string", "null"], "description": "Seller 13-digit tax ID" },
+      "buyer_name": { "type": ["string", "null"], "description": "Buyer company name" },
+      "buyer_tax_id": { "type": ["string", "null"], "description": "Buyer 13-digit tax ID" },
+      "currency": { "type": ["string", "null"], "description": "Currency code (e.g. THB, USD)" },
+      "subtotal": { "type": ["number", "null"] },
+      "vat_rate": { "type": ["number", "null"] },
+      "vat_amount": { "type": ["number", "null"] },
+      "grand_total": { "type": ["number", "null"] },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "line_no": { "type": ["integer", "null"] },
+            "item_code": { "type": ["string", "null"] },
+            "description": { "type": ["string", "null"] },
+            "quantity": { "type": ["number", "null"] },
+            "unit": { "type": ["string", "null"] },
+            "unit_price": { "type": ["number", "null"] },
+            "amount": { "type": ["number", "null"] }
+          },
+          "required": ["description", "quantity", "unit_price", "amount"]
+        }
+      }
+    },
+    "required": ["invoice_no", "seller_name", "grand_total", "items"]
+  }
+}

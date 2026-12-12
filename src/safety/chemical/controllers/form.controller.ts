@@ -23,6 +23,7 @@ import {
 } from '../dto/form.dto';
 import { FormDto } from 'src/webform/form/dto/form.dto';
 import { ApproveService } from '../services/approve.service';
+import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
 
 @Controller('safety/chemical/form')
 export class FormController {
@@ -75,5 +76,29 @@ export class FormController {
         @Req() req: Request,
     ) {
         return this.approveService.approve(dto, files, getClientIP(req));
+    }
+
+    @Post("modify/approve")
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
+    @UseInterceptors(getFileUploadInterceptor())
+    modifyApprove(
+        @Body() dto: doactionFlowDto,
+        @UploadedFiles() files: Express.Multer.File[],
+        @Req() req: Request,
+    ) {
+        return this.modifyService.approve(dto, files, getClientIP(req), 'modify');
+    }
+
+    @Post("cancel/approve")
+    @UseTransaction('webformConnection')
+    @UseForceTransaction()
+    @UseInterceptors(getFileUploadInterceptor())
+    cancelApprove(
+        @Body() dto: doactionFlowDto,
+        @UploadedFiles() files: Express.Multer.File[],
+        @Req() req: Request,
+    ) {
+        return this.modifyService.approve(dto, files, getClientIP(req), 'cancel');
     }
 }

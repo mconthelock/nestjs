@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { StyFilesService } from 'src/gpreport/sty-files/sty-files.service';
 import { CancelDto, ModifyDto } from '../dto/form.dto';
 import { StyFormFilesRepository } from 'src/gpreport/sty-form-files/sty-form-files.repository';
@@ -9,6 +9,13 @@ import { RevRepository } from '../repository/rev.repository';
 import { DeleteFlowStepService } from 'src/webform/flow/delete-flow-step.service';
 import { FlowService } from 'src/webform/flow/flow.service';
 import { FormService } from './form.service';
+import { deleteFile } from 'src/common/utils/files.utils';
+import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
+import { FormDto } from 'src/webform/form/dto/form.dto';
+import { SectionRepository } from '../repository/section.repository';
+import { IdataRunRevision } from '../interface/approve.interface';
+import { nextRevision } from 'src/common/utils/format.utils';
+import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 
 @Injectable()
 export class ModifyService extends FormService {
@@ -21,6 +28,8 @@ export class ModifyService extends FormService {
         protected readonly revRepo: RevRepository,
         protected readonly deleteFlowService: DeleteFlowStepService,
         protected readonly flowService: FlowService,
+        private readonly sectionRepo: SectionRepository,
+        private readonly doactionService: DoactionFlowService,
     ) {
         super(
             fileService,
@@ -85,6 +94,97 @@ export class ModifyService extends FormService {
                 data: createFormRecord,
             };
         } catch (error) {
+            throw error;
+        }
+    }
+
+    async approve(
+        dto: doactionFlowDto,
+        files: Express.Multer.File[],
+        ip: string,
+        type: 'modify' | 'cancel',
+    ) {
+        let movedTargets: string[] = [];
+        try {
+            const form: FormDto = {
+                NFRMNO: dto.NFRMNO,
+                VORGNO: dto.VORGNO,
+                CYEAR: dto.CYEAR,
+                CYEAR2: dto.CYEAR2,
+                NRUNNO: dto.NRUNNO,
+            };
+            const today = new Date();
+            const data = await this.repo.findOneByForm(form);
+            if (!data) {
+                throw new NotFoundException('Form not found');
+            }
+            const dataMaster = await this.revRepo.findOneByCode('999999');
+            const dataOwner = await this.revRepo.findOneByCode(data.OWNERCODE);
+            const dataUpdateRevision: IdataRunRevision[] = [
+                dataMaster,
+                dataOwner,
+            ].map((owner) => {
+                const revision = nextRevision(owner.REV);
+                return {
+                    ...owner,
+                    USER_APPROVE: dto.EMPNO,
+                    APPROVE_DATE: today,
+                    USER_UPDATE: dto.EMPNO,
+                    UPDATE_DATE: today,
+                    REV: revision,
+                };
+            });
+            // อัปเดต STY_CHEMICAL_FORM (Chemical form data)
+            const saveForm = await this.repo.create({
+                ...form,
+                AMEC_SDS_ID: data.AMEC_SDS_ID || null,
+                REVISION: nextRevision(data.MASTER.REV),
+            });
+            // console.log(saveForm);
+
+            // อัปเดต STY_CHEMICAL_REV (Chemical section master)
+            const saveRevision = await this.revRepo.create(dataUpdateRevision);
+            // console.log(saveRevision);
+
+            let dataUpdateSection = type === 'modify' ? {
+                USED_FOR: data.USED_FOR,
+                USED_AREA: data.USED_AREA,
+                KEEPING_POINT: data.KEEPING_POINT,
+                USER_UPDATE: dto.EMPNO,
+                UPDATE_DATE: today,
+            } : {
+                STATUS: 0,
+                USER_UPDATE: dto.EMPNO,
+                UPDATE_DATE: today,
+            };
+
+            // STY_CHEMICAL_SECTION (Chemical section data)
+            const saveSection = await this.sectionRepo.update(
+                {
+                    OWNERCODE: data.OWNERCODE,
+                    AMEC_SDS_ID: data.AMEC_SDS_ID,
+                },
+                dataUpdateSection,
+            );
+            // action flow
+            await this.doactionService.doAction(
+                {
+                    ...form,
+                    EMPNO: dto.EMPNO,
+                    ACTION: dto.ACTION,
+                    REMARK: dto.REMARK,
+                },
+                ip,
+            );
+            return {
+                status: true,
+                message: 'Approval process completed successfully',
+            };
+        } catch (error) {
+            await Promise.allSettled([
+                ...movedTargets.map((p) => deleteFile(p)), // - ลบไฟล์ที่ "ปลายทาง" ทั้งหมดที่ย้ายสำเร็จไปแล้ว (กัน orphan file)
+                ...files.map((f) => deleteFile(f.path)), // - ลบไฟล์ใน tmp ที่ยังไม่ได้ย้าย (กันค้าง)
+            ]);
             throw error;
         }
     }

@@ -1,5 +1,12 @@
-import { AfterLoad, Column, Entity, JoinColumn, OneToOne, PrimaryColumn } from 'typeorm';
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    OneToOne,
+    PrimaryColumn,
+} from 'typeorm';
 import { STY_TYPE } from './STY_TYPE.entity';
+import { STY_FILES } from './STY_FILES.entity';
 
 @Entity({ name: 'STY_CHEMICAL_SECDETAIL', schema: 'GPREPORT' })
 export class STY_CHEMICAL_SECDETAIL {
@@ -108,82 +115,23 @@ export class STY_CHEMICAL_SECDETAIL {
     @Column()
     PACKING_TYPE_OTHER?: string;
 
+    @OneToOne(() => STY_FILES)
+    @JoinColumn({ name: 'LAYOUT_FILE', referencedColumnName: 'FILE_ID' })
+    LAYOUT?: STY_FILES;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'PACKING_UNIT', referencedColumnName: 'TYPE_ID' })
+    PACKING_UNIT_DETAIL?: STY_TYPE;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'PACKING_MATERIAL', referencedColumnName: 'TYPE_ID' })
+    PACKING_MATERIAL_DETAIL?: STY_TYPE;
+
+    @OneToOne(() => STY_TYPE)
+    @JoinColumn({ name: 'PACKING_TYPE', referencedColumnName: 'TYPE_ID' })
+    PACKING_TYPE_DETAIL?: STY_TYPE;
+
     @OneToOne(() => STY_TYPE)
     @JoinColumn({ name: 'CARCINOGENS_TYPE', referencedColumnName: 'TYPE_ID' })
-    SWCARCINOGENS_TYPE?: string;
-
-    SWQUANTITY_KG?: number | string;
-    SWQUANTITY_TYPE?: string;
-    SWLAW?: string;
-    SWBEI?: string;
-    SWEVM_PARAMETER?: string;
-    SWSPECIAL_CONTROLLER?: string;
-    SWPPE_EQUIPMENT?: string;
-    SWFIRE_EQUIPMENT?: string;
-    SWEFC_WASTE?: string;
-    SWEFC_RESULT?: string;
-    SWEFC_REASON?: string;
-    SWPUR_CODE?: string;
-    SWVENDOR?: string;
-    SWVENDOR_TAX_NO?: string;
-    SWVENDOR_ADDRESS?: string;
-    SWHAZARDOUS?: string;
-    SWCAS_NO?: string;
-    SWSUBSTANCE_NAME?: string;
-    SWSUBSTANCE_WEIGHT?: string | number;
-    SWSUBSTANCE_TYPE?: string | number;
-    SWCARCINOGENS?: string | number;
-    SWCARCINOGENS_DETAIL?: string;
-
-    @AfterLoad()
-    mapQuantityType() {
-        this.SWQUANTITY_TYPE = '-';
-        this.SWQUANTITY_KG = this.QUANTITY_KG || '-';
-        this.SWLAW = this.LAW || '-';
-        this.SWBEI = this.BEI || '-';
-        this.SWEVM_PARAMETER = this.EVM_PARAMETER || '-';
-        this.SWSPECIAL_CONTROLLER = '-';
-        this.SWPPE_EQUIPMENT = this.PPE_EQUIPMENT?.replace('|', ', ') || '-';
-        this.SWFIRE_EQUIPMENT = this.FIRE_EQUIPMENT?.replace('|', ', ') || '-';
-        this.SWEFC_WASTE = '-';
-        this.SWEFC_RESULT = '-';
-        this.SWEFC_REASON = this.EFC_REASON || '-';
-        this.SWPUR_CODE = this.PUR_CODE ? `(${this.PUR_CODE})` : '';
-        this.SWVENDOR = this.VENDOR || '-';
-        this.SWVENDOR_TAX_NO = this.VENDOR_TAX_NO || '-';
-        this.SWVENDOR_ADDRESS = this.VENDOR_ADDRESS || '-';
-        this.SWHAZARDOUS = '-';
-        this.SWCAS_NO = this.CAS_NO || '-';
-        this.SWSUBSTANCE_NAME = this.SUBSTANCE_NAME || '-';
-        this.SWSUBSTANCE_WEIGHT = this.SUBSTANCE_WEIGHT || '-';
-        this.SWSUBSTANCE_TYPE = this.SUBSTANCE_TYPE || '-';
-        this.SWCARCINOGENS = '-';
-        this.SWCARCINOGENS_DETAIL = this.CARCINOGENS_DETAIL || '-';
-        if (this.QUANTITY_TYPE) {
-            this.SWQUANTITY_TYPE =
-                this.QUANTITY_TYPE === 1 ? 'kg/วัน' : 'kg/เดือน';
-        }
-        if (this.HEALTH && this.HEALTH == 0) {
-            this.SWBEI = 'ไม่จำเป็น';
-        }
-        if (this.ENVIRONMENT && this.ENVIRONMENT == 0) {
-            this.SWEVM_PARAMETER = 'ไม่จำเป็น';
-        }
-        if (this.SPECIAL_CONTROLLER) {
-            this.SWSPECIAL_CONTROLLER =
-                this.SPECIAL_CONTROLLER == 1 ? 'จำเป็น' : 'ไม่จำเป็น';
-        }
-        if (this.EFC_WASTE) {
-            this.SWEFC_WASTE = this.EFC_WASTE == 1 ? 'จำเป็น' : 'ไม่จำเป็น';
-        }
-        if (this.EFC_RESULT) {
-            this.SWEFC_RESULT = this.EFC_RESULT == 1 ? 'ผ่าน' : 'ไม่ผ่าน';
-        }
-        if (this.HAZARDOUS) {
-            this.SWHAZARDOUS = this.HAZARDOUS == 1 ? 'มี' : 'ไม่มี';
-        }
-        if (this.CARCINOGENS) {
-            this.SWCARCINOGENS = this.CARCINOGENS == 1 ? 'มี' : 'ไม่มี';
-        }
-    }
+    CARCINOGENS_TYPE_DETAIL?: STY_TYPE;
 }

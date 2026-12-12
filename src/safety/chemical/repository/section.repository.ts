@@ -41,7 +41,7 @@ export class SectionRepository extends BaseRepository {
             .leftJoinAndSelect('M.FILES', 'F', 'F.STATUS = 1')
             .leftJoinAndSelect('F.TYPE', 'FT')
             .leftJoinAndSelect('S.DETAIL', 'D')
-            .leftJoinAndSelect('D.SWCARCINOGENS_TYPE', 'CT')
+            // .leftJoinAndSelect('D.SWCARCINOGENS_TYPE', 'CT')
             .where('S.OWNERCODE = :ownerCode', { ownerCode })
             .andWhere('S.STATUS = :status', { status: 1 })
             .orderBy('S.AMEC_SDS_ID', 'ASC')
@@ -141,7 +141,19 @@ export class SectionRepository extends BaseRepository {
                 AMEC_SDS_ID,
                 OWNERCODE,
             },
-            relations: ['DETAIL']
+            relations: {
+                MASTER: {
+                    FILES: true,
+                    CLASS: true,
+                },
+                DETAIL: {
+                    LAYOUT: true,
+                    PACKING_UNIT_DETAIL: true,
+                    PACKING_MATERIAL_DETAIL: true,
+                    PACKING_TYPE_DETAIL: true,
+                    CARCINOGENS_TYPE_DETAIL: true,
+                },
+            },
         });
     }
 
@@ -151,9 +163,14 @@ export class SectionRepository extends BaseRepository {
             where: {
                 AMEC_SDS_ID,
                 OWNERCODE,
-                ...(active !== undefined ? { STATUS: active ? 1 : 0, MASTER: { STATUS: active ? 1 : 0 } } : {}),
+                ...(active !== undefined
+                    ? {
+                          STATUS: active ? 1 : 0,
+                          MASTER: { STATUS: active ? 1 : 0 },
+                      }
+                    : {}),
             },
-            relations: ['DETAIL', 'MASTER']
+            relations: ['DETAIL', 'MASTER'],
         });
     }
 }

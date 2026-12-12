@@ -147,7 +147,7 @@ export class ApproveDto extends doactionFlowDto {
     @Type(() => Number)
     EFC_RESULT: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '02')
+    @ValidateIf((o) => o.CEXTDATA_APV === '02' && o.EFC_RESULT === 0)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
@@ -167,10 +167,10 @@ export class ApproveDto extends doactionFlowDto {
     PUR_INCHARGE: string;
 
     @ValidateIf((o) => o.CEXTDATA_APV === '04')
-    @IsNotEmpty()
+    @IsOptional()
     @IsString()
     @Type(() => String)
-    PRODUCT_CODE: string;
+    PRODUCT_CODE?: string;
 
     @ValidateIf((o) => o.CEXTDATA_APV === '04')
     @IsNotEmpty()
@@ -232,7 +232,7 @@ export class ApproveDto extends doactionFlowDto {
     @Type(() => Number)
     HEALTH: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.HEALTH === 1)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
@@ -244,7 +244,7 @@ export class ApproveDto extends doactionFlowDto {
     @Type(() => Number)
     ENVIRONMENT: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.ENVIRONMENT === 1)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
@@ -256,7 +256,7 @@ export class ApproveDto extends doactionFlowDto {
     @Type(() => Number)
     PPE: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.PPE === 1)
     @Transform(({ value }) => (Array.isArray(value) ? value.join('|') : value))
     @IsNotEmpty()
     @IsString()
@@ -294,31 +294,31 @@ export class ApproveDto extends doactionFlowDto {
     @Type(() => Number)
     CARCINOGENS: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.CARCINOGENS === 1)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
     CARCINOGENS_DETAIL: string;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.CARCINOGENS === 1)
     @IsNotEmpty()
     @IsNumber()
     @Type(() => Number)
     CARCINOGENS_TYPE: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.HAZARDOUS === 1)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
     CAS_NO: string;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.HAZARDOUS === 1)
     @IsNotEmpty()
     @IsString()
     @Type(() => String)
     SUBSTANCE_NAME: string;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.HAZARDOUS === 1)
     @IsNotEmpty()
     @IsNumber()
     @Max(100)
@@ -326,7 +326,7 @@ export class ApproveDto extends doactionFlowDto {
     @Type(() => Number)
     SUBSTANCE_WEIGHT: number;
 
-    @ValidateIf((o) => o.CEXTDATA_APV === '06')
+    @ValidateIf((o) => o.CEXTDATA_APV === '06' && o.HAZARDOUS === 1)
     @IsNotEmpty()
     @IsNumber()
     @Type(() => Number)

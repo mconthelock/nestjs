@@ -4,6 +4,8 @@ export interface IdataUpdateForm extends FormDto {
     AMEC_SDS_ID: number | null;
     REVISION: string;
     LAYOUT_FILE: number;
+    RECEIVED_SDS_DATE: Date;
+    EFFECTIVE_DATE: Date;
 }
 
 export interface IdataRunRevision {

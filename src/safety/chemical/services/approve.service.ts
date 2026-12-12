@@ -88,7 +88,7 @@ export class ApproveService extends FormService {
                 case '02':
                     await this.repo.create({
                         ...form,
-                        EFC_REASON: dto.EFC_REASON,
+                        EFC_REASON: dto.EFC_REASON || null,
                         EFC_RESULT: dto.EFC_RESULT,
                         EFC_WASTE: dto.EFC_WASTE,
                     });
@@ -98,7 +98,7 @@ export class ApproveService extends FormService {
                         ...form,
                         PUR_CODE: dto.PUR_CODE,
                         PUR_INCHARGE: dto.PUR_INCHARGE,
-                        PRODUCT_CODE: dto.PRODUCT_CODE,
+                        PRODUCT_CODE: dto.PRODUCT_CODE || null,
                         VENDOR: dto.VENDOR,
                         VENDOR_NAME: dto.VENDOR_NAME,
                         VENDOR_TAX_NO: dto.VENDOR_TAX_NO,
@@ -114,22 +114,22 @@ export class ApproveService extends FormService {
                         ...form,
                         LAW: dto.LAW,
                         HEALTH: dto.HEALTH,
-                        BEI: dto.BEI,
+                        BEI: dto.BEI || null,
                         ENVIRONMENT: dto.ENVIRONMENT,
-                        EVM_PARAMETER: dto.EVM_PARAMETER,
+                        EVM_PARAMETER: dto.EVM_PARAMETER || null,
                         PPE: dto.PPE,
-                        PPE_EQUIPMENT: dto.PPE_EQUIPMENT,
+                        PPE_EQUIPMENT: dto.PPE_EQUIPMENT || null,
                         SPECIAL_CONTROLLER: dto.SPECIAL_CONTROLLER,
                         FIRE_EQUIPMENT: dto.FIRE_EQUIPMENT,
                         CLASS: dto.CLASS,
                         HAZARDOUS: dto.HAZARDOUS,
                         CARCINOGENS: dto.CARCINOGENS,
-                        CAS_NO: dto.CAS_NO,
-                        SUBSTANCE_NAME: dto.SUBSTANCE_NAME,
-                        SUBSTANCE_WEIGHT: dto.SUBSTANCE_WEIGHT,
-                        SUBSTANCE_TYPE: dto.SUBSTANCE_TYPE,
-                        CARCINOGENS_DETAIL: dto.CARCINOGENS_DETAIL,
-                        CARCINOGENS_TYPE: dto.CARCINOGENS_TYPE,
+                        CAS_NO: dto.CAS_NO || null,
+                        SUBSTANCE_NAME: dto.SUBSTANCE_NAME || null,
+                        SUBSTANCE_WEIGHT: dto.SUBSTANCE_WEIGHT || null,
+                        SUBSTANCE_TYPE: dto.SUBSTANCE_TYPE || null,
+                        CARCINOGENS_DETAIL: dto.CARCINOGENS_DETAIL || null,
+                        CARCINOGENS_TYPE: dto.CARCINOGENS_TYPE || null,
                     });
                     break;
                 case '07':
@@ -255,6 +255,8 @@ export class ApproveService extends FormService {
                 AMEC_SDS_ID: data.AMEC_SDS_ID || null,
                 REVISION: data.MASTER ? nextRevision(data.MASTER.REV) : '*',
                 LAYOUT_FILE: data.LAYOUT.FILE_ID,
+                RECEIVED_SDS_DATE: today,
+                EFFECTIVE_DATE: today,
             };
             // หากเป็นสารเคมีใหม่และยังไม่มี AMEC_SDS_ID ให้สร้างเรคคอร์ดใหม่ใน STY_CHEMICAL
             if (!data.AMEC_SDS_ID && data.NEW_CHEMICAL === 1) {
@@ -348,7 +350,7 @@ export class ApproveService extends FormService {
                 AMEC_SDS_ID: dataUpdateForm.AMEC_SDS_ID,
                 QUANTITY_KG: data.QUANTITY_KG,
                 QUANTITY_TYPE: data.QUANTITY_TYPE,
-                LAYOUT_FILE: data.LAYOUT_FILE,
+                LAYOUT_FILE: data.LAYOUT.FILE_ID,
                 LAW: data.LAW,
                 HEALTH: data.HEALTH,
                 BEI: data.BEI,
@@ -376,7 +378,7 @@ export class ApproveService extends FormService {
                 PACKING_MATERIAL: data.PACKING_MATERIAL,
                 PACKING_TYPE: data.PACKING_TYPE,
                 PACKING_TYPE_OTHER: data.PACKING_TYPE_OTHER,
-                PACKING_UNIT: data.PACKING_UNIT
+                PACKING_UNIT: data.PACKING_UNIT,
             });
             // console.log(saveSecDetail);
         } catch (error) {

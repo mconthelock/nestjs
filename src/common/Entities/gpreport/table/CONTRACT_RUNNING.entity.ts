@@ -1,10 +1,10 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 @Entity({ name: 'CONTRACT_RUNNING', schema: 'GPREPORT' })
 export class CONTRACT_RUNNING {
-    @Column()
+    @PrimaryColumn()
     DIV_PREFIX: string;
 
-    @Column()
+    @PrimaryColumn()
     RUN_YEAR: number;
 
     @Column()

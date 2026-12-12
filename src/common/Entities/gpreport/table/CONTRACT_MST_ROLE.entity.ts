@@ -1,7 +1,7 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 @Entity({ name: 'CONTRACT_MST_ROLE', schema: 'GPREPORT' })
 export class CONTRACT_MST_ROLE {
-    @Column()
+    @PrimaryGeneratedColumn()
     ROLE_ID: number;
 
     @Column()

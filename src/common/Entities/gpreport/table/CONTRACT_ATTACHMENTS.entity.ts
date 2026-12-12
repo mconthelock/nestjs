@@ -1,7 +1,9 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { CONTRACT_RECORD } from './CONTRACT_RECORD.entity';
+
 @Entity({ name: 'CONTRACT_ATTACHMENTS', schema: 'GPREPORT' })
 export class CONTRACT_ATTACHMENTS {
-    @PrimaryColumn()
+    @PrimaryGeneratedColumn()
     FILE_ID: number;
 
     @Column()
@@ -33,4 +35,8 @@ export class CONTRACT_ATTACHMENTS {
 
     @Column()
     UPLOADED_AT: Date;
+
+    @ManyToOne(() => CONTRACT_RECORD, (record) => record.attachments)
+    @JoinColumn({ name: 'CONTRACT_ID', referencedColumnName: 'CONTRACT_ID' })
+    record: CONTRACT_RECORD;
 }

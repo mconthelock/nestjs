@@ -1,7 +1,20 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    ManyToOne,
+    OneToMany,
+    PrimaryGeneratedColumn,
+} from 'typeorm';
+import { AMECUSERALL } from 'src/common/Entities/amec/views/AMECUSERALL.entity';
+import { CONTRACT_MST_PARTY } from './CONTRACT_MST_PARTY.entity';
+import { CONTRACT_MST_TYPE } from './CONTRACT_MST_TYPE.entity';
+import { CONTRACT_MST_ROLE } from './CONTRACT_MST_ROLE.entity';
+import { CONTRACT_ATTACHMENTS } from './CONTRACT_ATTACHMENTS.entity';
+
 @Entity({ name: 'CONTRACT_RECORD', schema: 'GPREPORT' })
 export class CONTRACT_RECORD {
-    @PrimaryColumn()
+    @PrimaryGeneratedColumn()
     CONTRACT_ID: number;
 
     @Column()
@@ -123,4 +136,31 @@ export class CONTRACT_RECORD {
 
     @Column()
     UPDATED_AT: Date;
+
+    @ManyToOne(() => CONTRACT_MST_TYPE)
+    @JoinColumn({ name: 'CONTRACT_TYPE_ID', referencedColumnName: 'TYPE_ID' })
+    contractType: CONTRACT_MST_TYPE;
+
+    @ManyToOne(() => CONTRACT_MST_PARTY)
+    @JoinColumn({ name: 'PARTY_ID', referencedColumnName: 'PARTY_ID' })
+    party: CONTRACT_MST_PARTY;
+
+    @ManyToOne(() => CONTRACT_MST_ROLE)
+    @JoinColumn({ name: 'COMPANY_ROLE_ID', referencedColumnName: 'ROLE_ID' })
+    companyRole: CONTRACT_MST_ROLE;
+
+    @OneToMany(() => CONTRACT_ATTACHMENTS, (attachment) => attachment.record)
+    attachments: CONTRACT_ATTACHMENTS[];
+
+    @ManyToOne(() => AMECUSERALL)
+    @JoinColumn({ name: 'OWNER_EMPNO', referencedColumnName: 'SEMPNO' })
+    owner: AMECUSERALL;
+
+    @ManyToOne(() => AMECUSERALL)
+    @JoinColumn({ name: 'CREATED_BY', referencedColumnName: 'SEMPNO' })
+    creator: AMECUSERALL;
+
+    @ManyToOne(() => AMECUSERALL)
+    @JoinColumn({ name: 'APPROVED_BY', referencedColumnName: 'SEMPNO' })
+    approver: AMECUSERALL;
 }

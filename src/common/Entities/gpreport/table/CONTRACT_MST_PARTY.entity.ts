@@ -1,7 +1,17 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    OneToOne,
+    PrimaryColumn,
+    PrimaryGeneratedColumn,
+} from 'typeorm';
+
+import { AMECUSERALL } from 'src/common/Entities/amec/views/AMECUSERALL.entity';
+
 @Entity({ name: 'CONTRACT_MST_PARTY', schema: 'GPREPORT' })
 export class CONTRACT_MST_PARTY {
-    @Column()
+    @PrimaryGeneratedColumn()
     PARTY_ID: number;
 
     @Column()
@@ -27,4 +37,8 @@ export class CONTRACT_MST_PARTY {
 
     @Column()
     UPDATED_AT: Date;
+
+    @OneToOne(() => AMECUSERALL, (creator) => creator.SEMPNO)
+    @JoinColumn({ name: 'CREATED_BY', referencedColumnName: 'SEMPNO' })
+    creator: AMECUSERALL;
 }

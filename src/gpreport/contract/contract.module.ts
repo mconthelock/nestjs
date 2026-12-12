@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
-import { PartnerModule } from './partner/partner.module';
+import { PartiesModule } from './parties/parties.module';
+import { CategoriesModule } from './categories/categories.module';
 
 @Module({
-  imports: [PartnerModule]
+    imports: [PartiesModule, CategoriesModule],
 })
 export class ContractModule {}

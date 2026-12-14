@@ -6,7 +6,7 @@ import { STY_FORM_FILES } from 'src/common/Entities/gpreport/table/STY_FORM_FILE
 
 @Injectable()
 export class StyFormFilesRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 

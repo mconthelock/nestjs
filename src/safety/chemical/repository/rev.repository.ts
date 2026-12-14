@@ -8,7 +8,7 @@ import { ORGPOS } from 'src/common/Entities/webform/table/ORGPOS.entity';
 
 @Injectable()
 export class RevRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 

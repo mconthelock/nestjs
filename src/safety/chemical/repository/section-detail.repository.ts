@@ -6,7 +6,7 @@ import { STY_CHEMICAL_SECDETAIL } from 'src/common/Entities/gpreport/table/STY_C
 
 @Injectable()
 export class SectionDetailRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
     create(data: Partial<STY_CHEMICAL_SECDETAIL>) {

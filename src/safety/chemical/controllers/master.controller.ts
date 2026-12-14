@@ -64,7 +64,7 @@ export class MasterController {
     }
 
     @Patch('rebuild/confirm')
-    @UseTransaction('gpreportConnection')
+    @UseTransaction('mitsuConnection')
     confirmRebuildSection(@Body() data: ConfirmRebuildSectionDto) {
         return this.rebuildService.confirmRebuildSection(data);
     }
@@ -75,7 +75,7 @@ export class MasterController {
     }
 
     @Post()
-    @UseTransaction('gpreportConnection')
+    @UseTransaction('mitsuConnection')
     @UseInterceptors(getFileUploadInterceptor())
     create(
         @Body() dto: CreateMasterDto,

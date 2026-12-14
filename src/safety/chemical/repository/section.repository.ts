@@ -12,7 +12,7 @@ import { CreateChemicalSectionDto } from '../dto/create-chemical-section.dto';
 
 @Injectable()
 export class SectionRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
         ds.subscribers.push(new SectionSubscriber());
     }

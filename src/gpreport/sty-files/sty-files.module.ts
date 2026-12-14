@@ -7,7 +7,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { STY_FILES } from 'src/common/Entities/gpreport/table/STY_FILES.entity';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([STY_FILES], 'mitsuConnection'), StyTypeModule],
+    imports: [
+        TypeOrmModule.forFeature([STY_FILES], 'mitsuConnection'),
+        StyTypeModule,
+    ],
     controllers: [StyFilesController],
     providers: [StyFilesService, StyFilesRepository],
     exports: [StyFilesService],

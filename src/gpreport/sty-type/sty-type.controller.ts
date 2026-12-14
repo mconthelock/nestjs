@@ -1,7 +1,5 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { StyTypeService } from './sty-type.service';
-import { CreateStyTypeDto } from './dto/create-sty-type.dto';
-import { UpdateStyTypeDto } from './dto/update-sty-type.dto';
 
 @Controller('gpreport/sty-type')
 export class StyTypeController {
@@ -15,5 +13,24 @@ export class StyTypeController {
     @Get('class')
     getClass() {
         return this.styTypeService.findByTypeCode('PTC');
+    }
+
+    @Get('chemical/class')
+    getChemicalClass() {
+        return this.styTypeService.findByTypeCode('CMC');
+    }
+
+    /**
+     * @api {get} /gpreport/sty-type/findOneByCode/:code Find one by code
+     * @apiName FindOneByCode
+     * @apiGroup StyType
+     * @apiParam {String} code Type code
+     * @apiSuccess {Boolean} status Status of the response
+     * @apiSuccess {String} message Response message
+     * @apiSuccess {Object} data Type data
+     */
+    @Get('findOneByCode/:code')
+    findOneByCode(@Param('code') code: string) {
+        return this.styTypeService.findOneByCode(code);
     }
 }

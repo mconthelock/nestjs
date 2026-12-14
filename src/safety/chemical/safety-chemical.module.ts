@@ -43,6 +43,7 @@ import { STY_CHEMICAL_SECTION } from 'src/common/Entities/gpreport/table/STY_CHE
 import { STY_CHM_SEC } from 'src/common/Entities/gpreport/views/STY_CHM_SEC.entity';
 import { STY_CHEMICAL_SECDETAIL } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_SECDETAIL.entity';
 import { STY_CHEMICAL_CONTROL } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_CONTROL.entity';
+import { STY_CHEMICAL_FILES } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_FILES.entity';
 
 @Module({
     imports: [
@@ -55,6 +56,7 @@ import { STY_CHEMICAL_CONTROL } from 'src/common/Entities/gpreport/table/STY_CHE
                 STY_CHM_SEC,
                 STY_CHEMICAL_SECDETAIL,
                 STY_CHEMICAL_CONTROL,
+                STY_CHEMICAL_FILES,
             ],
             'mitsuConnection',
         ),

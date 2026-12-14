@@ -16,6 +16,7 @@ interface CmSmReminderMailOptions {
     toDepartment?: string;
     ccDepartment?: string;
     detailUrl?: string;
+    memo?: string;
 }
 
 @Injectable()
@@ -78,12 +79,13 @@ export class CmSmService {
             REVNO,
             series: data.DTIH?.MODEL ?? data.DTIH?.PRODTY ?? '',
             reminderLabel,
-            sentBy: empno, 
+            sentBy: empno,
+            memo: data.MEMO,
             toDepartment: to.join(', '),
             ccDepartment: cc.join(', '),
             detailUrl: "https://amecweb.mitsubishielevatorasia.co.th/dtiprogram/CM_SM/main",
         });
-        await this.cmSmRepository.updateCountAlert(TINO, REVNO, time_reminder);
+        await this.cmSmRepository.updateCountAlert(TINO, REVNO, time_reminder, empno);
 
         return reminderLabel;
     }

@@ -23,6 +23,10 @@
           <p style="margin:0 0 0 28px;">We would like your support to study the captioned TI as urgently.</p>
         </div>
 
+        {{#if memo}}
+        <p style="margin:0 0 20px 0;white-space:pre-wrap;">Memo: {{memo}}</p>
+        {{/if}}
+
         {{#if detailUrl}}
         <p style="margin:0 0 24px 0;">
           Link: <a href="{{detailUrl}}" style="color:#1677c8;">{{detailUrl}}</a>

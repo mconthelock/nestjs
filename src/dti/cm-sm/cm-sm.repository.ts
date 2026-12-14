@@ -77,7 +77,10 @@ export class CmSmRepository extends BaseRepository {
         return this.findOne(TINO, REVNO);
     }
 
-    updateCountAlert(TINO: string, REVNO: string, count: number) {
-        return this.getRepository(CM_SM_FORM).update({ TINO, REVNO }, { COUNT_ALERT: count });
+    updateCountAlert(TINO: string, REVNO: string, count: number, empno: string) {
+        return this.getRepository(CM_SM_FORM).update(
+            { TINO, REVNO },
+            { COUNT_ALERT: count, LAST_ALERT_BY: empno, LAST_ALERT_AT: new Date() },
+        );
     }
 }

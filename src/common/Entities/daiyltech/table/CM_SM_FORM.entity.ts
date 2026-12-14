@@ -172,4 +172,13 @@ export class CM_SM_FORM {
 
     @Column()
     REPLY_NMETIS_DATE: Date;
+
+    @Column()
+    MEMO: string;
+
+    @Column()
+    LAST_ALERT_BY: string;
+
+    @Column()
+    LAST_ALERT_AT: Date;
 }

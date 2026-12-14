@@ -1,5 +1,10 @@
 import { Type } from 'class-transformer';
-import { IsDate, IsDateString, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+    IsDate,
+    IsNotEmpty,
+    IsNumber,
+    IsString,
+} from 'class-validator';
 
 export class CreateChemicalSectionDto {
     @IsNotEmpty()
@@ -18,7 +23,7 @@ export class CreateChemicalSectionDto {
     @IsNotEmpty()
     @Type(() => Date)
     @IsDate()
-    RECEIVED_SDS_DATE: Date;
+    RECEIVED_SDS_DATE?: Date;
 
     @IsNotEmpty()
     @IsString()

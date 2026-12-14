@@ -6,7 +6,7 @@ import { STY_CHEMICAL_FORM } from 'src/common/Entities/gpreport/table/STY_CHEMIC
 
 @Injectable()
 export class FollowRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 

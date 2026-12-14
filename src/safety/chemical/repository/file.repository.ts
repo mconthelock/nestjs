@@ -6,7 +6,7 @@ import { STY_CHEMICAL_FILES } from 'src/common/Entities/gpreport/table/STY_CHEMI
 
 @Injectable()
 export class FileRepository extends BaseRepository {
-    constructor(@InjectDataSource('gpreportConnection') ds: DataSource) {
+    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
         super(ds); // นำค่าไปเก็บและใช้ใน BaseRepository
     }
 

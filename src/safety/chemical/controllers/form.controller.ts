@@ -34,7 +34,7 @@ export class FormController {
     ) {}
 
     @Post()
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     create(
@@ -46,7 +46,7 @@ export class FormController {
     }
 
     @Post('modify')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     update(@Body() dto: ModifyDto, @Req() req: Request) {
@@ -54,7 +54,7 @@ export class FormController {
     }
 
     @Post('cancel')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     cancel(@Body() dto: CancelDto, @Req() req: Request) {
@@ -67,7 +67,7 @@ export class FormController {
     }
 
     @Post('approve')
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     approve(
@@ -79,7 +79,7 @@ export class FormController {
     }
 
     @Post("modify/approve")
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     modifyApprove(
@@ -91,7 +91,7 @@ export class FormController {
     }
 
     @Post("cancel/approve")
-    @UseTransaction('webformConnection')
+    @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     @UseInterceptors(getFileUploadInterceptor())
     cancelApprove(

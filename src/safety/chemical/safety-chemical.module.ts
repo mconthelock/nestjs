@@ -41,6 +41,8 @@ import { STY_CHEMICAL_FORM } from 'src/common/Entities/gpreport/table/STY_CHEMIC
 import { STY_CHEMICAL_REV } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_REV.entity';
 import { STY_CHEMICAL_SECTION } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_SECTION.entity';
 import { STY_CHM_SEC } from 'src/common/Entities/gpreport/views/STY_CHM_SEC.entity';
+import { STY_CHEMICAL_SECDETAIL } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_SECDETAIL.entity';
+import { STY_CHEMICAL_CONTROL } from 'src/common/Entities/gpreport/table/STY_CHEMICAL_CONTROL.entity';
 
 @Module({
     imports: [
@@ -51,8 +53,10 @@ import { STY_CHM_SEC } from 'src/common/Entities/gpreport/views/STY_CHM_SEC.enti
                 STY_CHEMICAL_FORM,
                 STY_CHEMICAL_REV,
                 STY_CHM_SEC,
+                STY_CHEMICAL_SECDETAIL,
+                STY_CHEMICAL_CONTROL,
             ],
-            'gpreportConnection',
+            'mitsuConnection',
         ),
         FormModule,
         FormmstModule,

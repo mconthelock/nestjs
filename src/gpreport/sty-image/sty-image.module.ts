@@ -6,7 +6,6 @@ import { STY_IMAGE } from 'src/common/Entities/gpreport/table/STY_IMAGE.entity';
 
 @Module({
     imports: [TypeOrmModule.forFeature([STY_IMAGE], 'mitsuConnection')],
-    controllers: [StyImageController],
     providers: [StyImageService, StyImageRepository],
     exports: [StyImageService],
 })

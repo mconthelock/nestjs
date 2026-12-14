@@ -1,11 +1,4 @@
-import {
-    Column,
-    Entity,
-    PrimaryColumn,
-    JoinColumn,
-    OneToOne,
-    ManyToOne,
-} from 'typeorm';
+import { Column, Entity, PrimaryColumn, JoinColumn, OneToOne, ManyToOne } from 'typeorm';
 import { FORM } from './FORM.entity';
 import { ISDEV_REQUEST } from './ISDEV_REQUEST.entity';
 import { User } from 'src/common/Entities/amec/views/user.entity';
@@ -42,25 +35,25 @@ export class ISFORM2_REQUEST {
     @Column()
     REF_NRUNNO: number;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     SCOPE_IN: string;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     SCOPE_OUT: string;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     INPUT_SPEC: string;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     PROCESS_SPEC: string;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     OUTPUT_SPEC: string;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     PERMISSION_SPEC: string;
 
-    @Column({ type: 'text', nullable: true })
+    @Column({ nullable: true })
     ACCEPTANCE_CRITERIA: string;
 
     @Column({ default: '0' })

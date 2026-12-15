@@ -16,6 +16,10 @@ import { SearchFireItemDto } from './dto/search-fire-item.dto';
 export class FireService {
     constructor(private readonly fireRepository: FireRepository) {}
 
+    categories() {
+        return this.fireRepository.activeCategories();
+    }
+
     items() {
         return this.fireRepository.allItems().then((items) => ({ items }));
     }

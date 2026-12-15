@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { FireChecksheetModule } from './fire_checksheet/fire-checksheet.module';
+import { FireCheckEquipmentModule } from './fire_check_equipment/fire-check-equipment.module';
 import { FireModule } from './fire/fire.module';
 import { NewsModule } from './news/news.module';
 import { BuslineModule } from './busline/busline.module';
@@ -29,6 +31,8 @@ import { StyFormFilesModule } from './sty-form-files/sty-form-files.module';
 
 @Module({
     imports: [
+        FireChecksheetModule,
+        FireCheckEquipmentModule,
         FireModule,
         NewsModule,
         BuslineModule,

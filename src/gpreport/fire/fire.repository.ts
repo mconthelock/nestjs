@@ -3,12 +3,21 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { Brackets, DataSource } from 'typeorm';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { FireItemMst } from 'src/common/Entities/gpreport/table/FIRE_ITEM_MST.entity';
+import { FireCategory } from 'src/common/Entities/gpreport/table/FIRE_CATEGORY.entity';
 import { SearchFireItemDto } from './dto/search-fire-item.dto';
 
 @Injectable()
 export class FireRepository extends BaseRepository {
     constructor(@InjectDataSource('mitsuConnection') dataSource: DataSource) {
         super(dataSource);
+    }
+
+    activeCategories() {
+        return this.getRepository(FireCategory).find({
+            select: { ID: true, DESCRIPTION: true, SHEET_NAME: true },
+            where: { STATUS: '1' },
+            order: { ID: 'ASC' },
+        });
     }
 
     allItems(activeOnly = false) {

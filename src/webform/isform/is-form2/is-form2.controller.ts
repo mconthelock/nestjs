@@ -10,6 +10,8 @@ import { AutoCreateIsForm2Dto } from './dto/auto-create-is-form2.dto';
 import { SearchIsForm2Dto } from './dto/search-is-form2.dto';
 import { UpdateIsForm2Dto } from './dto/update-is-form2.dto';
 import { ConfirmSpecIsForm2Dto } from './dto/confirm-spec-is-form2.dto';
+import { GetPreDraftIsForm2Dto, SavePreDraftIsForm2Dto } from './dto/predraft-is-form2.dto';
+import { AddMeetingIsForm2Dto, ListMeetingIsForm2Dto } from './dto/meeting-is-form2.dto';
 
 @ApiTags('IS-FORM2')
 @Controller('form/is/is-form2')
@@ -70,5 +72,45 @@ export class IsForm2Controller {
     confirmSpec(@Req() req: Request, @Body() dto: ConfirmSpecIsForm2Dto) {
         const ip = getClientIP(req);
         return this.isForm2Service.confirmSpec(ip, dto);
+    }
+
+    @Post('pre-draft/get')
+    @ApiOperation({
+        summary: 'Get Pre-Draft specification saved before FORM-1 approval (keyed by FORM-1)',
+    })
+    getPreDraft(@Body() dto: GetPreDraftIsForm2Dto) {
+        return this.isForm2Service.getPreDraft(dto);
+    }
+
+    @Post('pre-draft/save')
+    @ApiOperation({
+        summary: 'Save Pre-Draft specification before FORM-1 approval (keyed by FORM-1)',
+    })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    savePreDraft(@Body() dto: SavePreDraftIsForm2Dto) {
+        return this.isForm2Service.savePreDraft(dto);
+    }
+
+    @Post('meeting/list')
+    @ApiOperation({
+        summary: 'List SA Meeting Log (MoM) entries linked to a FORM-1 project',
+    })
+    listMeetings(@Body() dto: ListMeetingIsForm2Dto) {
+        return this.isForm2Service.listMeetings(dto);
+    }
+
+    @Post('meeting/add')
+    @ApiOperation({
+        summary: 'Append an SA Meeting Log (MoM) entry linked to a FORM-1 project',
+    })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    @UseInterceptors(getFileUploadInterceptor())
+    addMeeting(
+        @Body() dto: AddMeetingIsForm2Dto,
+        @UploadedFiles() files?: Express.Multer.File[],
+    ) {
+        return this.isForm2Service.addMeeting(dto, files);
     }
 }

@@ -36,6 +36,12 @@ export class ISFORM3_SCHEDULE {
     @Column({ type: 'decimal', precision: 7, scale: 2, nullable: true })
     ACTUAL_HOURS: number;
 
+    @Column({ default: 'TODO' })
+    TASK_STATUS: string;
+
+    @Column({ default: 0 })
+    PROGRESS: number;
+
     @Column({ nullable: true })
     REMARK: string;
 

@@ -19,7 +19,13 @@ import { IsForm3Module } from '../is-form3/is-form3.module';
 @Module({
     imports: [
         TypeOrmModule.forFeature(
-            [ISFORM2_REQUEST, ISDEV_REQUEST, ISDEV_DEVELOPER, FORMMST, IS_FILE],
+            [
+                ISFORM2_REQUEST,
+                ISDEV_REQUEST,
+                ISDEV_DEVELOPER,
+                FORMMST,
+                IS_FILE,
+            ],
             'mitsuConnection',
         ),
         FormModule,

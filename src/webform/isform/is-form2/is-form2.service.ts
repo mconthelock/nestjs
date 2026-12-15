@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { applyDynamicFilters } from 'src/common/helpers/query.helper';
 
 import { ISFORM2_REQUEST } from 'src/common/Entities/webform/table/ISFORM2_REQUEST.entity';
+import { ISFORM2_PREDRAFT } from 'src/common/Entities/webform/table/ISFORM2_PREDRAFT.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
@@ -23,6 +24,8 @@ import { AutoCreateIsForm2Dto } from './dto/auto-create-is-form2.dto';
 import { SearchIsForm2Dto } from './dto/search-is-form2.dto';
 import { UpdateIsForm2Dto } from './dto/update-is-form2.dto';
 import { ConfirmSpecIsForm2Dto } from './dto/confirm-spec-is-form2.dto';
+import { GetPreDraftIsForm2Dto, SavePreDraftIsForm2Dto } from './dto/predraft-is-form2.dto';
+import { AddMeetingIsForm2Dto, ListMeetingIsForm2Dto } from './dto/meeting-is-form2.dto';
 
 @Injectable()
 export class IsForm2Service {
@@ -234,6 +237,16 @@ export class IsForm2Service {
             });
         }
 
+        const preDraft = await this.repo
+            .findPreDraft({
+                REF_NFRMNO: form1Key.NFRMNO,
+                REF_VORGNO: form1Key.VORGNO,
+                REF_CYEAR: form1Key.CYEAR,
+                REF_CYEAR2: form1Key.CYEAR2,
+                REF_NRUNNO: form1Key.NRUNNO,
+            })
+            .catch(() => null);
+
         const now = new Date();
         await this.repo.saveRequest({
             ...form2Key,
@@ -242,6 +255,22 @@ export class IsForm2Service {
             REF_CYEAR: form1Key.CYEAR,
             REF_CYEAR2: form1Key.CYEAR2,
             REF_NRUNNO: form1Key.NRUNNO,
+            ...(preDraft
+                ? {
+                      SCOPE_IN: preDraft.SCOPE_IN ?? null,
+                      SCOPE_OUT: preDraft.SCOPE_OUT ?? null,
+                      INPUT_SPEC: preDraft.INPUT_SPEC ?? null,
+                      PROCESS_SPEC: preDraft.PROCESS_SPEC ?? null,
+                      OUTPUT_SPEC: preDraft.OUTPUT_SPEC ?? null,
+                      PERMISSION_SPEC: preDraft.PERMISSION_SPEC ?? null,
+                      ACCEPTANCE_CRITERIA: preDraft.ACCEPTANCE_CRITERIA ?? null,
+                      CHK_SCOPE: preDraft.CHK_SCOPE ?? '0',
+                      CHK_MOCKUP: preDraft.CHK_MOCKUP ?? '0',
+                      CHK_LOGIC: preDraft.CHK_LOGIC ?? '0',
+                      CHK_DATA_SOURCE: preDraft.CHK_DATA_SOURCE ?? '0',
+                      CHK_ACCEPTANCE: preDraft.CHK_ACCEPTANCE ?? '0',
+                  }
+                : {}),
             APPROVER_EMPNO: approverEmpNo || null,
             CHK_SCOPE: '0',
             CHK_MOCKUP: '0',
@@ -510,5 +539,98 @@ export class IsForm2Service {
             form2: rows[0] || null,
             form3Result,
         };
+    }
+
+    private resolveRefForm1Key(dto: {
+        REF_NFRMNO?: number;
+        REF_VORGNO?: string;
+        REF_CYEAR?: string;
+        REF_CYEAR2?: string;
+        REF_NRUNNO?: number;
+        F1_NFRMNO?: number;
+        F1_VORGNO?: string;
+        F1_CYEAR?: string;
+        F1_CYEAR2?: string;
+        F1_NRUNNO?: number;
+    }) {
+        const REF_NFRMNO = Number(dto.REF_NFRMNO ?? dto.F1_NFRMNO);
+        const REF_VORGNO = String(dto.REF_VORGNO ?? dto.F1_VORGNO ?? '').trim();
+        const REF_CYEAR = String(dto.REF_CYEAR ?? dto.F1_CYEAR ?? '').trim();
+        const REF_CYEAR2 = String(dto.REF_CYEAR2 ?? dto.F1_CYEAR2 ?? '').trim();
+        const REF_NRUNNO = Number(dto.REF_NRUNNO ?? dto.F1_NRUNNO);
+
+        if (!REF_NFRMNO || !REF_VORGNO || !REF_CYEAR || !REF_CYEAR2 || !REF_NRUNNO) {
+            throw new BadRequestException('Valid FORM-1 reference key (REF_*) is required');
+        }
+
+        return { REF_NFRMNO, REF_VORGNO, REF_CYEAR, REF_CYEAR2, REF_NRUNNO };
+    }
+
+    async getPreDraft(dto: GetPreDraftIsForm2Dto) {
+        const refKey = this.resolveRefForm1Key(dto);
+        const row = await this.repo.findPreDraft(refKey);
+        return { status: true, data: row || null };
+    }
+
+    async savePreDraft(dto: SavePreDraftIsForm2Dto) {
+        const refKey = this.resolveRefForm1Key(dto);
+        const existing = await this.repo.findPreDraft(refKey);
+        const now = new Date();
+        const actor = String(dto.UPDATEBY || dto.EMPNO || dto.SA_EMPNO || '').trim() || null;
+
+        const entity: Partial<ISFORM2_PREDRAFT> = {
+            ...refKey,
+            SA_EMPNO: dto.SA_EMPNO ?? existing?.SA_EMPNO ?? actor,
+            SCOPE_IN: dto.SCOPE_IN ?? existing?.SCOPE_IN ?? null,
+            SCOPE_OUT: dto.SCOPE_OUT ?? existing?.SCOPE_OUT ?? null,
+            INPUT_SPEC: dto.INPUT_SPEC ?? existing?.INPUT_SPEC ?? null,
+            PROCESS_SPEC: dto.PROCESS_SPEC ?? existing?.PROCESS_SPEC ?? null,
+            OUTPUT_SPEC: dto.OUTPUT_SPEC ?? existing?.OUTPUT_SPEC ?? null,
+            PERMISSION_SPEC: dto.PERMISSION_SPEC ?? existing?.PERMISSION_SPEC ?? null,
+            ACCEPTANCE_CRITERIA: dto.ACCEPTANCE_CRITERIA ?? existing?.ACCEPTANCE_CRITERIA ?? null,
+            CHK_SCOPE: this.toFlag(dto.CHK_SCOPE, existing?.CHK_SCOPE ?? '0'),
+            CHK_MOCKUP: this.toFlag(dto.CHK_MOCKUP, existing?.CHK_MOCKUP ?? '0'),
+            CHK_LOGIC: this.toFlag(dto.CHK_LOGIC, existing?.CHK_LOGIC ?? '0'),
+            CHK_DATA_SOURCE: this.toFlag(dto.CHK_DATA_SOURCE, existing?.CHK_DATA_SOURCE ?? '0'),
+            CHK_ACCEPTANCE: this.toFlag(dto.CHK_ACCEPTANCE, existing?.CHK_ACCEPTANCE ?? '0'),
+            CREATED_BY: existing?.CREATED_BY ?? actor,
+            CREATED_AT: existing?.CREATED_AT ?? now,
+            UPDATED_BY: actor,
+            UPDATED_AT: now,
+        };
+
+        const saved = await this.repo.savePreDraft(entity);
+        return { status: true, data: saved };
+    }
+
+    async listMeetings(dto: ListMeetingIsForm2Dto) {
+        const refKey = this.resolveRefForm1Key(dto);
+        const items = await this.repo.listMeetings(refKey);
+        return { status: true, data: items };
+    }
+
+    async addMeeting(dto: AddMeetingIsForm2Dto, files?: Express.Multer.File[]) {
+        const refKey = this.resolveRefForm1Key(dto);
+        const last = await this.repo.findLastMeeting(refKey);
+        const nextSeq = (last?.MEETING_SEQ ?? 0) + 1;
+        const uploadedName = Array.isArray(files) && files[0]?.originalname ? files[0].originalname : null;
+        const meetingDate = new Date(dto.MEETING_DATE);
+        if (Number.isNaN(meetingDate.getTime())) {
+            throw new BadRequestException('Invalid MEETING_DATE');
+        }
+
+        const saved = await this.repo.saveMeeting({
+            ...refKey,
+            MEETING_SEQ: nextSeq,
+            MEETING_DATE: meetingDate,
+            MEETING_TYPE: String(dto.MEETING_TYPE || 'SPEC').trim().toUpperCase(),
+            ATTENDEES: dto.ATTENDEES ? String(dto.ATTENDEES).trim() : null,
+            SUMMARY: String(dto.SUMMARY || '').trim(),
+            FILE_NAME: uploadedName || (dto.FILE_NAME ? String(dto.FILE_NAME).trim() : null),
+            CREATED_BY: dto.CREATED_BY ? String(dto.CREATED_BY).trim() : null,
+            CREATED_AT: new Date(),
+        });
+
+        return { status: true, data: saved };
     }
 }

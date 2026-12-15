@@ -143,7 +143,21 @@ export class FormService {
         const result = await this.count.findOne({
             where: { EMPNO: empno },
         });
-        return result;
+        return (
+            result ?? {
+                EMPNO: empno,
+                WAITFORAPPROVE: 0,
+                WAITFORAPPROVE_DATE: null,
+                DRAFT: 0,
+                DRAFT_DATE: null,
+                MINE: 0,
+                MINE_DATE: null,
+                APPROVED: 0,
+                APPROVED_DATE: null,
+                COMMING: 0,
+                COMMING_DATE: null,
+            }
+        );
     }
 
     //Get Form List

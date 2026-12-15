@@ -5,6 +5,7 @@ import { applyDynamicFilters } from 'src/common/helpers/query.helper';
 
 import { ISFORM3_REQUEST } from 'src/common/Entities/webform/table/ISFORM3_REQUEST.entity';
 import { ISFORM3_SCHEDULE } from 'src/common/Entities/webform/table/ISFORM3_SCHEDULE.entity';
+import { ISFORM3_PREDRAFT } from 'src/common/Entities/webform/table/ISFORM3_PREDRAFT.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
@@ -20,6 +21,7 @@ import { IsForm3Repository } from './is-form3.repository';
 import { AutoCreateIsForm3Dto } from './dto/auto-create-is-form3.dto';
 import { SearchIsForm3Dto } from './dto/search-is-form3.dto';
 import { UpdateIsForm3Dto } from './dto/update-is-form3.dto';
+import { GetPreDraftIsForm3Dto, SavePreDraftIsForm3Dto } from './dto/predraft-is-form3.dto';
 
 @Injectable()
 export class IsForm3Service {
@@ -39,6 +41,36 @@ export class IsForm3Service {
         private readonly doactionFlowService: DoactionFlowService,
         private readonly formLinkService: FormLinkService,
     ) {}
+
+    private normalizeTaskProgress(statusRaw?: string, progressRaw?: any): {
+        TASK_STATUS: string;
+        PROGRESS: number;
+    } {
+        const validStatuses = ['TODO', 'IN_PROGRESS', 'DONE'];
+        let status = String(statusRaw || '').trim().toUpperCase();
+        let progress =
+            progressRaw !== undefined && progressRaw !== null && String(progressRaw) !== ''
+                ? Math.max(0, Math.min(100, Math.round(Number(progressRaw))))
+                : NaN;
+
+        if (!validStatuses.includes(status)) {
+            status = Number.isNaN(progress)
+                ? 'TODO'
+                : progress >= 100
+                  ? 'DONE'
+                  : progress > 0
+                    ? 'IN_PROGRESS'
+                    : 'TODO';
+        }
+        if (Number.isNaN(progress)) {
+            progress = status === 'DONE' ? 100 : status === 'IN_PROGRESS' ? 50 : 0;
+        } else if (status === 'DONE' && progress < 100) {
+            progress = 100;
+        } else if (status === 'TODO' && progress > 0) {
+            progress = 0;
+        }
+        return { TASK_STATUS: status, PROGRESS: progress };
+    }
 
     private buildFormUrl(baseUrl: string | null, k: FormDto): string {
         const page = baseUrl || 'http://localhost/form/isform/FORM-3/form/main';
@@ -98,6 +130,23 @@ export class IsForm3Service {
         REF_NRUNNO: number;
     }) {
         return this.search(q);
+    }
+
+    /**
+     * Return active (non-cancelled) IS-FORM3 records for Developer Workload Timeline.
+     */
+    async getWorkload(q: SearchIsForm3Dto = {}) {
+        const rows = await this.search(q);
+        return rows
+            .filter(
+                (item) =>
+                    String(item.form?.CST ?? '') !== '3' && Number(item.STATUS ?? 0) !== 3,
+            )
+            .map((item) => ({
+                ...item,
+                DEV_NAME: item.developerInfo?.SNAME ?? null,
+                PROJECT_TITLE: item.form1?.TITLE ?? item.DEV_TITLE ?? null,
+            }));
     }
 
     /**
@@ -217,6 +266,49 @@ export class IsForm3Service {
                 });
             }
 
+            const preDraftRows = await this.repo
+                .findPreDrafts({
+                    REF_NFRMNO: form1Key.NFRMNO,
+                    REF_VORGNO: form1Key.VORGNO,
+                    REF_CYEAR: form1Key.CYEAR,
+                    REF_CYEAR2: form1Key.CYEAR2,
+                    REF_NRUNNO: form1Key.NRUNNO,
+                    DEV_PIC: devPic,
+                })
+                .catch(() => []);
+
+            let prePlanStart: Date | null = null;
+            let prePlanEnd: Date | null = null;
+            let preTotalPlan = 0;
+            let preTotalActual = 0;
+            const migratedSchedules: Partial<ISFORM3_SCHEDULE>[] = preDraftRows.map(
+                (r, idx) => {
+                    const start = new Date(r.START_DATE);
+                    const end = new Date(r.END_DATE);
+                    if (!Number.isNaN(start.getTime()) && (!prePlanStart || start < prePlanStart)) {
+                        prePlanStart = start;
+                    }
+                    if (!Number.isNaN(end.getTime()) && (!prePlanEnd || end > prePlanEnd)) {
+                        prePlanEnd = end;
+                    }
+                    const pHrs = Number(r.PLAN_HOURS || 0);
+                    const aHrs = r.ACTUAL_HOURS != null ? Number(r.ACTUAL_HOURS) : 0;
+                    preTotalPlan += pHrs;
+                    preTotalActual += aHrs;
+                    return {
+                        ...form3Key,
+                        SEQ_NO: idx + 1,
+                        START_DATE: start,
+                        END_DATE: end,
+                        TASK_DETAIL: r.TASK_DETAIL,
+                        PLAN_HOURS: pHrs,
+                        ACTUAL_HOURS: r.ACTUAL_HOURS != null ? Number(r.ACTUAL_HOURS) : null,
+                        ...this.normalizeTaskProgress(r.TASK_STATUS, r.PROGRESS),
+                        REMARK: r.REMARK || null,
+                    };
+                },
+            );
+
             await this.repo.saveRequest({
                 ...form3Key,
                 REF_NFRMNO: form1Key.NFRMNO,
@@ -228,10 +320,10 @@ export class IsForm3Service {
                 DEV_PIC: devPic,
                 APPROVER_EMPNO: approverEmpNo || null,
                 DEV_TITLE: dev.DEV_TITLE || form1.TITLE || null,
-                PLAN_START_DATE: dev.DEV_PLANSTART || null,
-                PLAN_END_DATE: dev.DEV_PLANEND || null,
-                TOTAL_PLAN_HOURS: 0,
-                TOTAL_ACTUAL_HOURS: 0,
+                PLAN_START_DATE: prePlanStart || dev.DEV_PLANSTART || null,
+                PLAN_END_DATE: prePlanEnd || dev.DEV_PLANEND || null,
+                TOTAL_PLAN_HOURS: Number(preTotalPlan.toFixed(2)),
+                TOTAL_ACTUAL_HOURS: Number(preTotalActual.toFixed(2)),
                 STATUS: 0,
                 REMARK: null,
                 CREATED_BY: dto.CREATED_BY || approverEmpNo || devPic,
@@ -239,6 +331,10 @@ export class IsForm3Service {
                 UPDATED_BY: dto.CREATED_BY || approverEmpNo || devPic,
                 UPDATED_AT: now,
             });
+
+            if (migratedSchedules.length > 0) {
+                await this.repo.saveSchedules(migratedSchedules);
+            }
 
             if (form1No) {
                 const form3No = await this.formService.getFormno(form3Key).catch(() => '');
@@ -342,6 +438,7 @@ export class IsForm3Service {
                 TASK_DETAIL: String(item.TASK_DETAIL || '').trim(),
                 PLAN_HOURS: Number(planHours.toFixed(2)),
                 ACTUAL_HOURS: actualHours !== null ? Number(actualHours.toFixed(2)) : null,
+                ...this.normalizeTaskProgress(item.TASK_STATUS, item.PROGRESS),
                 REMARK: item.REMARK ? String(item.REMARK).trim() : null,
             };
         });
@@ -386,5 +483,140 @@ export class IsForm3Service {
 
         const updated = await this.search(formKey);
         return updated.length > 0 ? updated[0] : formKey;
+    }
+
+    async getPreDraft(dto: GetPreDraftIsForm3Dto) {
+        const where: Record<string, any> = {};
+        if (dto.REF_NFRMNO !== undefined && dto.REF_NFRMNO !== null && String(dto.REF_NFRMNO) !== '') {
+            where.REF_NFRMNO = Number(dto.REF_NFRMNO);
+        }
+        if (dto.REF_VORGNO) where.REF_VORGNO = String(dto.REF_VORGNO).trim();
+        if (dto.REF_CYEAR) where.REF_CYEAR = String(dto.REF_CYEAR).trim();
+        if (dto.REF_CYEAR2) where.REF_CYEAR2 = String(dto.REF_CYEAR2).trim();
+        if (dto.REF_NRUNNO !== undefined && dto.REF_NRUNNO !== null && String(dto.REF_NRUNNO) !== '') {
+            where.REF_NRUNNO = Number(dto.REF_NRUNNO);
+        }
+        if (dto.DEV_PIC) {
+            where.DEV_PIC = String(dto.DEV_PIC).trim();
+        }
+        const rows = await this.repo.findPreDrafts(where);
+        return { status: true, data: rows };
+    }
+
+    async savePreDraft(dto: SavePreDraftIsForm3Dto) {
+        const refKey = {
+            REF_NFRMNO: Number(dto.REF_NFRMNO),
+            REF_VORGNO: String(dto.REF_VORGNO).trim(),
+            REF_CYEAR: String(dto.REF_CYEAR).trim(),
+            REF_CYEAR2: String(dto.REF_CYEAR2).trim(),
+            REF_NRUNNO: Number(dto.REF_NRUNNO),
+            DEV_PIC: String(dto.DEV_PIC).trim(),
+        };
+        const actor = String(dto.EMPNO || refKey.DEV_PIC).trim();
+        const now = new Date();
+        const schedules = Array.isArray(dto.schedules) ? dto.schedules : [];
+
+        const entities: Partial<ISFORM3_PREDRAFT>[] = schedules.map((item, idx) => {
+            const start = new Date(item.START_DATE);
+            const end = new Date(item.END_DATE);
+            if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+                throw new BadRequestException(`Row ${idx + 1}: Invalid START_DATE or END_DATE`);
+            }
+            if (end < start) {
+                throw new BadRequestException(`Row ${idx + 1}: END_DATE must be on or after START_DATE`);
+            }
+            return {
+                ...refKey,
+                SEQ_NO: idx + 1,
+                START_DATE: start,
+                END_DATE: end,
+                TASK_DETAIL: String(item.TASK_DETAIL || '').trim(),
+                PLAN_HOURS: Number(item.PLAN_HOURS || 0),
+                ACTUAL_HOURS:
+                    item.ACTUAL_HOURS !== undefined && item.ACTUAL_HOURS !== null
+                        ? Number(item.ACTUAL_HOURS)
+                        : null,
+                ...this.normalizeTaskProgress(item.TASK_STATUS, item.PROGRESS),
+                REMARK: item.REMARK ? String(item.REMARK).trim() : null,
+                CREATED_BY: actor,
+                CREATED_AT: now,
+                UPDATED_BY: actor,
+                UPDATED_AT: now,
+            };
+        });
+
+        await this.repo.deletePreDrafts(refKey);
+        const saved = entities.length > 0 ? await this.repo.savePreDrafts(entities) : [];
+        return { status: true, data: saved };
+    }
+
+    /**
+     * Update task progress (TASK_STATUS, PROGRESS, ACTUAL_HOURS, REMARK) on an existing FORM-3
+     * without re-triggering Webflow approval. Works both in Draft and Submitted states.
+     */
+    async updateProgress(dto: UpdateIsForm3Dto) {
+        const formKey: FormDto = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: dto.VORGNO,
+            CYEAR: dto.CYEAR,
+            CYEAR2: dto.CYEAR2,
+            NRUNNO: Number(dto.NRUNNO),
+        };
+        const existing = await this.repo.findRequestOne(formKey);
+        if (!existing) {
+            throw new NotFoundException('IS-FORM3 record not found');
+        }
+
+        const currentRows = await this.repo.findRequestWithSchedules(formKey);
+
+        const existingSchedules = currentRows?.schedules || [];
+        const incoming = Array.isArray(dto.schedules) ? dto.schedules : [];
+        const bySeq = new Map(incoming.map((r, i) => [Number(r.SEQ_NO ?? i + 1), r]));
+
+        let totalActual = 0;
+        const updatedRows: Partial<ISFORM3_SCHEDULE>[] = existingSchedules.map((row) => {
+            const patch = bySeq.get(Number(row.SEQ_NO));
+            const actual =
+                patch && patch.ACTUAL_HOURS !== undefined && patch.ACTUAL_HOURS !== null && String(patch.ACTUAL_HOURS) !== ''
+                    ? Number(patch.ACTUAL_HOURS)
+                    : row.ACTUAL_HOURS != null
+                      ? Number(row.ACTUAL_HOURS)
+                      : null;
+            if (actual !== null && Number.isFinite(actual)) {
+                totalActual += actual;
+            }
+            const tp = patch
+                ? this.normalizeTaskProgress(patch.TASK_STATUS, patch.PROGRESS)
+                : this.normalizeTaskProgress(row.TASK_STATUS, row.PROGRESS);
+            return {
+                ...formKey,
+                SEQ_NO: row.SEQ_NO,
+                START_DATE: row.START_DATE,
+                END_DATE: row.END_DATE,
+                TASK_DETAIL: row.TASK_DETAIL,
+                PLAN_HOURS: Number(row.PLAN_HOURS || 0),
+                ACTUAL_HOURS: actual !== null ? Number(actual.toFixed(2)) : null,
+                ...tp,
+                REMARK:
+                    patch && patch.REMARK !== undefined
+                        ? String(patch.REMARK || '').trim() || null
+                        : row.REMARK,
+            };
+        });
+
+        if (updatedRows.length > 0) {
+            await this.repo.saveSchedules(updatedRows);
+        }
+
+        const actor = String(dto.EMPNO || existing.DEV_PIC).trim();
+        await this.repo.saveRequest({
+            ...existing,
+            TOTAL_ACTUAL_HOURS: Number(totalActual.toFixed(2)),
+            UPDATED_BY: actor,
+            UPDATED_AT: new Date(),
+        });
+
+        const rows = await this.search(formKey);
+        return { status: true, data: rows[0] || null };
     }
 }

@@ -5,6 +5,7 @@ import { MailService } from 'src/common/services/mail/mail.service';
 import { FormService } from 'src/webform/form/form.service';
 import { SequenceOrgService } from 'src/webform/sequence-org/sequence-org.service';
 import { MailList } from './st-inp-mail-alert.interface';
+import { SEQUENCEORG } from 'src/common/Entities/webform/table/SEQUENCEORG.entity';
 
 @Injectable()
 export class StInpJobAlertService {
@@ -38,18 +39,27 @@ export class StInpJobAlertService {
                     data: [],
                 };
             }
+            let manager: SEQUENCEORG;
             const ddem = await this.sequenceOrgService.getByPosition({
                 SPOSCODE: '21',
                 VORGNO: '020601',
             });
             if (!ddem.status) {
-                throw new Error(`Manager with position code 21 and org code 020601 not found`);
+                const dem = await this.sequenceOrgService.getByPosition({
+                    SPOSCODE: '20',
+                    VORGNO: '020601',
+                });
+                if(!dem.status)
+                    throw new Error(`Dem not found`);
+                manager = dem.data;
+            } else {
+                manager = ddem.data;
             }
 
             const semList: Record<string, MailList> = {};
             const demList: MailList = {
-                mail: ddem.data.EMPINFO.SRECMAIL,
-                name: ddem.data.EMPINFO.SNAME,
+                mail: manager.EMPINFO.SRECMAIL,
+                name: manager.EMPINFO.SNAME,
                 list: [],
             };
             for (const l of list) {

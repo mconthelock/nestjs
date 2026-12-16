@@ -3,9 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UsersService } from '../../amec/users/users.service';
 import { AnnualUniformRepository } from './annual.repository';
+import { UniformTransactionRepository } from './transaction.repository';
 
 import { CreateAnnualDto } from './dto/create-annual.dto';
 import { CreateUNAFormDto } from './dto/create-una-form.dto';
+import { CreateUniformTransactionDto } from './dto/create-transaction.dto';
+import { AdjustUniformStockDto } from './dto/adjust-stock.dto';
 import { UpdateUniformDto } from './dto/update-uniform.dto';
 
 import { UNIFORM } from 'src/common/Entities/gpreport/table/UNIFORM.entity';
@@ -33,6 +36,7 @@ export class UniformService {
         private readonly right: Repository<UNIFORM_RIGHT>,
 
         protected readonly repo: AnnualUniformRepository,
+        protected readonly transactionRepo: UniformTransactionRepository,
         private UsersService: UsersService,
     ) {}
 
@@ -177,5 +181,20 @@ export class UniformService {
             throw new BadRequestException('No requests found to delete');
         }
         return this.repo.deleteDetail(userId, year);
+    }
+
+    //Transaction
+    async findTransactions(catowner?: string) {
+        return this.transactionRepo.findAll(catowner);
+    }
+
+    //Transaction (Approve Requisition)
+    async createTransaction(data: CreateUniformTransactionDto) {
+        return this.transactionRepo.recordApprovalTransactions(data);
+    }
+
+    //Stock Receive / Adjust
+    async adjustStock(data: AdjustUniformStockDto) {
+        return this.transactionRepo.adjustStock(data);
     }
 }

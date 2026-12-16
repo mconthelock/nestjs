@@ -12,6 +12,7 @@ import { UsersService } from 'src/amec/users/users.service';
 import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
 import { SearchGpUnfDto } from './dto/search-gp-unf.dto';
 import { CreateGpUnfDto } from './dto/create-gp-unf.dto';
+import { ReviseGpUnfQtyDto } from './dto/revise-gp-unf-qty.dto';
 import { GpUnfRepository } from './gp-unf.repository';
 
 @Injectable()
@@ -233,6 +234,91 @@ export class GpUnfService {
             throw new BadRequestException(doAction.message || 'Approval action failed');
         }
         return doAction;
+    }
+
+    async reviseQty(dto: ReviseGpUnfQtyDto) {
+        const formKey = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+
+        const activeSteps = await this.deleteFlowStepService.getFlow({
+            ...formKey,
+            CSTEPST: '3',
+        });
+        const isAdminStep = activeSteps.some(
+            (step) => String(step.CSTEPNO ?? '').trim() === '19',
+        );
+        if (!isAdminStep) {
+            throw new BadRequestException(
+                'สามารถปรับแก้จำนวนได้เฉพาะในขั้นตอนการอนุมัติของ Admin เท่านั้น',
+            );
+        }
+
+        const existingDetails = await this.repo.findDetails(formKey);
+        if (existingDetails.length === 0) {
+            throw new BadRequestException('ไม่พบรายการยูนิฟอร์มในแบบฟอร์มนี้');
+        }
+
+        const existingMap = new Map<number, GPUNF_DETAIL>(
+            existingDetails.map((item) => [Number(item.URD_ID), item]),
+        );
+        const revisedMap = new Map<number, number>();
+
+        for (const item of dto.DETAILS) {
+            const urdId = Number(item.URD_ID);
+            const qty = Number(item.QTY);
+            const existing = existingMap.get(urdId);
+
+            if (!existing) {
+                throw new BadRequestException(`ไม่พบรายการยูนิฟอร์มลำดับที่ ${urdId}`);
+            }
+            if (!Number.isInteger(qty) || qty < 0) {
+                throw new BadRequestException(
+                    `จำนวนรายการลำดับที่ ${urdId} ต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป`,
+                );
+            }
+            const originalQty = Number(existing.QTY ?? 0);
+            if (qty > originalQty) {
+                throw new BadRequestException(
+                    `จำนวนที่ปรับแก้ของรายการลำดับที่ ${urdId} (${qty}) ต้องไม่เกินจำนวนที่ขอ (${originalQty})`,
+                );
+            }
+            revisedMap.set(urdId, qty);
+        }
+
+        const totalRevisedQty = existingDetails.reduce((sum, detail) => {
+            const urdId = Number(detail.URD_ID);
+            const nextQty = revisedMap.has(urdId)
+                ? revisedMap.get(urdId)!
+                : Number(detail.QTY ?? 0);
+            return sum + nextQty;
+        }, 0);
+
+        if (totalRevisedQty <= 0) {
+            throw new BadRequestException(
+                'จำนวนจ่ายรวมต้องมากกว่า 0 หากไม่สามารถจ่ายสินค้าได้ กรุณาปฏิเสธคำขอแทน',
+            );
+        }
+
+        const updated: { URD_ID: number; OLD_QTY: number; QTY: number }[] = [];
+        for (const [urdId, newQty] of revisedMap.entries()) {
+            const existing = existingMap.get(urdId)!;
+            const oldQty = Number(existing.QTY ?? 0);
+            if (oldQty !== newQty) {
+                await this.repo.updateDetailQty(formKey, urdId, newQty);
+                updated.push({ URD_ID: urdId, OLD_QTY: oldQty, QTY: newQty });
+            }
+        }
+
+        return {
+            status: true,
+            message: 'ปรับแก้จำนวนรายการยูนิฟอร์มเรียบร้อยแล้ว',
+            data: updated,
+        };
     }
 
     async getUniformView(options?: any) {

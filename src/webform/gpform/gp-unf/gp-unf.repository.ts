@@ -30,6 +30,36 @@ export class GpUnfRepository extends BaseRepository {
         return this.getRepository(GPUNF_DETAIL).insert(details);
     }
 
+    findDetails(formKey: {
+        NFRMNO: number;
+        VORGNO: string;
+        CYEAR: string;
+        CYEAR2: string;
+        NRUNNO: number;
+    }) {
+        return this.getRepository(GPUNF_DETAIL).find({
+            where: formKey,
+            order: { URD_ID: 'ASC' },
+        });
+    }
+
+    updateDetailQty(
+        formKey: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        urdId: number,
+        qty: number,
+    ) {
+        return this.getRepository(GPUNF_DETAIL).update(
+            { ...formKey, URD_ID: urdId },
+            { QTY: qty },
+        );
+    }
+
     getUniformView(options?: any) {
         return this.getRepository(UNIFORM_VIEW).find({ where: options });
     }

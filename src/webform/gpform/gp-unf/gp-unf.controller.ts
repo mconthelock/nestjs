@@ -6,6 +6,7 @@ import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
 import { GpUnfService } from './gp-unf.service';
 import { SearchGpUnfDto } from './dto/search-gp-unf.dto';
 import { CreateGpUnfDto } from './dto/create-gp-unf.dto';
+import { ReviseGpUnfQtyDto } from './dto/revise-gp-unf-qty.dto';
 
 @Controller('gpform/gp-unf')
 export class GpUnfController {
@@ -33,6 +34,12 @@ export class GpUnfController {
     approve(@Body() data: doactionFlowDto, @Req() req: Request) {
         const ip = getClientIP(req);
         return this.gpUnfService.approve(data, ip);
+    }
+
+    @Post('revise-qty')
+    @UseTransaction('mitsuConnection')
+    reviseQty(@Body() dto: ReviseGpUnfQtyDto) {
+        return this.gpUnfService.reviseQty(dto);
     }
 
     @Post('uniform-view')

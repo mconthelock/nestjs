@@ -1,4 +1,4 @@
-﻿import { Controller, Get, Param, Post, Body, Delete, Req } from '@nestjs/common';
+﻿import { Controller, Get, Param, Post, Body, Delete, Query, Req } from '@nestjs/common';
 import { UniformService } from './uniform.service';
 import { UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { getClientIP } from 'src/common/utils/ip.utils';
@@ -6,6 +6,8 @@ import { Request } from 'express';
 
 import { CreateCalendarDto } from './dto/create-calendar.dto';
 import { CreateAnnualDto } from './dto/create-annual.dto';
+import { CreateUniformTransactionDto } from './dto/create-transaction.dto';
+import { AdjustUniformStockDto } from './dto/adjust-stock.dto';
 import { UpdateUniformDto } from './dto/update-uniform.dto';
 import { UpdateUniformRightDto } from './dto/update-right.dto';
 
@@ -83,5 +85,25 @@ export class UniformController {
     @UseTransaction('mitsuConnection')
     deletePaidRequest(@Param('userId') userId: string, @Param('year') year: number) {
         return this.uniform.deleteRequestDetail(userId, +year);
+    }
+
+    //Transaction
+    @Get('transaction')
+    findTransactions(@Query('catowner') catowner?: string) {
+        return this.uniform.findTransactions(catowner);
+    }
+
+    //Transaction (Approve Requisition)
+    @Post('transaction')
+    @UseTransaction('mitsuConnection')
+    createTransaction(@Body() data: CreateUniformTransactionDto) {
+        return this.uniform.createTransaction(data);
+    }
+
+    //Stock Receive / Adjust
+    @Post('stock/adjust')
+    @UseTransaction('mitsuConnection')
+    adjustStock(@Body() data: AdjustUniformStockDto) {
+        return this.uniform.adjustStock(data);
     }
 }

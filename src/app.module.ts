@@ -44,6 +44,7 @@ import { IedocModule } from './iedoc/iedoc.module';
 import { TakeoutModule } from './takeout/takeout.module';
 import { DtiModule } from './dti/dti.module';
 import { OcrModule } from './ocr/ocr.module';
+import { MfgmonitorModule } from './mfgmonitor/mfgmonitor.module';
 
 @Module({
     imports: [
@@ -83,6 +84,7 @@ import { OcrModule } from './ocr/ocr.module';
         DtiModule,
         TakeoutModule,
         OcrModule,
+        MfgmonitorModule,
     ],
     providers: [
         HttpLoggingInterceptor,

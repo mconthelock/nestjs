@@ -1,10 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { applyDynamicFilters } from 'src/common/helpers/query.helper';
-
 import { GPUNF_FORM } from 'src/common/Entities/webform/table/GPUNF_FORM.entity';
+import { GPUNF_DETAIL } from 'src/common/Entities/webform/table/GPUNF_DETAIL.entity';
+import { FormmstService } from 'src/webform/formmst/formmst.service';
+import { FormCreateService } from 'src/webform/form/create-form.service';
+import { DoactionFlowService } from 'src/webform/flow/doaction.service';
+import { DeleteFlowStepService } from 'src/webform/flow/delete-flow-step.service';
+import { UsersService } from 'src/amec/users/users.service';
+import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
 import { SearchGpUnfDto } from './dto/search-gp-unf.dto';
+import { CreateGpUnfDto } from './dto/create-gp-unf.dto';
 import { GpUnfRepository } from './gp-unf.repository';
 
 @Injectable()
@@ -13,10 +20,19 @@ export class GpUnfService {
         private readonly repo: GpUnfRepository,
         @InjectRepository(GPUNF_FORM, 'mitsuConnection')
         private readonly form: Repository<GPUNF_FORM>,
+        private readonly formmstService: FormmstService,
+        private readonly formCreateService: FormCreateService,
+        private readonly doactionFlowService: DoactionFlowService,
+        private readonly deleteFlowStepService: DeleteFlowStepService,
+        private readonly usersService: UsersService,
     ) {}
 
+    getTypes() {
+        return this.repo.findTypes();
+    }
+
     async search(q: SearchGpUnfDto) {
-        const qb = await this.form
+        const qb = this.form
             .createQueryBuilder('unfform')
             .leftJoinAndSelect('unfform.details', 'unfdetails')
             .leftJoinAndSelect('unfdetails.uniform', 'uniform')
@@ -25,9 +41,198 @@ export class GpUnfService {
             .leftJoinAndSelect('olduniform.category', 'oldcategory')
             .leftJoinAndSelect('unfform.form', 'form')
             .leftJoinAndSelect('form.formmst', 'formmst')
-            .leftJoinAndSelect('unfform.requestType', 'requestType');
+            .leftJoinAndSelect('form.flow', 'flow')
+            .leftJoinAndSelect('flow.steps', 'steps')
+            .leftJoinAndSelect('unfform.requestType', 'requestType')
+            .orderBy('unfdetails.URD_ID', 'ASC');
         await applyDynamicFilters(qb, q, 'unfform');
         return qb.getMany();
+    }
+
+    async create(dto: CreateGpUnfDto, ip: string) {
+        if (!Array.isArray(dto.DETAILS) || dto.DETAILS.length === 0) {
+            throw new BadRequestException('กรุณาเลือกรายการยูนิฟอร์มอย่างน้อย 1 รายการ');
+        }
+
+        const requester = await this.usersService.findEmp(dto.REQBY);
+        if (this.isMaleEmployee(requester)) {
+            if (String(dto.REQUEST_TYPE).trim() === '2') {
+                throw new BadRequestException('พนักงานผู้ชายไม่สามารถขอเบิกประเภทนี้ได้');
+            }
+            const maleExcludedCatIds = new Set([5, 6, 7, 8]);
+            const hasExcludedItem = dto.DETAILS.some((item) =>
+                maleExcludedCatIds.has(Number(item.UNIFORM_CATEGORY)),
+            );
+            if (hasExcludedItem) {
+                throw new BadRequestException('พนักงานผู้ชายไม่สามารถเบิกรายการชุดพนักงานกลุ่มนี้ได้');
+            }
+        }
+
+        let nfrmno = dto.NFRMNO;
+        let vorgno = dto.VORGNO;
+        let cyear = dto.CYEAR;
+
+        if (!nfrmno || !vorgno || !cyear) {
+            const formmst = await this.formmstService.getFormMasterByVaname('GP-UNF');
+            if (!formmst) {
+                throw new BadRequestException('Form master not found for GP-UNF');
+            }
+            nfrmno = formmst.NNO;
+            vorgno = formmst.VORGNO;
+            cyear = formmst.CYEAR;
+        }
+
+        const createForm = await this.formCreateService.create(
+            {
+                NFRMNO: nfrmno,
+                VORGNO: vorgno,
+                CYEAR: cyear,
+                REQBY: dto.REQBY,
+                INPUTBY: dto.INPUTBY,
+                REMARK: dto.REMARK ?? '',
+            },
+            ip,
+        );
+
+        if (!createForm?.status || !createForm?.data) {
+            const errMsg =
+                createForm?.message?.message || createForm?.message || 'Form creation failed';
+            throw new BadRequestException(`Form creation failed: ${errMsg}`);
+        }
+
+        const formKey = {
+            NFRMNO: Number(createForm.data.NFRMNO),
+            VORGNO: String(createForm.data.VORGNO),
+            CYEAR: String(createForm.data.CYEAR),
+            CYEAR2: String(createForm.data.CYEAR2),
+            NRUNNO: Number(createForm.data.NRUNNO),
+        };
+
+        await this.pruneFlowByRequestType(formKey, String(dto.REQUEST_TYPE).trim());
+
+        await this.repo.createForm({
+            ...formKey,
+            REQUEST_TYPE: String(dto.REQUEST_TYPE),
+            JOB: dto.JOB ?? null,
+            ATTACH_FILE: dto.ATTACH_FILE ?? null,
+            EMP_INPUT: dto.INPUTBY,
+            EMP_REQUEST: dto.REQBY,
+            CREATE_DATE: new Date(),
+            ADDRESS: dto.ADDRESS ?? null,
+            AGREE_SARARY: dto.AGREE_SARARY ?? null,
+            CONFIRMED: dto.CONFIRMED ?? null,
+        });
+
+        const reqTypeNum = Number(dto.REQUEST_TYPE) || 0;
+        const details: Partial<GPUNF_DETAIL>[] = dto.DETAILS.map((item, idx) => ({
+            ...formKey,
+            URD_ID: idx + 1,
+            UNIFORM_CATEGORY: Number(item.UNIFORM_CATEGORY),
+            UNIFORM_TYPE: Number(item.UNIFORM_TYPE),
+            UNIFORM_OLD_TYPE:
+                item.UNIFORM_OLD_TYPE !== undefined && item.UNIFORM_OLD_TYPE !== null
+                    ? Number(item.UNIFORM_OLD_TYPE)
+                    : null,
+            QTY: Number(item.QTY),
+            REQUEST_TYPE:
+                item.REQUEST_TYPE !== undefined && item.REQUEST_TYPE !== null
+                    ? Number(item.REQUEST_TYPE)
+                    : reqTypeNum,
+        }));
+
+        await this.repo.createDetails(details);
+
+        return {
+            status: true,
+            message: 'GP-UNF form created successfully',
+            data: formKey,
+        };
+    }
+
+    private async pruneFlowByRequestType(
+        formKey: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        requestType: string,
+    ) {
+        let extDataToRemove: string[] = [];
+        if (requestType === '2') {
+            extDataToRemove = ['02', '03', '04'];
+        } else if (requestType === '3' || requestType === '4') {
+            extDataToRemove = ['01', '02', '03', '04'];
+        }
+
+        if (extDataToRemove.length === 0) return;
+
+        const allSteps = await this.deleteFlowStepService.getFlow(formKey);
+        const targetSteps = allSteps.filter((step) =>
+            extDataToRemove.includes(String(step.CEXTDATA ?? '').trim()),
+        );
+
+        if (targetSteps.length === 0) return;
+
+        for (const step of targetSteps) {
+            await this.deleteFlowStepService.deleteFlowStep({
+                ...formKey,
+                CSTEPNO: step.CSTEPNO,
+            });
+        }
+
+        await this.deleteFlowStepService.resetFlow(formKey);
+    }
+
+    private isMaleEmployee(emp: any): boolean {
+        if (!emp) return false;
+        const sex = String(emp.EMPSEX ?? '').trim().toUpperCase();
+        if (sex) {
+            if (['M', 'MALE', '1', 'ชาย'].includes(sex)) return true;
+            if (['F', 'FEMALE', '2', 'หญิง'].includes(sex)) return false;
+        }
+        const preEn = String(emp.SEMPPRE ?? '').trim().toUpperCase();
+        const preTh = String(emp.SEMPPRT ?? '').trim();
+        return preEn === 'MR.' || preEn === 'MR' || preTh === 'นาย';
+    }
+
+    async approve(dto: doactionFlowDto, ip: string) {
+        if (String(dto.ACTION ?? '').trim().toLowerCase() === 'approve') {
+            const activeSteps = await this.deleteFlowStepService.getFlow({
+                NFRMNO: dto.NFRMNO,
+                VORGNO: dto.VORGNO,
+                CYEAR: dto.CYEAR,
+                CYEAR2: dto.CYEAR2,
+                NRUNNO: dto.NRUNNO,
+                CSTEPST: '3',
+            });
+            const isStep19 = activeSteps.some(
+                (step) => String(step.CSTEPNO ?? '').trim() === '19',
+            );
+            if (isStep19) {
+                throw new BadRequestException('ขั้นตอน CSTEPNO = 19 ไม่อนุญาตให้ Approve แบบฟอร์มนี้ได้');
+            }
+        }
+
+        const doAction = await this.doactionFlowService.doAction(
+            {
+                NFRMNO: dto.NFRMNO,
+                VORGNO: dto.VORGNO,
+                CYEAR: dto.CYEAR,
+                CYEAR2: dto.CYEAR2,
+                NRUNNO: dto.NRUNNO,
+                ACTION: dto.ACTION,
+                EMPNO: dto.EMPNO,
+                REMARK: dto.REMARK,
+                ...(dto.CEXTDATA !== undefined && { CEXTDATA: dto.CEXTDATA }),
+            },
+            ip,
+        );
+        if (!doAction.status) {
+            throw new BadRequestException(doAction.message || 'Approval action failed');
+        }
+        return doAction;
     }
 
     async getUniformView(options?: any) {

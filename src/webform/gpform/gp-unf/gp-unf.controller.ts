@@ -1,14 +1,38 @@
-import { Controller, Post, Body, Get, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Post, Body, Get, Req } from '@nestjs/common';
+import { Request } from 'express';
+import { UseTransaction } from 'src/common/decorator/transaction.decorator';
+import { getClientIP } from 'src/common/utils/ip.utils';
+import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
 import { GpUnfService } from './gp-unf.service';
 import { SearchGpUnfDto } from './dto/search-gp-unf.dto';
+import { CreateGpUnfDto } from './dto/create-gp-unf.dto';
 
 @Controller('gpform/gp-unf')
 export class GpUnfController {
     constructor(private readonly gpUnfService: GpUnfService) {}
 
+    @Get('types')
+    getTypes() {
+        return this.gpUnfService.getTypes();
+    }
+
     @Post('search')
     search(@Body() searchGpUnfDto: SearchGpUnfDto) {
         return this.gpUnfService.search(searchGpUnfDto);
+    }
+
+    @Post('create')
+    @UseTransaction('mitsuConnection')
+    create(@Body() createGpUnfDto: CreateGpUnfDto, @Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.gpUnfService.create(createGpUnfDto, ip);
+    }
+
+    @Post('approve')
+    @UseTransaction('mitsuConnection')
+    approve(@Body() data: doactionFlowDto, @Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.gpUnfService.approve(data, ip);
     }
 
     @Post('uniform-view')
@@ -25,24 +49,4 @@ export class GpUnfController {
     getSize(@Body() options?: any) {
         return this.gpUnfService.getSize(options);
     }
-
-    // @Get()
-    // findAll() {
-    //     return this.gpUnfService.findAll();
-    // }
-
-    // @Get(':id')
-    // findOne(@Param('id') id: string) {
-    //     return this.gpUnfService.findOne(+id);
-    // }
-
-    // @Patch(':id')
-    // update(@Param('id') id: string, @Body() updateGpUnfDto: UpdateGpUnfDto) {
-    //     return this.gpUnfService.update(+id, updateGpUnfDto);
-    // }
-
-    // @Delete(':id')
-    // remove(@Param('id') id: string) {
-    //     return this.gpUnfService.remove(+id);
-    // }
 }

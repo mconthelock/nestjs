@@ -70,7 +70,11 @@ public/u02_gg/
 public/gs/
 public/development/
 
+#backup ocr template
+public/ocr/templates/backup/
 
+
+package-lock.json
 
 oracle
 

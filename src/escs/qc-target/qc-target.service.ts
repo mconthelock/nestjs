@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { SaveQcTargetDto } from './dto/save-qc-target.dto';
 import { GetRejectNoDto } from './dto/get-reject-no.dto';
 import { GetRejectDetailDto } from './dto/get-reject-detail.dto';
@@ -10,11 +10,18 @@ import { QcTargetRepository } from './qc-target.repository';
 export class QcTargetService {
   constructor(private readonly qcTargetRepository: QcTargetRepository) {}
 
-  getMaster() {
-    return this.qcTargetRepository.find();
+  getMaster(fyear?: number) {
+    return this.qcTargetRepository.find(fyear);
   }
 
-  saveMaster(dto: SaveQcTargetDto) {
+  async saveMaster(dto: SaveQcTargetDto) {
+    if (!Number.isInteger(dto.FYEAR) || dto.FYEAR < 2000 || dto.FYEAR > 2100) {
+      throw new BadRequestException('FYEAR is required and must be a valid year');
+    }
+    const duplicate = await this.qcTargetRepository.findBySsecAndYear(dto.SSEC, dto.FYEAR, dto.ID);
+    if (duplicate) {
+      throw new ConflictException(`SSEC ${dto.SSEC} already has a target for FYEAR ${dto.FYEAR}`);
+    }
     return this.qcTargetRepository.save(dto);
   }
 

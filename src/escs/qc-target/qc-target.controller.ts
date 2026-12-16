@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Body, Query, Param, Delete } from '@nestjs/common';
 import { QcTargetService } from './qc-target.service';
 import { SaveQcTargetDto } from './dto/save-qc-target.dto';
 import { GetRejectNoDto } from './dto/get-reject-no.dto';
@@ -10,9 +10,15 @@ import { SavePinLayoutDto } from './dto/save-pin-layout.dto';
 export class QcTargetController {
   constructor(private readonly qcTargetService: QcTargetService) {}
 
+  // GET qc-target/master?fyear=2026  (ไม่ส่ง fyear = คืนทุกปี)
   @Get('master')
-  getMaster() {
-    return this.qcTargetService.getMaster();
+  getMaster(@Query('fyear') fyear?: string) {
+    if (fyear === undefined || fyear === '') return this.qcTargetService.getMaster();
+    const y = Number(fyear);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) {
+      throw new BadRequestException('fyear must be a valid year');
+    }
+    return this.qcTargetService.getMaster(y);
   }
 
   @Post('save-master')

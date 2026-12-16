@@ -1,0 +1,527 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt": [
+    "Extract all Purchase Orders from the OCR text into JSON matching the schema. A single file may contain multiple POs; return each PO as a separate object in `orders`.",
+    "Rules:",
+    "1) Ignore supporting documents (e.g. Quotation) as separate orders; use them only to fill missing PO fields such as drawing_no or uom.",
+    "2) Format all dates as YYYY-MM-DD.",
+    "3) Normalize currency to ISO 4217 (US$->USD, BAHT->THB).",
+    "4) Convert quantities, prices, and amounts to plain numbers without commas or symbols.",
+    "5) Correct obvious OCR typos only when supported by document context; never assume a unit or alter an identifier based on a generic example.",
+    "6) Use null for missing fields; never guess or fabricate values.",
+    "IEE-specific rules take precedence over general rules.",
+    "Map Purchase Order Number to po_no, Created On to raw_po_date and po_date, Supplier ID to vendor_code, Supplier Name to supplier, PR No to inquiry_no, and Prepared By to attention.",
+    "Interpret IEE dates as MM/DD/YYYY provisionally; preserve raw_po_date exactly as printed. If a date cannot be interpreted reliably, return null for its normalized value.",
+    "Keep buyer, supplier and ship-to addresses separate. Supplier TIN is supplier_tax_id; buyer TIN is buyer_tax_id. Preserve leading zeros in all identifiers.",
+    "Map Item No to line_no and ID to material_code. Do not duplicate line_no into item_code. Populate part_no only when supported by the document.",
+    "Map Quantity and its unit to qty and uom, Unit Price to unit_price, Net Value to amount, Amount before VAT to subtotal_amount and Total Amount to total_amount.",
+    "Map item Delivery Date to delivery_date; do not assume it is a shipment date. Keep req_shipment_date null unless an explicit shipment date is present.",
+    "Preserve the full product description and relevant order notes. Exclude terms and conditions and approval text from item descriptions.",
+    "Do not invent missing company suffixes, email characters, identifiers or contact details. Correct OCR only when unambiguous from document evidence.",
+    "Return all item rows, including rows continued across pages. Do not fabricate or adjust monetary values to force totals to agree.",
+    "Use the buyer letterhead for buyer identity and buyer address; never use supplier or Ship To details as buyer details. Do not infer contractor or end_user from buyer.",
+    "Extract the order-specific notes after the item table separately: Incoterms to condition_term, department to department, and the full project reference text to reference. When explicitly identifiable, separate project number and project name without dropping words. Do not treat Nothing Follows, signature blocks or BIR permit dates as item or PO data.",
+    "Ignore pages containing only standard terms and conditions; retain pages containing actual order items. Group continuation pages by PO number; do not duplicate orders or items.",
+    "Preserve all identifiers as strings. Do not copy example values or use a customer master to fill missing values. If OCR characters in identifiers or contact details are uncertain, preserve the observed text rather than guessing.",
+    "Return every schema field, using null for unavailable scalar values and empty arrays only when no orders or items are found."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "orders": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "po_no": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Purchase Order number (PO No / PO#)"
+            },
+            "po_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "PO/Issue/Created/Order date in YYYY-MM-DD"
+            },
+            "project_no": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Explicit project identifier, not PO type"
+            },
+            "project_name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Full project name or subject, excluding separately identified project number"
+            },
+            "original_project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "inquiry_no": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Technical Inquiry No, PR No, or Quotation No"
+            },
+            "reference": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Full order-specific reference text, including project reference when present"
+            },
+            "country": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "req_shipment_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Explicit header shipment date in YYYY-MM-DD, not delivery date"
+            },
+            "ship_to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To location or port"
+            },
+            "ship_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Transport mode e.g. SEA, OCEAN, AIR, COURIER, SHIP"
+            },
+            "port_of_loading": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Port of loading"
+            },
+            "port_of_destination": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Port of destination / Deliver To port"
+            },
+            "destination": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Final destination city or country"
+            },
+            "condition_term": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Incoterms / Condition / Term of Delivery e.g. FOB, CFR, C&I"
+            },
+            "delivery_terms": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Delivery basis text e.g. Arrival date to destination port"
+            },
+            "payment_term": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Terms of payment / payment condition"
+            },
+            "contractor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "end_user": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "usage_of_building": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location_of_site": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "buyer": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer company name"
+            },
+            "buyer_tax_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer Tax ID, TIN, or GSTIN (e.g. IMECGSTIN)"
+            },
+            "consignee": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Consignee name"
+            },
+            "supplier": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier / Vendor company name"
+            },
+            "vendor_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier / Vendor ID or code"
+            },
+            "maker": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Maker / manufacturer name"
+            },
+            "attention": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Attention / Contact Person / Prepared By"
+            },
+            "address": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier full address"
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO 4217 currency code e.g. USD, THB"
+            },
+            "freight_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Freight charge or SASO Fee"
+            },
+            "vat": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "VAT monetary amount, not tax rate"
+            },
+            "total_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Grand total / Total Amount"
+            },
+            "remark": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Remarks or NOTE"
+            },
+            "shipping_mark": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "line_no": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Line / Item / Sl No"
+                  },
+                  "item_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Secondary item code or Variable Factor e.g. 101, 115, 141"
+                  },
+                  "material_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Material No / Material Code / Item ID"
+                  },
+                  "purchase_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Purchase Code"
+                  },
+                  "part_name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Part name"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Item description"
+                  },
+                  "specification": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Technical specification"
+                  },
+                  "drawing_no": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Drawing No / DWGNO"
+                  },
+                  "part_no": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Part No or Vendor Parts No"
+                  },
+                  "qty": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "uom": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Unit of measure e.g. PC, EA, M, METER"
+                  },
+                  "req_shipment_date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Explicit item shipment date in YYYY-MM-DD, not delivery date"
+                  },
+                  "unit_price": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "amount": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Line total / Net Value"
+                  },
+                  "currency": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "delivery_date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Item Delivery Date in YYYY-MM-DD"
+                  }
+                },
+                "required": [
+                  "line_no",
+                  "item_code",
+                  "material_code",
+                  "purchase_code",
+                  "part_name",
+                  "description",
+                  "specification",
+                  "drawing_no",
+                  "part_no",
+                  "qty",
+                  "uom",
+                  "req_shipment_date",
+                  "unit_price",
+                  "amount",
+                  "currency",
+                  "delivery_date"
+                ]
+              }
+            },
+            "supplier_tax_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier TIN"
+            },
+            "supplier_tel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier Tel/Fax"
+            },
+            "buyer_address": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer full address"
+            },
+            "ship_to_address": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To address"
+            },
+            "contact_tel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To contact Tel/Fax"
+            },
+            "contact_email": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To contact email"
+            },
+            "department": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Department explicitly stated"
+            },
+            "raw_po_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Original Created On date exactly as printed"
+            },
+            "subtotal_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Amount before VAT explicitly printed"
+            }
+          },
+          "required": [
+            "po_no",
+            "po_date",
+            "project_no",
+            "project_name",
+            "original_project",
+            "inquiry_no",
+            "reference",
+            "country",
+            "req_shipment_date",
+            "ship_to",
+            "ship_by",
+            "port_of_loading",
+            "port_of_destination",
+            "destination",
+            "condition_term",
+            "delivery_terms",
+            "payment_term",
+            "contractor",
+            "end_user",
+            "usage_of_building",
+            "location_of_site",
+            "buyer",
+            "buyer_tax_id",
+            "consignee",
+            "supplier",
+            "vendor_code",
+            "maker",
+            "attention",
+            "address",
+            "currency",
+            "freight_amount",
+            "vat",
+            "total_amount",
+            "remark",
+            "shipping_mark",
+            "items",
+            "supplier_tax_id",
+            "supplier_tel",
+            "buyer_address",
+            "ship_to_address",
+            "contact_tel",
+            "contact_email",
+            "department",
+            "raw_po_date",
+            "subtotal_amount"
+          ]
+        }
+      }
+    },
+    "required": [
+      "orders"
+    ]
+  }
+}

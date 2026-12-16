@@ -1,5 +1,6 @@
 import { PM08_SERIAL_ACTION } from 'src/common/Entities/innovat/table/PM08_SERIAL_ACTION.entity';
 import { PM08_SERIAL_NO } from 'src/common/Entities/innovat/table/PM08_SERIAL_NO.entity';
+import { QRPMMOTOR_LABEL_VIEW } from 'src/common/Entities/innovat/views/QRPMMOTOR_LABEL_VIEW.entity';
 import { EventSubscriber, EntitySubscriberInterface, UpdateEvent, InsertEvent, In } from 'typeorm';
 
 @EventSubscriber()
@@ -18,6 +19,26 @@ export class QrPmmotorSubscriber implements EntitySubscriberInterface<PM08_SERIA
                     ORD: event.entity.ORD,
                 },
             });
+            if(!data){
+                const master = await event.manager.findOne(QRPMMOTOR_LABEL_VIEW, {
+                    where: {
+                        P08PROD: event.entity.PROD,
+                        P08PRI: event.entity.PRI,
+                        P08ORD: event.entity.ORD,
+                    },
+                });
+                await event.manager.insert(PM08_SERIAL_NO, {
+                    PROD: event.entity.PROD,
+                    PRI: event.entity.PRI,
+                    ORD: event.entity.ORD,
+                    SERIALNO: event.entity.SERIAL,
+                    USER_CREATE: event.entity.USER_PRINT,
+                    ITEM: event.entity.ITEM,
+                    TTYPE: master.P08TYPE,
+                    PRINT_QTY: 0
+                });
+                return;
+            }
             await event.manager.update(
                 PM08_SERIAL_NO,
                 {

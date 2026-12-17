@@ -30,6 +30,7 @@ import {
 } from '../interface/approve.interface';
 import { StyTypeService } from 'src/gpreport/sty-type/sty-type.service';
 import { SectionDetailRepository } from '../repository/section-detail.repository';
+import { OrganizationsService } from 'src/webform/organizations/organizations.service';
 
 @Injectable()
 export class ApproveService extends FormService {
@@ -42,6 +43,7 @@ export class ApproveService extends FormService {
         protected readonly revRepo: RevRepository,
         protected readonly deleteFlowService: DeleteFlowStepService,
         protected readonly flowService: FlowService,
+        protected readonly organizeService: OrganizationsService,
         private readonly seqOrgService: SequenceOrgService,
         private readonly doactionService: DoactionFlowService,
         private readonly masterRepo: MasterRepository,
@@ -59,6 +61,7 @@ export class ApproveService extends FormService {
             revRepo,
             deleteFlowService,
             flowService,
+            organizeService,
         );
     }
 

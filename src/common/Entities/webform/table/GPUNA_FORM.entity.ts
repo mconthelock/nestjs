@@ -18,28 +18,28 @@ export class GPUNA_FORM {
     @PrimaryColumn()
     NRUNNO: number;
 
-    @Column({ type: 'number', nullable: false })
+    @Column({ nullable: false })
     REPORT_YEAR: number;
 
-    @Column({ type: 'number', nullable: false })
+    @Column({ nullable: false })
     REPORT_MONTH: number;
 
-    @Column({ type: 'date', nullable: true })
+    @Column({ nullable: true })
     PERIOD_START: Date | null;
 
-    @Column({ type: 'date', nullable: true })
+    @Column({ nullable: true })
     PERIOD_END: Date | null;
 
     @Column({ type: 'clob', nullable: true })
     REPORT_DATA: string | null;
 
-    @Column({ type: 'date', nullable: true })
+    @Column({ nullable: true })
     CREATE_DATE: Date | null;
 
     @Column({ nullable: true })
     CREATE_BY: string | null;
 
-    @Column({ type: 'date', nullable: true })
+    @Column({ nullable: true })
     UPDATE_DATE: Date | null;
 
     @Column({ nullable: true })

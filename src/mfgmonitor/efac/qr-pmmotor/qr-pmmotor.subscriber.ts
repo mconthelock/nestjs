@@ -19,26 +19,26 @@ export class QrPmmotorSubscriber implements EntitySubscriberInterface<PM08_SERIA
                     ORD: event.entity.ORD,
                 },
             });
-            if(!data){
-                const master = await event.manager.findOne(QRPMMOTOR_LABEL_VIEW, {
-                    where: {
-                        P08PROD: event.entity.PROD,
-                        P08PRI: event.entity.PRI,
-                        P08ORD: event.entity.ORD,
-                    },
-                });
-                await event.manager.insert(PM08_SERIAL_NO, {
-                    PROD: event.entity.PROD,
-                    PRI: event.entity.PRI,
-                    ORD: event.entity.ORD,
-                    SERIALNO: event.entity.SERIAL,
-                    USER_CREATE: event.entity.USER_PRINT,
-                    ITEM: event.entity.ITEM,
-                    TTYPE: master.P08TYPE,
-                    PRINT_QTY: 0
-                });
-                return;
-            }
+            // 2026-12-17 ไม่ต้องใช้แล้วหากเป็นต่ำกว่า 2027 จะให้ยิงไปที่ php ตัวเดิม
+            // if (!data) {
+            //     const master = await event.manager.findOne(QRPMMOTOR_LABEL_VIEW, {
+            //         where: {
+            //             P08PROD: event.entity.PROD,
+            //             P08PRI: event.entity.PRI,
+            //             P08ORD: event.entity.ORD,
+            //         },
+            //     });
+            //     await event.manager.insert(PM08_SERIAL_NO, {
+            //         PROD: event.entity.PROD,
+            //         PRI: event.entity.PRI,
+            //         ORD: event.entity.ORD,
+            //         SERIALNO: event.entity.SERIAL,
+            //         USER_CREATE: event.entity.USER_PRINT,
+            //         ITEM: event.entity.ITEM,
+            //         TTYPE: master.P08TYPE,
+            //     });
+            //     return;
+            // }
             await event.manager.update(
                 PM08_SERIAL_NO,
                 {
@@ -47,8 +47,8 @@ export class QrPmmotorSubscriber implements EntitySubscriberInterface<PM08_SERIA
                     ORD: event.entity.ORD,
                 },
                 {
-                    PRINT_QTY: data.PRINT_QTY + 1
-                },  
+                    PRINT_QTY: data.PRINT_QTY + 1,
+                },
             );
         }
     }

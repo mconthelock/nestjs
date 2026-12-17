@@ -86,13 +86,19 @@ export class PilineEventInputService {
             [PILINE_LOCATION_MST, { LOCATION_ID: dto.LOCATION_ID, STATUS: '1' }],
             [PILINE_CAUSE_MST, { CAUSE_ID: dto.CAUSE_ID, STATUS: '1' }],
             [PILINE_PROBLEM_MST, { PROBLEM_ID: dto.PROBLEM_ID, STATUS: '1' }],
-            [PILINE_INITIAL_MST, { INITIAL_ID: dto.INITIAL_ID, STATUS: '1' }],
-            [PILINE_SECTION_MST, { SSECCODE: dto.SSECCODE }],
         ];
+        if (dto.SSECCODE?.trim()) checks.push([PILINE_SECTION_MST, { SSECCODE: dto.SSECCODE.trim() }]);
         for (const [entity, where] of checks) {
             if (!(await manager.getRepository(entity).existsBy(where)))
                 throw new BadRequestException(`Invalid or inactive ${entity.name}`);
         }
+        const initial = await manager.getRepository(PILINE_INITIAL_MST).findOneBy({
+            INITIAL_ID: dto.INITIAL_ID,
+            STATUS: '1',
+        });
+        if (!initial) throw new BadRequestException('Invalid or inactive PILINE_INITIAL_MST');
+        if (/^อื่น\s*ๆ$/.test(initial.INITIAL_DETAIL.trim()) && !dto.REMARK?.trim())
+            throw new BadRequestException('กรุณากรอกหมายเหตุเพิ่มเติมเมื่อเลือก อื่นๆ');
         const mapping = await manager.getRepository(PILINE_MAPPING_MST).findOneBy({
             LOCATION_ID: dto.LOCATION_ID,
             CAUSE_ID: dto.CAUSE_ID,
@@ -166,8 +172,12 @@ export class PilineEventInputService {
                 PILINE_NO = prefix + String(RUN_NO).padStart(3, '0');
             }
             const START_TIME = new Date(`${dto.EVENT_DATE}T${dto.START_TIME}:00+07:00`);
-            const END_TIME = new Date(`${dto.EVENT_DATE}T${dto.END_TIME}:00+07:00`);
-            if (END_TIME < START_TIME) END_TIME.setTime(END_TIME.getTime() + 86400000);
+            const END_TIME = dto.END_TIME ? new Date(`${dto.EVENT_DATE}T${dto.END_TIME}:00+07:00`) : null;
+            if (END_TIME && END_TIME < START_TIME) END_TIME.setTime(END_TIME.getTime() + 86400000);
+            const previousStatus = existing?.RECORD_STATUS;
+            const RECORD_STATUS = END_TIME
+                ? (previousStatus === 'NOT_COMPLETE' ? 'ACTIVE' : previousStatus ?? 'ACTIVE')
+                : 'NOT_COMPLETE';
             const record = {
                 PILINE_NO,
                 EVENT_DATE,
@@ -176,26 +186,31 @@ export class PilineEventInputService {
                 START_TIME,
                 END_TIME,
                 LOCATION_ID: dto.LOCATION_ID,
-                SSECCODE: dto.SSECCODE,
+                SSECCODE: dto.SSECCODE?.trim() || null,
                 CAUSE_ID: dto.CAUSE_ID,
                 PROBLEM_ID: dto.PROBLEM_ID,
                 INITIAL_ID: dto.INITIAL_ID,
-                DETAIL: dto.DETAIL.trim(),
+                DETAIL: dto.DETAIL?.trim() || null,
                 IS_NG: dto.IS_NG,
                 REMARK: dto.REMARK?.trim() || null,
+                RECORD_STATUS,
                 ...(existing
                     ? { UPDATE_BY: dto.CREATE_BY.trim(), UPDATE_DATE: new Date() }
                     : {
                           CREATE_BY: dto.CREATE_BY.trim(),
                           CREATE_DATE: new Date(),
-                          RECORD_STATUS: 'ACTIVE',
                       }),
             };
             if (existing) {
                 const { PILINE_NO: _number, EVENT_DATE: _date, RUN_NO: _run, ...changes } = record;
                 await repo.update({ PILINE_NO }, changes);
             } else await repo.insert(record);
-            if (existing) await manager.getRepository(PILINE_NG_RECORD).delete({ PILINE_NO });
+            const ngRepo = manager.getRepository(PILINE_NG_RECORD);
+            const ng = dto.NG;
+            const previousNg = existing && ng && (ng.ORDERNO === undefined || ng.DWGNO === undefined)
+                ? await ngRepo.findOneBy({ PILINE_NO, ID_TAG: ng.ID_TAG })
+                : null;
+            if (existing) await ngRepo.delete({ PILINE_NO });
             const previousFiles = existing
                 ? await manager.getRepository(PILINE_ATT).findBy({ PILINE_NO })
                 : [];
@@ -219,8 +234,14 @@ export class PilineEventInputService {
             for (const file of previousFiles)
                 maxSeq[file.TYPEFILE] = Math.max(maxSeq[file.TYPEFILE] || 0, file.SEQ);
             staged = await this.files.stage(uploads, PILINE_NO, maxSeq);
-            if (dto.IS_NG === '1')
-                await manager.getRepository(PILINE_NG_RECORD).insert({ ...dto.NG, PILINE_NO });
+            if (ng) {
+                await ngRepo.insert({
+                    ...ng,
+                    ORDERNO: ng.ORDERNO === undefined ? previousNg?.ORDERNO ?? null : ng.ORDERNO,
+                    DWGNO: ng.DWGNO === undefined ? previousNg?.DWGNO ?? null : ng.DWGNO,
+                    PILINE_NO,
+                });
+            }
             if (staged.attachments.length)
                 await manager.getRepository(PILINE_ATT).insert(
                     staged.attachments.map((file) => ({

@@ -1,6 +1,6 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-@Entity({ name: 'FORM_LINK', schema: 'WEBFORM' })
+@Entity({ name: 'FORM_LINK', schema: 'WEBFORM', database: 'webform' })
 export class FORM_LINK {
     @PrimaryGeneratedColumn()
     NID?: number;

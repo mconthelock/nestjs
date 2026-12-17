@@ -1,10 +1,10 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 
 import { UNIFORM_CATEGORY } from './UNIFORM_CATEGORY.entity';
 
 @Entity({ name: 'UNIFORM', schema: 'GPREPORT' })
 export class UNIFORM {
-    @PrimaryGeneratedColumn()
+    @PrimaryColumn()
     PROD_ID: number;
 
     @Column()

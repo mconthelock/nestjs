@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { IsDevModule } from './is-dev/is-dev.module';
+import { IsForm2Module } from './is-form2/is-form2.module';
 import { IsForm3Module } from './is-form3/is-form3.module';
 import { IsMoModule } from './is-mo/is-mo.module';
 import { IsForm4Module } from './is-form4/is-form4.module';
@@ -16,6 +17,7 @@ import { IsCboModule } from './is-cbo/is-cbo.module';
 @Module({
     imports: [
         IsDevModule,
+        IsForm2Module,
         IsForm3Module,
         IsMoModule,
         IsForm4Module,

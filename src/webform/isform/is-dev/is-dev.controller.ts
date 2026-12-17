@@ -6,17 +6,22 @@ import { getClientIP } from 'src/common/utils/ip.utils';
 import { Request } from 'express';
 
 import { IsDevService } from './is-dev.service';
+import { IsDevReportService } from './is-dev-report.service';
 import { CreateDeveloperDto } from './dto/create-developer.dto';
 import { UpdateDeveloperDto } from './dto/update-developer.dto';
 import { SearchIsDevDto } from './dto/search-is-dev.dto';
 import { CreateIsDevDto } from './dto/create-is-dev.dto';
+import { ReportIsDevDto } from './dto/report-is-dev.dto';
 
 @ApiTags('IS-DEV')
 @Controller('form/is/is-dev')
 export class IsDevController {
     // private readonly path =
     //     `${process.env.AMEC_FILE_PATH}${process.env.STATE}/Form/PUR/PURVMM/` as string;
-    constructor(private readonly dev: IsDevService) {}
+    constructor(
+        private readonly dev: IsDevService,
+        private readonly reportService: IsDevReportService,
+    ) {}
 
     // ISDEV_REQUEST
     @Post('search')
@@ -91,5 +96,27 @@ export class IsDevController {
     @Get('category/all')
     findAllCategory() {
         return this.dev.findAllCategory();
+    }
+
+    //Dev Status & Type
+    @Get('status/all')
+    findAllStatus() {
+        return this.reportService.findAllStatus();
+    }
+
+    @Get('type/all')
+    findAllType() {
+        return this.reportService.findAllType();
+    }
+
+    // Overview Report (IS-DEV + IS-FORM1) with server-side org scope
+    @Post('report')
+    @ApiOperation({
+        summary: 'IS-DEV & IS-FORM1 Overview Report',
+        description:
+            'Returns department/division/all-scoped overview report of IS-DEV and IS-FORM1 requests based on employee org & position.',
+    })
+    getReport(@Body() dto: ReportIsDevDto) {
+        return this.reportService.getReport(dto);
     }
 }

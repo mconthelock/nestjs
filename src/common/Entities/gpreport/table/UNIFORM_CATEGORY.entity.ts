@@ -1,8 +1,9 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { UNIFORM_GROUP } from './UNIFORM_GROUP.entity';
 
 @Entity({ name: 'UNIFORM_CATEGORY', schema: 'GPREPORT' })
 export class UNIFORM_CATEGORY {
-    @PrimaryGeneratedColumn()
+    @PrimaryColumn()
     CATID: number;
 
     @Column()
@@ -34,4 +35,8 @@ export class UNIFORM_CATEGORY {
 
     @Column()
     CATREMARK: string;
+
+    @ManyToOne(() => UNIFORM_GROUP)
+    @JoinColumn({ name: 'CATGROUP', referencedColumnName: 'GROUP_ID' })
+    group: UNIFORM_GROUP;
 }

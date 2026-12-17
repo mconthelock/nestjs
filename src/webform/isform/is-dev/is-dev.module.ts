@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IsDevService } from './is-dev.service';
+import { IsDevReportService } from './is-dev-report.service';
 import { IsDevController } from './is-dev.controller';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISDEV_OBJECTIVE } from 'src/common/Entities/webform/table/ISDEV_OBJECTIVE.entity';
@@ -18,6 +19,8 @@ import { ISDEV_CATEGORY } from 'src/common/Entities/webform/table/ISDEV_CATEGORY
 import { ISDEV_BENEFIT } from 'src/common/Entities/webform/table/ISDEV_BENEFIT.entity';
 import { ISDEV_MANHOURS } from 'src/common/Entities/webform/table/ISDEV_MANHOURS.entity';
 import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVESTMENT.entity';
+import { ISFORM2_REQUEST } from 'src/common/Entities/webform/table/ISFORM2_REQUEST.entity';
+import { ORGANIZATIONS } from 'src/common/Entities/webform/views/ORGANIZATIONS.entity';
 
 @Module({
     imports: [
@@ -32,9 +35,10 @@ import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVEST
                 ISDEV_MANHOURS,
                 ISDEV_STATUS,
                 ISDEV_TYPE,
-                ISDEV_STATUS,
                 IS_DEVICEMST,
                 LABORCOST,
+                ISFORM2_REQUEST,
+                ORGANIZATIONS,
             ],
             'mitsuConnection',
         ),
@@ -44,6 +48,6 @@ import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVEST
         UsersModule,
     ],
     controllers: [IsDevController],
-    providers: [IsDevService, IsDevFormRepository],
+    providers: [IsDevService, IsDevReportService, IsDevFormRepository],
 })
 export class IsDevModule {}

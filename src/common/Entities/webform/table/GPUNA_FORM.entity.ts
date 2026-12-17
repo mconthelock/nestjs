@@ -1,4 +1,5 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, OneToOne, PrimaryColumn } from 'typeorm';
+import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
 
 @Entity({ name: 'GPUNA_FORM', schema: 'WEBFORM' })
 export class GPUNA_FORM {
@@ -17,18 +18,40 @@ export class GPUNA_FORM {
     @PrimaryColumn()
     NRUNNO: number;
 
-    @PrimaryColumn()
-    PRODUCT: number;
+    @Column({ nullable: false })
+    REPORT_YEAR: number;
 
-    @Column()
-    QTY: number;
+    @Column({ nullable: false })
+    REPORT_MONTH: number;
 
-    @Column({ type: 'decimal', precision: 6, scale: 2 })
-    UNITPRICE: number;
+    @Column({ nullable: true })
+    PERIOD_START: Date | null;
 
-    @Column({ type: 'decimal', precision: 6, scale: 2 })
-    DISCOUNT: number;
+    @Column({ nullable: true })
+    PERIOD_END: Date | null;
 
-    @Column()
-    CSTATUS: string;
+    @Column({ type: 'clob', nullable: true })
+    REPORT_DATA: string | null;
+
+    @Column({ nullable: true })
+    CREATE_DATE: Date | null;
+
+    @Column({ nullable: true })
+    CREATE_BY: string | null;
+
+    @Column({ nullable: true })
+    UPDATE_DATE: Date | null;
+
+    @Column({ nullable: true })
+    UPDATE_BY: string | null;
+
+    @OneToOne(() => FORM)
+    @JoinColumn([
+        { name: 'NFRMNO', referencedColumnName: 'NFRMNO' },
+        { name: 'VORGNO', referencedColumnName: 'VORGNO' },
+        { name: 'CYEAR', referencedColumnName: 'CYEAR' },
+        { name: 'CYEAR2', referencedColumnName: 'CYEAR2' },
+        { name: 'NRUNNO', referencedColumnName: 'NRUNNO' },
+    ])
+    form: FORM;
 }

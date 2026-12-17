@@ -24,9 +24,9 @@ export class EKittingRepository extends BaseRepository {
             .select('*')
             .from('WORKLOAD.Q141KP', 'Q')
             .where('Q.Q41K01 = :order', { order })
-            .leftJoin('(WORKLOAD.S010MP)', 'S', 'Q.Q41K01 = S.S01M01 and Q.Q41K03 = S.S01M06')
+            // .leftJoin('(WORKLOAD.S010MP)', 'S', 'Q.Q41K01 = S.S01M01 and Q.Q41K03 = S.S01M06')
             .andWhere('Q.Q41K03 = :item', { item })
-            .orderBy('Q.Q41K05', 'ASC')
+            .orderBy('Q.Q41K07,Q.Q41K05', 'ASC')
             .getRawMany();
     }
 

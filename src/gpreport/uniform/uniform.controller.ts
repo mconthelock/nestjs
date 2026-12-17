@@ -10,6 +10,7 @@ import { CreateUniformTransactionDto } from './dto/create-transaction.dto';
 import { AdjustUniformStockDto } from './dto/adjust-stock.dto';
 import { UpdateUniformDto } from './dto/update-uniform.dto';
 import { UpdateUniformRightDto } from './dto/update-right.dto';
+import { CreateUniformCategoryDto, UpdateUniformCategoryDto } from './dto/category.dto';
 
 @Controller('gpreport/uniform')
 export class UniformController {
@@ -42,8 +43,19 @@ export class UniformController {
         return this.uniform.updateUniform(data);
     }
 
+    @Get('category')
+    findCategories(@Query('catowner') catowner?: string) {
+        return this.uniform.findCategories(catowner);
+    }
+
+    @Post('category/create')
+    @UseTransaction('mitsuConnection')
+    createCategory(@Body() data: CreateUniformCategoryDto) {
+        return this.uniform.createCategory(data);
+    }
+
     @Post('category')
-    updateCategory(@Body() data: any) {
+    updateCategory(@Body() data: UpdateUniformCategoryDto) {
         return this.uniform.updateCategory(data);
     }
 

@@ -31,7 +31,7 @@ export class CreateUniformTransactionDetailDto {
 
 export class CreateUniformTransactionDto {
     @IsInt()
-    @IsIn([1, 2, 3, 4])
+    @IsIn([1, 2, 3, 4, 6])
     @Type(() => Number)
     REQUEST_TYPE: number;
 

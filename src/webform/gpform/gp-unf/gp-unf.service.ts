@@ -10,9 +10,11 @@ import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 import { DeleteFlowStepService } from 'src/webform/flow/delete-flow-step.service';
 import { UsersService } from 'src/amec/users/users.service';
 import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
+import { UniformTransactionRepository } from 'src/gpreport/uniform/transaction.repository';
 import { SearchGpUnfDto } from './dto/search-gp-unf.dto';
 import { CreateGpUnfDto } from './dto/create-gp-unf.dto';
 import { ReviseGpUnfQtyDto } from './dto/revise-gp-unf-qty.dto';
+import { IssueNewEmployeeDto } from './dto/issue-new-employee.dto';
 import { GpUnfRepository } from './gp-unf.repository';
 
 @Injectable()
@@ -26,6 +28,7 @@ export class GpUnfService {
         private readonly doactionFlowService: DoactionFlowService,
         private readonly deleteFlowStepService: DeleteFlowStepService,
         private readonly usersService: UsersService,
+        private readonly uniformTransactionRepo: UniformTransactionRepository,
     ) {}
 
     getTypes() {
@@ -163,7 +166,7 @@ export class GpUnfService {
         let extDataToRemove: string[] = [];
         if (requestType === '2') {
             extDataToRemove = ['02', '03', '04'];
-        } else if (requestType === '3' || requestType === '4') {
+        } else if (requestType === '3' || requestType === '4' || requestType === '6') {
             extDataToRemove = ['01', '02', '03', '04'];
         }
 
@@ -318,6 +321,135 @@ export class GpUnfService {
             status: true,
             message: 'ปรับแก้จำนวนรายการยูนิฟอร์มเรียบร้อยแล้ว',
             data: updated,
+        };
+    }
+
+    async issueNewEmployee(dto: IssueNewEmployeeDto, ip: string) {
+        if (!Array.isArray(dto.DETAILS) || dto.DETAILS.length === 0) {
+            throw new BadRequestException('กรุณาเลือกรายการยูนิฟอร์มอย่างน้อย 1 รายการ');
+        }
+
+        const reqBy = String(dto.REQBY ?? '').trim();
+        const inputBy = String(dto.INPUTBY ?? '').trim();
+        const remark = String(dto.REMARK ?? '').trim();
+
+        if (!reqBy) {
+            throw new BadRequestException('กรุณาระบุรหัสพนักงานใหม่');
+        }
+        if (!inputBy) {
+            throw new BadRequestException('กรุณาระบุรหัสผู้ทำรายการ');
+        }
+
+        const uniqueProdIds = [...new Set(dto.DETAILS.map((item) => Number(item.PROD_ID)))];
+        const products = await this.repo.findProductsByIds(uniqueProdIds);
+        const productMap = new Map(products.map((p) => [Number(p.PROD_ID), p]));
+
+        for (const item of dto.DETAILS) {
+            const prodId = Number(item.PROD_ID);
+            const qty = Number(item.QTY);
+            if (!productMap.has(prodId)) {
+                throw new BadRequestException(`ไม่พบข้อมูลสินค้า PROD_ID: ${prodId}`);
+            }
+            if (!Number.isInteger(qty) || qty <= 0) {
+                throw new BadRequestException(`จำนวนสินค้าต้องมากกว่า 0 (PROD_ID: ${prodId})`);
+            }
+        }
+
+        const formmst = await this.formmstService.getFormMasterByVaname('GP-UNF');
+        if (!formmst) {
+            throw new BadRequestException('Form master not found for GP-UNF');
+        }
+
+        const createForm = await this.formCreateService.create(
+            {
+                NFRMNO: formmst.NNO,
+                VORGNO: formmst.VORGNO,
+                CYEAR: formmst.CYEAR,
+                REQBY: reqBy,
+                INPUTBY: inputBy,
+                REMARK: remark || 'จ่ายชุดพนักงานใหม่',
+            },
+            ip,
+        );
+
+        if (!createForm?.status || !createForm?.data) {
+            const errMsg =
+                createForm?.message?.message || createForm?.message || 'Form creation failed';
+            throw new BadRequestException(`Form creation failed: ${errMsg}`);
+        }
+
+        const formKey = {
+            NFRMNO: Number(createForm.data.NFRMNO),
+            VORGNO: String(createForm.data.VORGNO),
+            CYEAR: String(createForm.data.CYEAR),
+            CYEAR2: String(createForm.data.CYEAR2),
+            NRUNNO: Number(createForm.data.NRUNNO),
+        };
+
+        await this.pruneFlowByRequestType(formKey, '6');
+        await this.repo.autoApproveForm(
+            formKey,
+            inputBy,
+            ip,
+            remark || 'Auto Approve (จ่ายชุดพนักงานใหม่)',
+        );
+
+        await this.repo.createForm({
+            ...formKey,
+            REQUEST_TYPE: '6',
+            JOB: null,
+            ATTACH_FILE: null,
+            EMP_INPUT: inputBy,
+            EMP_REQUEST: reqBy,
+            CREATE_DATE: new Date(),
+            ADDRESS: null,
+            AGREE_SARARY: null,
+            CONFIRMED: '1',
+        });
+
+        const details: Partial<GPUNF_DETAIL>[] = dto.DETAILS.map((item, idx) => {
+            const prod = productMap.get(Number(item.PROD_ID))!;
+            return {
+                ...formKey,
+                URD_ID: idx + 1,
+                UNIFORM_CATEGORY: Number(prod.PROD_CATEGORY),
+                UNIFORM_TYPE: Number(item.PROD_ID),
+                UNIFORM_OLD_TYPE: null,
+                QTY: Number(item.QTY),
+                REQUEST_TYPE: 6,
+            };
+        });
+
+        await this.repo.createDetails(details);
+
+        const vaname = String(formmst.VANAME || 'GP-UNF').trim();
+        const yearShort = String(formKey.CYEAR2).slice(-2);
+        const runNo = String(formKey.NRUNNO).padStart(6, '0');
+        const formNo = `${vaname}${yearShort}-${runNo}`;
+
+        const reqTypeRow = await this.repo.findTypeById(6);
+        const typeLabel = String(reqTypeRow?.RT_DETAIL ?? '').trim() || 'New Employee';
+        const txTypeDetail = remark ? `${typeLabel} (${remark})` : typeLabel;
+
+        const txRes = await this.uniformTransactionRepo.recordApprovalTransactions({
+            REQUEST_TYPE: 6,
+            EMPNO: inputBy,
+            FORMNO: formNo,
+            TYPE_DETAIL: txTypeDetail,
+            DETAILS: dto.DETAILS.map((item) => ({
+                PROD_ID: Number(item.PROD_ID),
+                QTY: Number(item.QTY),
+            })),
+        });
+
+        return {
+            status: true,
+            message: 'บันทึกการจ่ายชุดพนักงานใหม่เรียบร้อยแล้ว',
+            data: {
+                ...formKey,
+                FORMNO: formNo,
+                TRANSACTIONS: txRes.data,
+            },
         };
     }
 

@@ -13,6 +13,7 @@ const REQUEST_TYPE_LABELS: Record<number, string> = {
     2: 'Maternity',
     3: 'Changing',
     4: 'Buying',
+    6: 'New Employee',
 };
 
 @Injectable()
@@ -129,9 +130,10 @@ export class UniformTransactionRepository extends BaseRepository {
 
             if (!prodId || qty <= 0) continue;
 
-            // 1: Transfer, 2: Maternity, 3: Changing, 4: Buying -> Issue (หักออก: TRS_TYPE = '2')
+            // 1: Transfer, 2: Maternity, 3: Changing, 4: Buying, 6: New Employee -> Issue (หักออก: TRS_TYPE = '2')
             const product = await uniformRepo.findOne({
                 where: { PROD_ID: prodId },
+                relations: ['category'],
             });
             if (!product) {
                 throw new BadRequestException(`ไม่พบข้อมูลสินค้า PROD_ID: ${prodId}`);
@@ -140,17 +142,16 @@ export class UniformTransactionRepository extends BaseRepository {
             const currentRemain = Number(product.PROD_REMAIN ?? 0);
             const currentAloc = Number(product.PROD_ALOC ?? 0);
             const newRemain = currentRemain - qty;
-            const newAloc = Math.max(0, currentAloc - qty);
+            const updatePayload: Partial<UNIFORM> = {
+                PROD_REMAIN: newRemain,
+                UPDATE_BY: empno,
+                UPDATE_DATE: now,
+            };
+            if (requestType !== 6) {
+                updatePayload.PROD_ALOC = Math.max(0, currentAloc - qty);
+            }
 
-            await uniformRepo.update(
-                { PROD_ID: prodId },
-                {
-                    PROD_REMAIN: newRemain,
-                    PROD_ALOC: newAloc,
-                    UPDATE_BY: empno,
-                    UPDATE_DATE: now,
-                },
-            );
+            await uniformRepo.update({ PROD_ID: prodId }, updatePayload);
 
             const issueTx: Partial<UNIFORM_TRANSACTION> = {
                 TRS_TYPE: '2',
@@ -159,7 +160,7 @@ export class UniformTransactionRepository extends BaseRepository {
                 TRS_USER: empno,
                 TRS_DETAIL: baseDetail,
                 REMAINLOG: String(newRemain),
-                CATOWNER: '1',
+                CATOWNER: String(product.category?.CATOWNER ?? '1'),
             };
             await trsRepo.insert(issueTx);
             inserted.push(issueTx);

@@ -4,12 +4,14 @@ import { Repository } from 'typeorm';
 import { UsersService } from '../../amec/users/users.service';
 import { AnnualUniformRepository } from './annual.repository';
 import { UniformTransactionRepository } from './transaction.repository';
+import { UniformCategoryRepository } from './category.repository';
 
 import { CreateAnnualDto } from './dto/create-annual.dto';
 import { CreateUNAFormDto } from './dto/create-una-form.dto';
 import { CreateUniformTransactionDto } from './dto/create-transaction.dto';
 import { AdjustUniformStockDto } from './dto/adjust-stock.dto';
 import { UpdateUniformDto } from './dto/update-uniform.dto';
+import { CreateUniformCategoryDto, UpdateUniformCategoryDto } from './dto/category.dto';
 
 import { UNIFORM } from 'src/common/Entities/gpreport/table/UNIFORM.entity';
 import { UNIFORM_CATEGORY } from 'src/common/Entities/gpreport/table/UNIFORM_CATEGORY.entity';
@@ -37,6 +39,7 @@ export class UniformService {
 
         protected readonly repo: AnnualUniformRepository,
         protected readonly transactionRepo: UniformTransactionRepository,
+        protected readonly categoryRepo: UniformCategoryRepository,
         private UsersService: UsersService,
     ) {}
 
@@ -56,14 +59,16 @@ export class UniformService {
         return await this.uniform.update({ PROD_ID: data.PROD_ID }, data);
     }
 
-    async updateCategory(data: any) {
-        const existing = await this.category.findOne({
-            where: { CATID: data.CATID },
-        });
-        if (!existing) {
-            throw new BadRequestException('Category not found');
-        }
-        return await this.category.update({ CATID: data.CATID }, data);
+    findCategories(catowner?: string) {
+        return this.categoryRepo.findAll(catowner);
+    }
+
+    async createCategory(data: CreateUniformCategoryDto) {
+        return this.categoryRepo.createCategoryWithProducts(data);
+    }
+
+    async updateCategory(data: UpdateUniformCategoryDto) {
+        return this.categoryRepo.updateCategory(data);
     }
 
     //Calendar

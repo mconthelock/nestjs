@@ -1,12 +1,13 @@
 import { Controller, Post, Body, Get, Req } from '@nestjs/common';
 import { Request } from 'express';
-import { UseTransaction } from 'src/common/decorator/transaction.decorator';
+import { UseForceTransaction, UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { getClientIP } from 'src/common/utils/ip.utils';
 import { doactionFlowDto } from 'src/webform/flow/dto/doaction-flow.dto';
 import { GpUnfService } from './gp-unf.service';
 import { SearchGpUnfDto } from './dto/search-gp-unf.dto';
 import { CreateGpUnfDto } from './dto/create-gp-unf.dto';
 import { ReviseGpUnfQtyDto } from './dto/revise-gp-unf-qty.dto';
+import { IssueNewEmployeeDto } from './dto/issue-new-employee.dto';
 
 @Controller('gpform/gp-unf')
 export class GpUnfController {
@@ -40,6 +41,14 @@ export class GpUnfController {
     @UseTransaction('mitsuConnection')
     reviseQty(@Body() dto: ReviseGpUnfQtyDto) {
         return this.gpUnfService.reviseQty(dto);
+    }
+
+    @Post('issue-new-employee')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    issueNewEmployee(@Body() dto: IssueNewEmployeeDto, @Req() req: Request) {
+        const ip = getClientIP(req);
+        return this.gpUnfService.issueNewEmployee(dto, ip);
     }
 
     @Post('uniform-view')

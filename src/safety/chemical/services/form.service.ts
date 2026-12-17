@@ -12,6 +12,7 @@ import { DeleteFlowStepService } from 'src/webform/flow/delete-flow-step.service
 import { FlowService } from 'src/webform/flow/flow.service';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import { OrganizationsService } from 'src/webform/organizations/organizations.service';
 
 @Injectable()
 export class FormService {
@@ -24,6 +25,7 @@ export class FormService {
         protected readonly revRepo: RevRepository,
         protected readonly deleteFlowService: DeleteFlowStepService,
         protected readonly flowService: FlowService,
+        protected readonly organizeService: OrganizationsService,
     ) {}
 
     protected fieldname: Partial<Record<string, string>> = {
@@ -49,23 +51,42 @@ export class FormService {
         }
     }
 
-    async request(
-        dto: CreateFormDto,
-        files: Express.Multer.File[],
-        ip: string,
-    ) {
+    async request(dto: CreateFormDto, files: Express.Multer.File[], ip: string) {
         // Implement the request logic here
         let movedTargets: string[] = [];
         try {
             const form = await this.createForm(dto.USER_CREATE, ip);
 
-            const owner = await this.revRepo.findOneByCode(dto.OWNERCODE);
+            let owner: string;
+            const ownerMaster = await this.revRepo.findOneByCode(dto.OWNERCODE);
+            if (!ownerMaster) {
+                const organizes = await this.organizeService.findAll();
+                const ownerOrg = organizes.data.find(
+                    (org) =>
+                        org.SDIVCODE === dto.OWNERCODE ||
+                        org.SDEPCODE === dto.OWNERCODE ||
+                        org.SSECCODE === dto.OWNERCODE,
+                );
+                if (!ownerOrg) {
+                    throw new Error('Owner not found');
+                }
+                owner =
+                    ownerOrg.SSECCODE != '00'
+                        ? ownerOrg.SSEC
+                        : ownerOrg.SDEPCODE != '00'
+                          ? ownerOrg.SDEPT
+                          : ownerOrg.SDIVCODE != '00'
+                            ? ownerOrg.SDIV
+                            : '';
+            } else {
+                owner = ownerMaster.OWNER;
+            }
 
             // บันทึกข้อมูลลงตาราง STY_CHEMICAL_FORM
             const createFormRecord = await this.repo.create({
                 ...form,
                 ...dto,
-                OWNER: owner.OWNER,
+                OWNER: owner,
                 FORM_TYPE: 1,
             });
 
@@ -104,8 +125,7 @@ export class FormService {
      */
     protected async createForm(empno: string, ip: string): Promise<FormDto> {
         // ดึงข้อมูล form master ของแบบฟอร์ม ST-CHM
-        const formmst =
-            await this.formmstService.getFormMasterByVaname('ST-CHM');
+        const formmst = await this.formmstService.getFormMasterByVaname('ST-CHM');
 
         // สร้างฟอร์มใหม่ในระบบด้วยข้อมูลจาก form master และผู้ใช้งาน
         const createForm = await this.createFormService.create(
@@ -136,9 +156,7 @@ export class FormService {
     protected async deleteFlowStep(form: FormDto, extData: string[]) {
         const flowTree = await this.flowService.getFlowTree(form);
         const stepNo: string[] = flowTree
-            .filter((step: FLOW) =>
-                extData.some((code) => step.CEXTDATA === code),
-            )
+            .filter((step: FLOW) => extData.some((code) => step.CEXTDATA === code))
             .map((step: FLOW) => step.CSTEPNO);
         for (const code of stepNo) {
             await this.deleteFlowService.deleteFlowStep({

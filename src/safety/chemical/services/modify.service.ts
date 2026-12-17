@@ -16,6 +16,7 @@ import { SectionRepository } from '../repository/section.repository';
 import { IdataRunRevision } from '../interface/approve.interface';
 import { nextRevision } from 'src/common/utils/format.utils';
 import { DoactionFlowService } from 'src/webform/flow/doaction.service';
+import { OrganizationsService } from 'src/webform/organizations/organizations.service';
 
 @Injectable()
 export class ModifyService extends FormService {
@@ -27,6 +28,7 @@ export class ModifyService extends FormService {
         protected readonly repo: FormRepository,
         protected readonly revRepo: RevRepository,
         protected readonly deleteFlowService: DeleteFlowStepService,
+        protected readonly organizeService: OrganizationsService,
         protected readonly flowService: FlowService,
         private readonly sectionRepo: SectionRepository,
         private readonly doactionService: DoactionFlowService,
@@ -40,6 +42,7 @@ export class ModifyService extends FormService {
             revRepo,
             deleteFlowService,
             flowService,
+            organizeService,
         );
     }
 

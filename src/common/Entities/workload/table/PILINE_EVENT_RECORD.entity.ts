@@ -23,8 +23,8 @@ export class PILINE_EVENT_RECORD {
     @Column()
     START_TIME: Date;
 
-    @Column()
-    END_TIME: Date;
+    @Column({ type: Date, nullable: true })
+    END_TIME: Date | null;
 
     @Column()
     LOCATION_ID: number;

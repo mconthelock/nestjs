@@ -23,6 +23,16 @@ export class CreatePilineNgRecordDto {
 
     @IsOptional()
     @IsString()
+    @MaxLength(9)
+    ORDERNO?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(30)
+    DWGNO?: string | null;
+
+    @IsOptional()
+    @IsString()
     @MaxLength(20)
     MAT_NO?: string | null;
 

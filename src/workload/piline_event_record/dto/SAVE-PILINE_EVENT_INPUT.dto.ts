@@ -14,6 +14,7 @@ import {
     MaxLength,
     Min,
     ValidateNested,
+    ValidateIf,
 } from 'class-validator';
 
 export class PilineInputNgDto {
@@ -26,6 +27,16 @@ export class PilineInputNgDto {
     @Min(1)
     @Max(999)
     QTY: number;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(9)
+    ORDERNO?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(30)
+    DWGNO?: string | null;
 
     @IsOptional()
     @IsString()
@@ -70,18 +81,20 @@ export class SavePilineEventInputDto {
     @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
     START_TIME: string;
 
+    @IsOptional()
+    @ValidateIf((_, value) => value !== '')
     @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
-    END_TIME: string;
+    END_TIME?: string;
 
     @IsInt()
     @Min(0)
     @Max(Number.MAX_SAFE_INTEGER)
     LOCATION_ID: number;
 
+    @IsOptional()
     @IsString()
-    @Matches(/\S/)
     @MaxLength(6)
-    SSECCODE: string;
+    SSECCODE?: string;
 
     @IsInt()
     @Min(0)
@@ -98,10 +111,10 @@ export class SavePilineEventInputDto {
     @Max(Number.MAX_SAFE_INTEGER)
     INITIAL_ID: number;
 
+    @IsOptional()
     @IsString()
-    @Matches(/\S/)
     @MaxLength(1000)
-    DETAIL: string;
+    DETAIL?: string;
 
     @IsIn(['0', '1'])
     IS_NG: string;

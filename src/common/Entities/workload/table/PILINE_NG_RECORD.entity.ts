@@ -12,6 +12,12 @@ export class PILINE_NG_RECORD {
     @Column()
     QTY: number;
 
+    @Column({ type: String, length: 9, nullable: true })
+    ORDERNO: string | null;
+
+    @Column({ type: String, length: 30, nullable: true })
+    DWGNO: string | null;
+
     @Column({ nullable: true })
     MAT_LOT: string | null;
 

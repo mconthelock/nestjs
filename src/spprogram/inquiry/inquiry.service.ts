@@ -481,31 +481,46 @@ export class InquiryService {
 
             //Inquiry Group
             const inquiry_group = await runner.manager.find(InquiryGroup, {
-                where: { INQ_ID: id },
+                where: { INQ_ID: id, INQG_LATEST: 1 },
             });
+            const groupIdMap = new Map<number, number>();
             for (const group of inquiry_group) {
+                const oldGroupId = group.INQG_ID;
                 delete group.INQG_ID;
                 Object.assign(group, { INQG_REV: rev, INQ_ID: newinq.INQ_ID });
+                const savedGroup = await runner.manager.save(InquiryGroup, group);
+                groupIdMap.set(oldGroupId, savedGroup.INQG_ID);
             }
-            await runner.manager.save(InquiryGroup, inquiry_group);
             console.log('Inserted Inquiry Group');
-            await runner.manager.update(InquiryGroup, { INQ_ID: id }, { INQG_LATEST: 0 }); //Update INQG_LATEST
+            await runner.manager.update(
+                InquiryGroup,
+                { INQ_ID: id, INQG_LATEST: 1 },
+                { INQG_LATEST: 0 },
+            ); //Update INQG_LATEST
 
             //Inquiry Detail
             const inquiry_detail = await runner.manager.find(InquiryDetail, {
-                where: { INQID: id },
+                where: { INQID: id, INQD_LATEST: 1 },
             });
             for (const detail of inquiry_detail) {
+                const mappedGroupId = groupIdMap.get(detail.INQG_GROUP);
                 Object.assign(detail, {
                     INQID: newinq.INQ_ID,
                     INQD_PREV: detail.INQD_ID,
+                    ...(mappedGroupId !== undefined ? { INQG_GROUP: mappedGroupId } : {}),
                 });
                 delete detail.INQD_ID;
             }
-            await runner.manager.save(InquiryDetail, inquiry_detail);
+            if (inquiry_detail.length > 0) {
+                await runner.manager.save(InquiryDetail, inquiry_detail);
+            }
             // await this.reAlign(newinq.INQ_ID);
             // console.log('Inserted Inquiry Detail');
-            await runner.manager.update(InquiryDetail, { INQID: id }, { INQD_LATEST: 0 });
+            await runner.manager.update(
+                InquiryDetail,
+                { INQID: id, INQD_LATEST: 1 },
+                { INQD_LATEST: 0 },
+            );
 
             //Inquiry Timeline
             const timeline = await runner.manager.create(Timeline, {

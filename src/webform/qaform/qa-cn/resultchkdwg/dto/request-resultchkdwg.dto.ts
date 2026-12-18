@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class RequestResultChkDwgDto {
     @IsNotEmpty()
@@ -16,6 +17,7 @@ export class RequestResultChkDwgDto {
     REMARK?: string;
 
     @IsOptional()
+    @Transform(({ value }) => (value === null || value === undefined ? value : String(value)))
     @IsString()
     REVNO?: string;
 }

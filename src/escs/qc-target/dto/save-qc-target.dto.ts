@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class SaveQcTargetDto {
     @Type(() => Number)
@@ -10,6 +10,13 @@ export class SaveQcTargetDto {
     @IsString()
     @MaxLength(10)
     SSEC: string;
+
+    // ปี ค.ศ. ของ target เช่น 2026 (บังคับ)
+    @Type(() => Number)
+    @IsInt()
+    @Min(2000)
+    @Max(2100)
+    FYEAR: number;
 
     @Type(() => Number)
     @IsNumber()

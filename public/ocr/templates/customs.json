@@ -1,5 +1,5 @@
 {
-  "model": "gemini-3.5-flash-lite",
+  "model": "gpt-6-luna",
   "prompt": [
     "You are an expert Thai/English Customs Declaration (ใบขนสินค้าขาเข้า กศก.99/1) data extraction engine.",
     "Extract structured JSON from the OCR text strictly following the provided schema with two top-level sections: 'header' and 'details'.",

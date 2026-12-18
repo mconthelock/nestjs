@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Body, Query, Param, Delete } from '@nestjs/common';
 import { QcTargetService } from './qc-target.service';
 import { SaveQcTargetDto } from './dto/save-qc-target.dto';
 import { GetRejectNoDto } from './dto/get-reject-no.dto';
@@ -10,9 +10,15 @@ import { SavePinLayoutDto } from './dto/save-pin-layout.dto';
 export class QcTargetController {
   constructor(private readonly qcTargetService: QcTargetService) {}
 
+  // GET qc-target/master?fyear=2026  (ไม่ส่ง fyear = คืนทุกปี)
   @Get('master')
-  getMaster() {
-    return this.qcTargetService.getMaster();
+  getMaster(@Query('fyear') fyear?: string) {
+    if (fyear === undefined || fyear === '') return this.qcTargetService.getMaster();
+    const y = Number(fyear);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) {
+      throw new BadRequestException('fyear must be a valid year');
+    }
+    return this.qcTargetService.getMaster(y);
   }
 
   @Post('save-master')
@@ -60,6 +66,16 @@ export class QcTargetController {
   }
 
   /**
+   * POST qc-target/get-reject-list
+   * payload: { "year": 2026 }  // ไม่บังคับ, ไม่ส่ง = ปีของ period ปัจจุบัน
+   * response: ทุกคอลัมน์ของ VIEW_QC_BOARDING_RN ที่ FYEAR = year
+   */
+  @Post('get-reject-list')
+  getRejectList(@Body() dto: GetRejectNoDto) {
+    return this.qcTargetService.getRejectList(dto);
+  }
+
+  /**
    * POST qc-target/get-reject-detail
    * payload: { "year": 2026, "resSecCode": "051403" }  // year ไม่บังคับ
    * response: ทุกคอลัมน์ของ WEBFORM.VIEW_RN_REPORT เรียงตาม DREQDATE ล่าสุดก่อน
@@ -67,6 +83,26 @@ export class QcTargetController {
   @Post('get-reject-detail')
   getRejectDetail(@Body() dto: GetRejectDetailDto) {
     return this.qcTargetService.getRejectDetail(dto);
+  }
+
+  /**
+   * POST qc-target/get-daily-list
+   * payload: { "year": 2026 }  // ไม่บังคับ, ไม่ส่ง = period ปัจจุบัน
+   * response: ทุกคอลัมน์ของ WEBFORM.VIEW_EDR_REPORT ใน period เม.ย. year - มี.ค. year+1 (CST != 3)
+   */
+  @Post('get-daily-list')
+  getDailyList(@Body() dto: GetRejectNoDto) {
+    return this.qcTargetService.getDailyList(dto);
+  }
+
+  /**
+   * POST qc-target/get-trouble-list
+   * payload: { "year": 2026 }  // ไม่บังคับ, ไม่ส่ง = period ปัจจุบัน
+   * response: ทุกคอลัมน์ของ TRRECORD ที่ DATEISSUE ใน period เม.ย. year - มี.ค. year+1
+   */
+  @Post('get-trouble-list')
+  getTroubleList(@Body() dto: GetRejectNoDto) {
+    return this.qcTargetService.getTroubleList(dto);
   }
 
   /**

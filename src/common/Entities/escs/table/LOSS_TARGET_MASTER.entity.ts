@@ -9,6 +9,9 @@ export class LOSS_TARGET_MASTER {
     SSEC: string;
 
     @Column({ nullable: true })
+    FYEAR: number;
+
+    @Column({ nullable: true })
     REJECT_TARGET: number;
 
     @Column({ nullable: true })

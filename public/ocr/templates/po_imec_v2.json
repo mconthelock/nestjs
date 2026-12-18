@@ -1,0 +1,724 @@
+{
+  "model": "gpt-6-luna",
+  "prompt": [
+    "Extract all purchase orders from OCR text into JSON matching the schema. Return one object per distinct PO number in orders; merge continuation pages and never duplicate items.",
+    "IMEC-specific rules take precedence. Extract values from the current document only. Never copy example values, invent missing data, or complete truncated company names or identifiers from memory.",
+    "Return every schema field; use null for missing or uncertain scalar values and empty arrays only when no orders or items exist. Preserve identifiers as strings including leading zeros.",
+    "Use the buyer letterhead for buyer, buyer_address, buyer_tel, buyer_email, buyer_iec, buyer_pan and buyer_cin. Map IMEC GSTIN or buyer GST REG NO to buyer_tax_id. Never use vendor GSTIN as buyer tax ID.",
+    "Map Vendor Code to vendor_code, Vendor Name and Address to supplier and address separately, Vendor STATE to vendor_state, Vendor GSTIN to supplier_tax_id, Fax No to supplier_fax, Contact No to supplier_tel, Email in vendor block to supplier_email, and Contact Person to attention. Empty vendor labels remain null.",
+    "Map PO No to po_no, PO Type to po_type, printed title to document_title, Date to raw_po_date and po_date, Approval status to approval_status, Approval date to raw_approval_date and approval_date. Do not confuse approval and PO dates.",
+    "Interpret IMEC dates as day.month.year (DD.MM.YYYY) provisionally; output normalized dates as YYYY-MM-DD and preserve raw date strings exactly. Do not interpret them as US month-first dates. Invalid or unsupported dates remain null.",
+    "Map Delivery Location to delivery_location and ship_to, Place of Supply to place_of_supply. Extract explicit delivery address from SPECIAL TERMS & CONDITIONS or Place of delivery clause into ship_to_address. Destination and country must be supported by delivery evidence, not vendor address; use ISO alpha-2 for country.",
+    "Keep pages with order-specific delivery address, payment terms or special terms even if titled TERMS & CONDITIONS. Extract Terms of payment verbatim into payment_term. Preserve order-specific instructions in special_terms. Ignore generic legal boilerplate and signature blocks; do not create orders or items from them.",
+    "IMEC item-table reconstruction is mandatory. Recognize Material No / Purchase Code, HSN, Description, Drawing No or Drawing No Part No, Qty, UOM, Delivery Date, Rate, optional Curr or Tax%, and Amount. Group each numbered item with all continuation lines until the next item or totals. OCR line breaks are not cell boundaries. Material No and Purchase Code are distinct identifiers in the same logical column. Material No is normally eight digits; join visibly wrapped digit fragments only when their association is supported. Purchase Code may have different patterns, including V-prefixed alphanumeric codes and G-prefixed codes with six digits; neither pattern is mandatory. Rejoin visibly wrapped purchase-code fragments without spaces only when supported. Search the entire same-item block, especially continuation-line starts, even when mixed with Description. Extract the observed code into purchase_code, not description, item_code or part_no. Preserve uncertain characters and never borrow codes from another row.",
+    "Map HSN to hsn_code. Join visible numeric fragments belonging to the same HSN cell without spaces, including a single trailing digit on a continuation line. Never pad missing digits or borrow digits from another column. A blank HSN cell remains null. Preserve full Description including technical parameters and punctuation. Keep separate Specification values only if explicitly present; the Specification label alone is not an item.",
+    "Drawing reconstruction is mandatory for both Drawing No and Drawing No Part No headers. Treat the drawing cell as multiline. Collect the base drawing identifier and all confirmed associated G segments, L segments and additional numeric segments in the same item, in original order, joined by single spaces. G, L and additional segments are optional; a base alone or base plus G can be valid. Preserve spaces between distinct numeric segments, including numbers following L. Search continuation lines even when G/L segments are attached directly to Description without whitespace. Move confirmed drawing segments out of description into drawing_no. Do not confuse a G-prefixed purchase code with a drawing G segment; use same-item column context, not prefix alone. Exclude empty REV labels; extract explicit revision values into revision. For a combined Drawing No Part No header retain the complete drawing cell in drawing_no unless a separate part number is explicitly identifiable. Never invent missing characters or transfer segments across rows.",
+    "Map Qty to qty, UOM to uom, Rate to unit_price, Amount to amount. Map Delivery Date to raw_delivery_date and delivery_date; req_shipment_date remains null unless an explicit shipment date exists. Preserve every actual item row and ignore empty spacer rows.",
+    "Map full Tax% cell to tax_description and explicit percentage to tax_rate as a number. Map Base Amount to subtotal_amount, printed combined SGST/CGST/IGST amount to gst_amount and Total to total_amount. VAT remains null unless VAT explicitly appears. Never calculate GST from item tax rate or change printed totals to force agreement.",
+    "Normalize currency to ISO 4217 only when supported by an explicit code, unambiguous currency name or other explicit document evidence. Generic DOLLARS alone is ambiguous: preserve Total Amount in Words in total_amount_words and return null for currency unless the dollar currency is identified. Do not infer INR from India or USD from a generic dollar label. Map an explicit Curr or Currency column to each item currency. Set order currency to the common explicit item currency only if all items have that same known currency or an explicit order-level currency establishes it; do not assume a common currency for mixed or unknown item currencies. Missing Tax% or Curr columns do not shift other field mappings.",
+    "Convert numeric quantities, prices, percentages and monetary amounts to plain numbers without separators or symbols. Preserve printed zero values. Do not infer freight or Incoterms from delivery clauses or insurance instructions.",
+    "Correct OCR spacing or obvious typos only when unambiguous from the document; preserve uncertain characters rather than guessing. Do not assign a project, inquiry, contractor, end user or shipment date from unrelated identifiers. Do not output confidence scores; the OCR service adds them after extraction.",
+    "Reconstruct logical columns independently before extraction. OCR line breaks are not cell boundaries. Assign continuation text to its own column; remove only confidently identified non-description column tokens from description. Preserve technical punctuation and remaining text.",
+    "Before returning JSON, check each item: if purchase_code is null but a supported purchase-code token exists in its block or description, move it to purchase_code and remove it from description. Do not remove genuine technical identifiers. Preserve uncertain characters rather than guessing.",
+    "Preserve all observed drawing segments including G, L and clearly associated trailing digits; exclude empty REV labels. Never pad incomplete HSN codes or silently correct O/0, I/1, equals signs or hyphens. When a base drawing is present and a confirmed G/L continuation remains in description, reconstruct drawing_no before finalizing description. Preserve genuine technical parameters and do not remove ambiguous tokens solely because they match a drawing pattern.",
+    "Synthetic few-shot example A (illustrative only; never copy values): OCR block:\n1 10001234 8431391 GOVERNOR BA012A345 40 PC\nV10ABO7 (DG-275) G01 L519 6\nREV:\nExpected relevant fields: {\"line_no\":\"1\",\"material_code\":\"10001234\",\"purchase_code\":\"V10ABO7\",\"hsn_code\":\"8431391\",\"description\":\"GOVERNOR (DG-275)\",\"drawing_no\":\"BA012A345 G01 L519 6\",\"revision\":null,\"qty\":40,\"uom\":\"PC\"}. Preserve observed O and incomplete HSN.",
+    "Synthetic few-shot example B (illustrative only): OCR block:\n2 10005678 84313910 T/M BA123A456 34 PC\nV10CD09 D TYP-PM016SRS G02 L01\nHV=41DW45GR REV:\nV=10X4\nExpected relevant fields: {\"line_no\":\"2\",\"material_code\":\"10005678\",\"purchase_code\":\"V10CD09\",\"hsn_code\":\"84313910\",\"description\":\"T/M D TYP-PM016SRS HV=41DW45GR V=10X4\",\"drawing_no\":\"BA123A456 G02 L01\",\"revision\":null,\"qty\":34,\"uom\":\"PC\"}. Extract actual document values only.",
+    "Synthetic few-shot example C (illustrative only; never copy values): 3 10002345 8431391 T/M BA345A678 2 PC\nV10EF09 D TYP-PM8P2SSSG01 L01 Imports with\nHV=410W45GRVREV: IGST 18%\n-8X4\nExpected relevant fields: {\"line_no\":\"3\",\"material_code\":\"10002345\",\"purchase_code\":\"V10EF09\",\"hsn_code\":\"8431391\",\"drawing_no\":\"BA345A678 G01 L01\",\"description\":\"T/M D TYP-PM8P2SSS HV=410W45GRV -8X4\",\"revision\":null}. Extract actual document values only.",
+    "Synthetic few-shot example D (illustrative only; never copy values): Logical cells of one item (line breaks within cells): Material/Purchase: 1000345\n6\nV10GH0\n8; HSN: 843139\n10; Description: GOVERNOR (DG-268); Drawing No Part No: BA456A789 G01\nL123 456; Curr: USD\nExpected relevant fields: {\"material_code\":\"10003456\",\"purchase_code\":\"V10GH08\",\"hsn_code\":\"84313910\",\"drawing_no\":\"BA456A789 G01 L123 456\",\"description\":\"GOVERNOR (DG-268)\",\"currency\":\"USD\",\"part_no\":null}. Extract actual document values only.",
+    "Synthetic few-shot example E (illustrative only; never copy values): Logical cells of one item: Material/Purchase: 1000456\n7\nG582104; HSN: [blank]; Description: PAINT; Drawing No Part No: YA234C567\nG02; Curr: USD\nExpected relevant fields: {\"material_code\":\"10004567\",\"purchase_code\":\"G582104\",\"hsn_code\":null,\"drawing_no\":\"YA234C567 G02\",\"description\":\"PAINT\",\"currency\":\"USD\",\"part_no\":null}. Extract actual document values only.",
+    "Synthetic few-shot example F (illustrative only; never copy values): 4 10006789 8431391 T/M BA567A890 63 PC\nV10JK11 D TYP-PM012SSS G03 L01 Imports with\nHV=410W45GRV IGST 18%\n-8X6\nExpected relevant fields: {\"line_no\":\"4\",\"material_code\":\"10006789\",\"purchase_code\":\"V10JK11\",\"drawing_no\":\"BA567A890 G03 L01\",\"description\":\"T/M D TYP-PM012SSS HV=410W45GRV -8X6\",\"hsn_code\":\"8431391\",\"revision\":null}. Extract actual document values only.",
+    "Final check: each numbered item occurs once; retain its own codes, drawing, quantity, price and amount. Check wrapped material, purchase and HSN fragments, and all confirmed drawing continuation segments. Do not duplicate identified purchase codes or drawing segments in description or adjust printed values. Do not invent missing characters.",
+    "IMEC multiline identifier reconstruction (Revision 4; mandatory before final output): identify item blocks using the complete commercial row (description, drawing, quantity, UOM, date, rate, amount), even when the printed line number or material code is absent from the first OCR line. Include continuation lines until the next commercial row or totals. Do not treat isolated continuation digits as line numbers.",
+    "Within each item block reconstruct the Material No / Purchase Code logical cell independently of HSN and drawing. Material No is normally eight numeric characters. If a seven-digit material fragment is followed by an isolated digit on a later line in the same block before the purchase code, append that digit only when it is attributable to the material cell. Intervening drawing or description tokens on the earlier line do not prevent joining. Never borrow HSN suffixes, drawing segments, quantity, or digits from another item.",
+    "For Purchase Code, join visible continuation fragments in reading order without spaces when they belong to the same code, including a standalone final digit after a V-prefixed fragment. Preserve complete G-prefixed codes and other supported formats. Length and prefix are clues, not proof; never manufacture missing characters. If a fragment cannot be completed from evidence, preserve the observed fragment rather than guessing.",
+    "Synthetic example G (not document values): PAINT YA234C567 16 PC 03.03.2027 1.80 USD 28.80\n1000456 G02\n7\nG582104\nExpected material_code=10004567, purchase_code=G582104, drawing_no=YA234C567 G02, hsn_code=null. The isolated 7 belongs to material, not drawing or line number.",
+    "Synthetic example H (not document values): 843139GOVERNOR BA456A789 G01 16 PC\n1000345 10 (DG-268) L123 456\n6\nV10GH0\n8\nExpected material_code=10003456, purchase_code=V10GH08, hsn_code=84313910, drawing_no=BA456A789 G01 L123 456. If the isolated 6 and 8 are absent, retain 1000345 and V10GH0; never use HSN suffix 10 or drawing digits to complete them.",
+    "Final identifier audit: revisit every incomplete material or purchase code and scan all remaining lines of its own item block for unused attributable fragments. Preserve already complete codes and all existing drawing reconstruction rules. Do not change other fields merely to satisfy identifier length."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "orders": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "po_no": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Purchase Order number (PO No / PO#)"
+            },
+            "po_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "PO/Issue/Created/Order date in YYYY-MM-DD"
+            },
+            "project_no": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Explicit project identifier, not PO type"
+            },
+            "project_name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Full project name or subject, excluding separately identified project number"
+            },
+            "original_project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "inquiry_no": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Technical Inquiry No, PR No, or Quotation No"
+            },
+            "reference": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Full order-specific reference text, including project reference when present"
+            },
+            "country": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Destination country supported by delivery address, ISO alpha-2"
+            },
+            "req_shipment_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Explicit header shipment date in YYYY-MM-DD, not delivery date"
+            },
+            "ship_to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Delivery Location or explicitly named delivery recipient"
+            },
+            "ship_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Transport mode e.g. SEA, OCEAN, AIR, COURIER, SHIP"
+            },
+            "port_of_loading": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Port of loading"
+            },
+            "port_of_destination": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Port of destination / Deliver To port"
+            },
+            "destination": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Final destination city or country"
+            },
+            "condition_term": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Incoterms / Condition / Term of Delivery e.g. FOB, CFR, C&I"
+            },
+            "delivery_terms": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Delivery basis text e.g. Arrival date to destination port"
+            },
+            "payment_term": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Terms of payment / payment condition"
+            },
+            "contractor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "end_user": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "usage_of_building": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "location_of_site": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "buyer": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer company name"
+            },
+            "buyer_tax_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer Tax ID, TIN, or GSTIN (e.g. IMECGSTIN)"
+            },
+            "consignee": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Consignee name"
+            },
+            "supplier": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier / Vendor company name"
+            },
+            "vendor_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier / Vendor ID or code"
+            },
+            "maker": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Maker / manufacturer name"
+            },
+            "attention": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Explicit Vendor Contact Person"
+            },
+            "address": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Supplier full address"
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Explicit order currency or common known currency across all items, ISO 4217; null if unsupported or mixed."
+            },
+            "freight_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Freight charge or SASO Fee"
+            },
+            "vat": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Explicit VAT monetary amount only; do not map GST here"
+            },
+            "total_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Grand total / Total Amount"
+            },
+            "remark": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Remarks or NOTE"
+            },
+            "shipping_mark": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "line_no": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Line / Item / Sl No"
+                  },
+                  "item_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Secondary item code or Variable Factor e.g. 101, 115, 141"
+                  },
+                  "material_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Material No as a string; join confirmed wrapped digit fragments in the same cell."
+                  },
+                  "purchase_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Distinct purchase code from Material No / Purchase Code cell, including confirmed wrapped fragments; supports V-prefixed, G-prefixed and other evidenced formats. Never include in description."
+                  },
+                  "part_name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Part name"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Complete technical description excluding confirmed purchase codes, drawing segments and other column content; preserve technical punctuation."
+                  },
+                  "specification": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Technical specification"
+                  },
+                  "drawing_no": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Complete multiline Drawing No or Drawing No Part No cell, including base and optional G, L and additional numeric segments in original order separated by spaces; recover confirmed same-row continuation segments from mixed OCR text; exclude REV labels and separate explicit revision values."
+                  },
+                  "part_no": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Part No or Vendor Parts No"
+                  },
+                  "qty": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "uom": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Unit of measure e.g. PC, EA, M, METER"
+                  },
+                  "req_shipment_date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Explicit item shipment date in YYYY-MM-DD, not delivery date"
+                  },
+                  "unit_price": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Rate per unit"
+                  },
+                  "amount": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Printed item Amount"
+                  },
+                  "currency": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Explicit item currency from Curr or Currency column or applicable explicit order currency, ISO 4217; null if unsupported."
+                  },
+                  "delivery_date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Item Delivery Date in YYYY-MM-DD"
+                  },
+                  "hsn_code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "HSN identifier; join confirmed visible numeric fragments within the same cell without spaces; never pad missing digits."
+                  },
+                  "tax_description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Full Tax% cell text"
+                  },
+                  "raw_delivery_date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Delivery Date exactly as printed"
+                  },
+                  "revision": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Explicit nonempty drawing revision value only"
+                  },
+                  "tax_rate": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Explicit item tax percentage as number, e.g. 18 for 18%"
+                  }
+                },
+                "required": [
+                  "line_no",
+                  "item_code",
+                  "material_code",
+                  "purchase_code",
+                  "part_name",
+                  "description",
+                  "specification",
+                  "drawing_no",
+                  "part_no",
+                  "qty",
+                  "uom",
+                  "req_shipment_date",
+                  "unit_price",
+                  "amount",
+                  "currency",
+                  "delivery_date",
+                  "hsn_code",
+                  "tax_description",
+                  "raw_delivery_date",
+                  "revision",
+                  "tax_rate"
+                ]
+              }
+            },
+            "supplier_tax_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Vendor GSTIN only"
+            },
+            "supplier_tel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Vendor Contact No"
+            },
+            "buyer_address": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer full address"
+            },
+            "ship_to_address": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To address"
+            },
+            "contact_tel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To contact Tel/Fax"
+            },
+            "contact_email": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Ship To contact email"
+            },
+            "department": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Department explicitly stated"
+            },
+            "raw_po_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Original PO Date exactly as printed"
+            },
+            "subtotal_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Printed Base Amount"
+            },
+            "po_type": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "PO Type exactly as printed"
+            },
+            "document_title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Printed purchase order title"
+            },
+            "vendor_state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Vendor STATE"
+            },
+            "supplier_fax": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Vendor Fax No"
+            },
+            "supplier_email": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Vendor Email"
+            },
+            "buyer_tel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer letterhead telephone"
+            },
+            "buyer_email": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer letterhead email"
+            },
+            "buyer_iec": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer IEC Code No"
+            },
+            "buyer_pan": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer PAN No"
+            },
+            "buyer_cin": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Buyer CIN"
+            },
+            "delivery_location": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Delivery Location label"
+            },
+            "place_of_supply": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Place of Supply label"
+            },
+            "approval_status": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Approval status"
+            },
+            "approval_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Approval date YYYY-MM-DD"
+            },
+            "raw_approval_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Approval date as printed"
+            },
+            "special_terms": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Order-specific special terms excluding address if separately mapped"
+            },
+            "total_amount_words": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Total Amount in Words exactly as printed"
+            },
+            "gst_amount": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Printed aggregate SGST/CGST/IGST monetary amount, not rate"
+            }
+          },
+          "required": [
+            "po_no",
+            "po_date",
+            "project_no",
+            "project_name",
+            "original_project",
+            "inquiry_no",
+            "reference",
+            "country",
+            "req_shipment_date",
+            "ship_to",
+            "ship_by",
+            "port_of_loading",
+            "port_of_destination",
+            "destination",
+            "condition_term",
+            "delivery_terms",
+            "payment_term",
+            "contractor",
+            "end_user",
+            "usage_of_building",
+            "location_of_site",
+            "buyer",
+            "buyer_tax_id",
+            "consignee",
+            "supplier",
+            "vendor_code",
+            "maker",
+            "attention",
+            "address",
+            "currency",
+            "freight_amount",
+            "vat",
+            "total_amount",
+            "remark",
+            "shipping_mark",
+            "items",
+            "supplier_tax_id",
+            "supplier_tel",
+            "buyer_address",
+            "ship_to_address",
+            "contact_tel",
+            "contact_email",
+            "department",
+            "raw_po_date",
+            "subtotal_amount",
+            "po_type",
+            "document_title",
+            "vendor_state",
+            "supplier_fax",
+            "supplier_email",
+            "buyer_tel",
+            "buyer_email",
+            "buyer_iec",
+            "buyer_pan",
+            "buyer_cin",
+            "delivery_location",
+            "place_of_supply",
+            "approval_status",
+            "approval_date",
+            "raw_approval_date",
+            "special_terms",
+            "total_amount_words",
+            "gst_amount"
+          ]
+        }
+      }
+    },
+    "required": [
+      "orders"
+    ]
+  }
+}

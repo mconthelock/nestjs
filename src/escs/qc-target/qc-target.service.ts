@@ -45,8 +45,20 @@ export class QcTargetService {
     return this.qcTargetRepository.getRejectNo(dto);
   }
 
+  getRejectList(dto: GetRejectNoDto) {
+    return this.qcTargetRepository.getRejectList(dto);
+  }
+
   getRejectDetail(dto: GetRejectDetailDto) {
     return this.qcTargetRepository.getRejectDetail(dto);
+  }
+
+  getDailyList(dto: GetRejectNoDto) {
+    return this.qcTargetRepository.getDailyList(dto);
+  }
+
+  getTroubleList(dto: GetRejectNoDto) {
+    return this.qcTargetRepository.getTroubleList(dto);
   }
 
   getDailyDetail(dto: GetDailyDetailDto) {

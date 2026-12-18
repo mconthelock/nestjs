@@ -140,6 +140,12 @@ export class QcTargetRepository extends BaseRepository {
         );
     }
 
+    // FYEAR ใน view เป็น string; ไม่ส่ง year = ปีของ period ปัจจุบัน
+    getRejectList(dto: GetRejectNoDto) {
+        const [start] = this.getPeriodRange(dto.year);
+        return this.manager.query(`SELECT * FROM WEBFORM.VIEW_QC_BOARDING_RN WHERE FYEAR = :1`, [start.slice(0, 4)]);
+    }
+
     getRejectDetail(dto: GetRejectDetailDto) {
         return this.manager.query(
             `
@@ -152,6 +158,37 @@ export class QcTargetRepository extends BaseRepository {
             ORDER BY DREQDATE DESC
         `,
             [...this.getPeriodRange(dto.year), dto.resSecCode],
+        );
+    }
+
+    // ทั้ง period (เม.ย. - มี.ค.) ไม่รวม CST = 3
+    getDailyList(dto: GetRejectNoDto) {
+        const [start] = this.getPeriodRange(dto.year);
+        const y = Number(start.slice(0, 4));
+        return this.manager.query(
+            `
+            SELECT *
+            FROM WEBFORM.VIEW_EDR_REPORT
+            WHERE DREQDATE >= TO_DATE(:1 || '-04-01', 'YYYY-MM-DD')
+            AND DREQDATE < TO_DATE(:2 || '-04-01', 'YYYY-MM-DD')
+            AND CST != 3
+        `,
+            [y, y + 1],
+        );
+    }
+
+    // ทั้ง period (เม.ย. - มี.ค.) ตาม DATEISSUE
+    getTroubleList(dto: GetRejectNoDto) {
+        const [start] = this.getPeriodRange(dto.year);
+        const y = Number(start.slice(0, 4));
+        return this.manager.query(
+            `
+            SELECT *
+            FROM ESCCHKSHT.TRRECORD
+            WHERE DATEISSUE >= TO_DATE(:1 || '-04-01', 'YYYY-MM-DD')
+            AND DATEISSUE < TO_DATE(:2 || '-04-01', 'YYYY-MM-DD')
+        `,
+            [y, y + 1],
         );
     }
 

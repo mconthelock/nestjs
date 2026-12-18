@@ -31,6 +31,9 @@ export class VW_SHORTAGE_REPORT {
     BALANCE: number;
 
     @ViewColumn()
+    QTY_NX: string;
+
+    @ViewColumn()
     QTY_N5: string;
 
     @ViewColumn()

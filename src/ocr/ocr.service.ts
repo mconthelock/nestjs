@@ -9,12 +9,23 @@ import { OcrTemplateExtractResponse } from './dto/ocr-response.dto';
 import { OcrTemplateLoader } from './ocr-template.loader';
 import { CustomsParserService } from './customs-parser.service';
 
+export type OcrProvider = 'gemini' | 'openai' | 'none';
+
+export interface LlmConfig {
+    model?: string;
+    prompt?: string | string[];
+    schema?: Record<string, unknown>;
+}
+
 export interface ExtractTemplateOptions {
     docType: string;
     mode?: 'document' | 'photo';
+    maxPages?: number;
+    provider?: OcrProvider;
     includeRaw?: boolean;
-    useGemini?: boolean;
 }
+
+const VALID_PROVIDERS: readonly OcrProvider[] = ['gemini', 'openai', 'none'];
 
 @Injectable()
 export class OcrService {
@@ -34,7 +45,7 @@ export class OcrService {
     ) {}
 
     /**
-     * สกัดข้อมูลเอกสารแบบมีโครงสร้าง JSON ด้วย Template + Gemini ผ่าน Python Sidecar (POST /extract)
+     * สกัดข้อมูลเอกสารแบบมีโครงสร้าง JSON ด้วย Template + LLM ผ่าน Python Sidecar (POST /extract)
      */
     async extractWithTemplate<T = Record<string, unknown>>(
         file: Express.Multer.File,
@@ -50,14 +61,28 @@ export class OcrService {
         const ext = filename.split('.').pop()?.toLowerCase() || '';
         const mode: 'document' | 'photo' =
             options.mode === 'photo' ? 'photo' : 'document';
+        const maxPages = options.maxPages ?? 100;
+        if (!Number.isInteger(maxPages) || maxPages <= 0) {
+            throw new BadRequestException(
+                'maxPages ต้องเป็นจำนวนเต็มที่มากกว่า 0',
+            );
+        }
+
+        const normalizedProvider = String(options.provider ?? 'none')
+            .trim()
+            .toLowerCase() as OcrProvider;
+        const provider: OcrProvider = normalizedProvider || 'none';
+        if (!VALID_PROVIDERS.includes(provider)) {
+            throw new BadRequestException(
+                `Invalid provider "${options.provider}". Allowed values: ${VALID_PROVIDERS.join(', ')}`,
+            );
+        }
+
+        const useLlm = provider !== 'none';
         const includeRaw = Boolean(options.includeRaw);
-        const useGemini =
-            options.useGemini !== undefined
-                ? options.useGemini
-                : template.docType !== 'customs';
 
         this.logger.log(
-            `Start template extract: ${filename} (docType=${template.docType}, mode=${mode}, useGemini=${useGemini}, includeRaw=${includeRaw})`,
+            `Start template extract: ${filename} (docType=${template.docType}, mode=${mode}, maxPages=${maxPages}, provider=${provider}, includeRaw=${includeRaw})`,
         );
 
         const isImage = ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
@@ -82,15 +107,16 @@ export class OcrService {
         formData.append('file', blob, uploadName);
         formData.append('document_type', template.docType.toUpperCase());
         formData.append('mode', mode);
-        formData.append('use_gemini', String(useGemini));
-        formData.append('output_json', 'true');
+        formData.append('max_pages', String(maxPages));
+        formData.append('provider', provider);
         formData.append('include_raw', String(includeRaw));
-        if (useGemini) {
-            formData.append('gemini_prompt', template.prompt);
-            formData.append('response_schema', JSON.stringify(template.schema));
-            if (template.model) {
-                formData.append('gemini_model', template.model);
-            }
+        if (useLlm) {
+            const llmConfig: LlmConfig = {
+                ...(template.model ? { model: template.model } : {}),
+                prompt: template.prompt,
+                schema: template.schema,
+            };
+            formData.append('llm_config', JSON.stringify(llmConfig));
         }
 
         let payload: any;
@@ -124,21 +150,21 @@ export class OcrService {
             );
         }
 
-        if (useGemini && (payload?.gemini_error || !payload?.data)) {
+        const llmError = payload?.llm_error || payload?.gemini_error;
+        if (useLlm && (llmError || !payload?.data)) {
             this.logger.error(
-                `Gemini extraction failed (docType=${template.docType}, filename=${filename}): ${payload?.gemini_error || 'Missing data field in response'}`,
+                `LLM extraction failed (provider=${provider}, docType=${template.docType}, filename=${filename}): ${llmError || 'Missing data field in response'}`,
             );
             throw new BadGatewayException(
-                payload?.gemini_error ||
-                    'OCR Sidecar did not return structured data',
+                llmError || 'OCR Sidecar did not return structured data',
             );
         }
 
         let data: unknown;
-        if (template.docType === 'customs' && !useGemini) {
+        if (template.docType === 'customs' && !useLlm) {
             data = this.customsParserService.parse(payload);
         } else {
-            data = useGemini ? payload.data : (payload.data ?? payload);
+            data = useLlm ? payload.data : (payload.data ?? payload);
         }
 
         return {

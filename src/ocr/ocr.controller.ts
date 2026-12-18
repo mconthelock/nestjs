@@ -7,7 +7,7 @@ import {
     BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { OcrService } from './ocr.service';
+import { OcrProvider, OcrService } from './ocr.service';
 
 const ALLOWED_EXTENSIONS = /\.(pdf|jpe?g|png|webp)$/i;
 
@@ -19,10 +19,11 @@ export class OcrController {
      * POST /ocr/extract
      * Form-Data:
      *  - file: (Binary File - PDF / JPG / PNG / WEBP)
-     *  - docType (or doc_type): "po" | "invoice" | "do" | "customs"
+     *  - docType: "po" | "invoice" | "do" | "customs"
      *  - mode: "document" | "photo" (optional, default "document")
-     *  - useGemini (or use_gemini): "true" | "false" (optional, default "true")
-     *  - includeRaw (or include_raw): "true" | "false" (optional, default "false")
+     *  - maxPages: number (optional, default 100)
+     *  - provider: "gemini" | "openai" | "none" (optional, default "none")
+     *  - includeRaw: "true" | "false" (optional, default "false")
      */
     @Post('extract')
     @UseInterceptors(
@@ -47,14 +48,23 @@ export class OcrController {
         @UploadedFile() file: Express.Multer.File,
         @Body('docType') docType: string,
         @Body('mode') mode?: string,
-        @Body('useGemini') useGemini?: string,
+        @Body('maxPages') maxPages?: string,
+        @Body('provider') provider?: string,
         @Body('includeRaw') includeRaw?: string,
     ) {
+        const parsedMaxPages =
+            maxPages !== undefined && maxPages !== ''
+                ? Number(maxPages)
+                : undefined;
+
         return this.ocrService.extractWithTemplate(file, {
-            docType: docType,
+            docType,
             mode: mode === 'photo' ? 'photo' : 'document',
-            useGemini: useGemini == 'false' || useGemini === undefined ? false : true,
-            includeRaw: includeRaw == 'false' || includeRaw === undefined ? false : true,
+            maxPages: parsedMaxPages,
+            provider: provider
+                ? (provider.trim().toLowerCase() as OcrProvider)
+                : undefined,
+            includeRaw: String(includeRaw).toLowerCase() === 'true',
         });
     }
 }

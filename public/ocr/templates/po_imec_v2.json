@@ -1,5 +1,5 @@
 {
-  "model": "gemini-3.5-flash-lite",
+  "model": "gpt-6-luna",
   "prompt": [
     "Extract all purchase orders from OCR text into JSON matching the schema. Return one object per distinct PO number in orders; merge continuation pages and never duplicate items.",
     "IMEC-specific rules take precedence. Extract values from the current document only. Never copy example values, invent missing data, or complete truncated company names or identifiers from memory.",

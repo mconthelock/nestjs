@@ -57,16 +57,7 @@ export class PilineCrudRepository<T extends ObjectLiteral> extends BaseRepositor
     }
 
     async findAll() {
-        const repo = this.getRepository(this.entity);
-        const isEvent = repo.metadata.tableName === 'PILINE_EVENT_RECORD';
-        const data = await repo.find(
-            isEvent
-                ? {
-                      take: 200,
-                      order: { EVENT_DATE: 'DESC', RUN_NO: 'DESC' } as any,
-                  }
-                : {},
-        );
+        const data = await this.getRepository(this.entity).find();
         return { status: true, data };
     }
 

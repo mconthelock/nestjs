@@ -93,7 +93,11 @@ export class JigNgTagService {
             readFile(join(process.cwd(), 'public/fonts/THSarabun.ttf')),
             readFile(join(process.cwd(), 'public/fonts/THSarabun Bold.ttf')),
         ]);
-        const browser = await chromium.launch({ headless: true });
+        const browser = await chromium.launch({
+            headless: true,
+            executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+        });
         try {
             const page = await browser.newPage();
             await page.setContent(

@@ -62,6 +62,18 @@ export class IetsFormRepository extends BaseRepository {
         return await query.getOne();
     }
 
+    async getDataFinishByJun(jun: string) {
+        return this.getRepository(IETS_FORM)
+            .createQueryBuilder('ietsForm')
+            .leftJoinAndSelect('ietsForm.FORM', 'form')
+            .leftJoinAndSelect('form.flow', 'flow')
+            .where('ietsForm.JUNG = :jun', { jun })
+            .andWhere('form.CST = :cst', { cst: '2' })
+            .orderBy('form.CYEAR2', 'ASC')
+            .addOrderBy('TO_NUMBER(TRIM(form.NRUNNO))', 'ASC')
+            .getMany();
+    }
+
     // async getData(dto: FormDto) {
     //     return await this.getRepository(IETS_FORM).findOne({
     //         where: {

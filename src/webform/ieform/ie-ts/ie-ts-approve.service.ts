@@ -106,16 +106,13 @@ export class IeTsApproveService {
 
             if (cst == '2') {
                 const ietsform = await this.repotsf.getData({ ...form });
+
                 if (ietsform?.LISTS && ietsform.LISTS.length > 0) {
-                    const ptsform =
-                        await this.formmstService.getFormMasterByVaname(
-                            'IE-PTS',
-                        );
+                    const ptsform = await this.formmstService.getFormMasterByVaname('IE-PTS');
                     const exactDwgGroups = {};
                     ietsform.LISTS.forEach((item) => {
                         const exactDwg = item.DWGNO;
-                        if (!exactDwgGroups[exactDwg])
-                            exactDwgGroups[exactDwg] = [];
+                        if (!exactDwgGroups[exactDwg]) exactDwgGroups[exactDwg] = [];
                         exactDwgGroups[exactDwg].push(item);
                     });
                     const grptslist = {};
@@ -185,10 +182,7 @@ export class IeTsApproveService {
                         // console.log('>>>before ptsformdata = ', ptsformdata);
                         // console.log(JSON.stringify(ptsformdata, null, 2));
                         // return false;
-                        const res = await this.ieptsService.autoInsert(
-                            ptsformdata,
-                            ip,
-                        );
+                        const res = await this.ieptsService.autoInsert(ptsformdata, ip);
                         // console.log('>>>after autoInsert ptsformdata = ');
                         // console.log(res);
                     }

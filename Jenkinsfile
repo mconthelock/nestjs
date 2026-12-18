@@ -163,18 +163,37 @@ pipeline {
                         if (env.PACKAGE_STATUS == "CHANGED" || env.PACKAGE_STATUS == "NEW") {
                             sh """
                                 ssh -o StrictHostKeyChecking=no Administrator@amecwebtest1 << 'EOF'
-                                powershell "
-                                \$startTime = Get-Date
-                                \$env:NODE_ENV='development'
+                                powershell -Command "
+                                \$ErrorActionPreference = 'Stop'
+
+                                # 2. เพิ่ม PATH ให้ครอบคลุมตำแหน่งที่ติดตั้ง oxmgr (เช่น .cargo/bin, npm)
+                                \$env:PATH += ';C:\\Users\\Administrator\\.cargo\\bin;C:\\Program Files\\oxmgr;C:\\ProgramData\\chocolatey\\bin;' + [System.Environment]::GetEnvironmentVariable('PATH', 'User')
+
                                 cd D:\\wwwroot\\api
+                                # 3. แตกไฟล์
                                 tar -xf dist.tar
                                 Remove-Item -Path dist.tar -Force
-                                \$endTime = Get-Date
-                                \$duration = (\$endTime - \$startTime).TotalSeconds
-                                Write-Host '✅ [END] Extracting files สำเร็จ! ใช้เวลาทั้งหมด:' \$duration 'วินาที'
+                                Write-Host '🎉 [1/3] Extracting files สำเร็จ!'
+
+                                # 4. ตรวจสอบว่า oxmgr ใช้งานได้หรือไม่
+                                if (-not (Get-Command oxmgr -ErrorAction SilentlyContinue)) {
+                                    Write-Error '❌ ไม่พบคำสั่ง oxmgr ใน PATH กรุณาตรวจสอบตำแหน่งติดตั้งบนเซิร์ฟเวอร์'
+                                    exit 1
+                                }
+
+                                # 5. Apply config และ Restart
+                                Write-Host '🔄 [2/3] กำลัง Restart oxmgr...'
+                                oxmgr apply oxfile.toml
+                                oxmgr restart api
+
+                                # 6. ตรวจสอบสถานะหลัง Restart
+                                Write-Host '📋 [3/3] สถานะ Service ปัจจุบัน:'
+                                oxmgr list
+                                Write-Host '🎯 สำเร็จเรียบร้อย!'
                                 "
                                 EOF
                             """
+                            sh "rm -f dist.tar"
 
                             echo "================================================"
                             echo "⚠️  WARNING: package.json has changed!, Please install dependencies manually on ${REMOTE_HOST}"
@@ -361,7 +380,28 @@ pipeline {
         stage('Build Docker Image') {
             when { expression { env.DEPLOY_ENV == 'swarm' }}
             steps {
-                sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest ."
+                sh '''
+                    cp ${ENV_DIR} .env
+                    if [ ! -x "node_modules/.bin/nest" ]; then
+                        for dir in /var/jenkins_home/workspace/API_main /var/jenkins_home/workspace/API_develop /var/jenkins_home/workspace/*; do
+                            if [ -d "$dir/node_modules" ] && [ "$dir" != "$PWD" ] && [ -x "$dir/node_modules/.bin/nest" ]; then
+                                echo "♻️ Copying existing node_modules from $dir ..."
+                                cp -a "$dir/node_modules" ./node_modules
+                                break
+                            fi
+                        done
+                    fi
+
+                    if [ ! -x "node_modules/.bin/nest" ]; then
+                        echo "⚠️ No existing node_modules found in sibling workspaces, running npm install..."
+                        npm install --legacy-peer-deps --ignore-scripts --prefer-offline --no-audit --no-fund
+                    else
+                        echo "✅ Using existing node_modules in workspace (offline mode)"
+                    fi
+
+                    npm run build
+                '''
+                sh "docker build --progress=plain -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest ."
             }
         }
 
@@ -372,7 +412,7 @@ pipeline {
                 sh """
                     cp ${ENV_DIR} .env
                     sed "s/SERVICE_NAME_PLACEHOLDER/${SERVICE_NAME}/g" docker-compose.yml > docker-compose.deploy.yml
-                    docker stack deploy -c docker-compose.deploy.yml ${STACK_NAME} --with-registry-auth
+                    docker stack deploy -c docker-compose.deploy.yml ${STACK_NAME} --with-registry-auth --resolve-image=never
                 """
             }
         }

@@ -1,5 +1,7 @@
+import { PickType } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsDate, IsDateString, IsNotEmpty, IsNumber, IsOptional, IsString } from "class-validator";
+import { doactionFlowDto } from "src/webform/flow/dto/doaction-flow.dto";
 
 export class UpdatefeotDto {
     @IsNotEmpty()
@@ -57,4 +59,23 @@ export class UpdatefeotDto {
     @IsString()
     @Type(() => String)
     WORKDESC?: string;
+
+    @IsOptional()
+    @Type(() => String)
+    WORKFILE?: string;
+}
+
+export class UpdateFEOTRequests extends PickType(doactionFlowDto, [
+    'NFRMNO',
+    'VORGNO',
+    'CYEAR',
+    'CYEAR2',
+    'NRUNNO',
+    'EMPNO',
+    'ACTION',
+    'REMARK',
+] as const){
+    @IsOptional()
+    @Type(() => String)
+    PLANREMARK?: string;
 }

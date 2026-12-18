@@ -50,6 +50,7 @@ export class OcrController {
         @Body('mode') mode?: string,
         @Body('maxPages') maxPages?: string,
         @Body('provider') provider?: string,
+        @Body('model') model?: string,
         @Body('includeRaw') includeRaw?: string,
     ) {
         const parsedMaxPages =
@@ -64,6 +65,7 @@ export class OcrController {
             provider: provider
                 ? (provider.trim().toLowerCase() as OcrProvider)
                 : undefined,
+            model: model?.trim().toLowerCase(),
             includeRaw: String(includeRaw).toLowerCase() === 'true',
         });
     }

@@ -22,6 +22,7 @@ export interface ExtractTemplateOptions {
     mode?: 'document' | 'photo';
     maxPages?: number;
     provider?: OcrProvider;
+    model?: string;
     includeRaw?: boolean;
 }
 
@@ -59,6 +60,7 @@ export class OcrService {
         const startTime = Date.now();
         const filename = this.decodeThaiFilename(file.originalname);
         const ext = filename.split('.').pop()?.toLowerCase() || '';
+        const model = options.model?.trim().toLowerCase();
         const mode: 'document' | 'photo' =
             options.mode === 'photo' ? 'photo' : 'document';
         const maxPages = options.maxPages ?? 100;
@@ -112,8 +114,9 @@ export class OcrService {
         formData.append('include_raw', String(includeRaw));
         if (useLlm) {
             const llmConfig: LlmConfig = {
-                ...(template.model ? { model: template.model } : {}),
+                ...(model ? { model: model } : {model: 'gpt-6-luna'}),
                 prompt: template.prompt,
+
                 schema: template.schema,
             };
             formData.append('llm_config', JSON.stringify(llmConfig));

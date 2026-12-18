@@ -1,5 +1,5 @@
 {
-  "model": "gpt-6-luna",
+
   "prompt": [
     "Extract all Purchase Orders from the OCR text into JSON matching the schema. A single file may contain multiple POs; return each PO as a separate object in `orders`.",
     "Rules:",

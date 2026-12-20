@@ -14,7 +14,7 @@ export class UNIFORM_GROUP {
     @Column({ nullable: true })
     GROUP_OWNER: string | null;
 
-    @Column({ type: 'number', nullable: true })
+    @Column({ nullable: true })
     GROUP_SEQ: number | null;
 
     @Column({ nullable: true })

@@ -30,7 +30,7 @@ export class GPUNA_FORM {
     @Column({ nullable: true })
     PERIOD_END: Date | null;
 
-    @Column({ type: 'clob', nullable: true })
+    @Column({ nullable: true })
     REPORT_DATA: string | null;
 
     @Column({ nullable: true })

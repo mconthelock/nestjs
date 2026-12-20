@@ -11,6 +11,7 @@ import { TermcodeModule } from './termcode/termcode.module';
 import { VendorsModule } from './vendors/vendors.module';
 import { StocksModule } from './stocks/stocks.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
+import { BudgetModule } from './budget/budget.module';
 
 @Module({
     imports: [
@@ -26,6 +27,7 @@ import { WarehousesModule } from './warehouses/warehouses.module';
         VendorsModule,
         StocksModule,
         WarehousesModule,
+        BudgetModule,
     ],
 })
 export class PursysModule {}

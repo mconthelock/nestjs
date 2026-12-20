@@ -19,7 +19,22 @@ Project rules and conventions for AI coding agents working in this NestJS API re
 
 ---
 
-## 2. Multi-Table Writes Must Use `<object>.repository.ts` and `@UseTransaction()`
+## 2. Entity Files Must Live in `src/common/Entities/` with UPPERCASE Table Names
+
+- **NEVER** create `*.entity.ts` files inside feature module folders (e.g., `src/pursys/<module>/entities/`).
+- Place all TypeORM entity files under `src/common/Entities/<db>/table/` (or `views/` for database views), named in **UPPERCASE** matching the exact database table name:
+  - Example:
+    - `src/common/Entities/pursys/table/CATEGORIES.entity.ts`
+    - `src/common/Entities/pursys/table/QUOTATIONS.entity.ts`
+    - `src/common/Entities/pursys/table/PRODUCT_PRICES.entity.ts`
+- Always specify both `schema` (for Oracle) and `database` (for MySQL) on `@Entity(...)` when targeting cross-schema tables on `mitsuConnection`, e.g.:
+  ```ts
+  @Entity({ name: 'QUOTATIONS', schema: 'PURSYS', database: 'pursys' })
+  ```
+
+---
+
+## 3. Multi-Table Writes Must Use `<object>.repository.ts` and `@UseTransaction()`
 
 Whenever an endpoint or workflow performs writes (`save`, `insert`, `update`, `delete`) across **multiple tables together** — or performs multi-step writes that must succeed or roll back atomically (e.g., `delete` + `save`, header + detail rows, or writing across multiple entities/services):
 
@@ -85,10 +100,11 @@ export class ExampleController {
 
 ---
 
-## 3. Pre-Completion Checklist
+## 4. Pre-Completion Checklist
 
 Before finishing a task:
 - [ ] No `*.spec.ts` or `*.test.ts` files were created inside `src/`.
+- [ ] All TypeORM entities live under `src/common/Entities/<db>/{table,views}/` with **UPPERCASE** `<TABLE_NAME>.entity.ts` filenames.
 - [ ] Every multi-table or multi-step write uses `<object>.repository.ts` extending `BaseRepository` (`this.getRepository(...)` / `this.manager`) instead of `@InjectRepository(...)` in the service.
 - [ ] Every controller endpoint performing multi-table / transactional writes is decorated with `@UseTransaction('<connectionName>')` (and `@UseForceTransaction()` where appropriate).
 - [ ] Relevant tests under `test/` pass via `npx jest`.

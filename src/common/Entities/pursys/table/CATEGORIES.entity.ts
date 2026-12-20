@@ -2,38 +2,37 @@ import {
     Entity,
     Column,
     PrimaryGeneratedColumn,
-    Tree,
-    TreeParent,
-    TreeChildren,
     JoinColumn,
+    ManyToOne,
     OneToMany,
+    Index,
 } from 'typeorm';
-import { CategoryAttributes } from './CATEGORY_ATTRIBUTES.entity';
-@Entity({
-    schema: 'PURSYS',
-    name: 'CATEGORIES',
-})
-@Tree('adjacency-list')
-export class Categories {
-    @PrimaryGeneratedColumn()
+import { CategoryAttribute } from './CATEGORY_ATTRIBUTES.entity';
+
+@Entity({ name: 'CATEGORIES', schema: 'PURSYS', database: 'pursys' })
+export class Category {
+    @PrimaryGeneratedColumn({ name: 'CATEGORY_ID' })
     CATEGORY_ID: number;
 
-    @Column()
+    @Column({ name: 'CATEGORY_NAME', type: 'varchar', length: 255 })
     CATEGORY_NAME: string;
 
-    @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
-    CREATED_AT: Date;
+    @Index('IDX_CATEGORIES_PARENT')
+    @Column({ name: 'PARENT_ID', type: 'int', nullable: true })
+    PARENT_ID: number | null;
 
-    @TreeParent()
+    @ManyToOne(() => Category, (category) => category.children, {
+        nullable: true,
+        onDelete: 'CASCADE',
+    })
     @JoinColumn({ name: 'PARENT_ID', referencedColumnName: 'CATEGORY_ID' })
-    PARENT_ID: Categories;
+    parent?: Category | null;
 
-    @TreeChildren()
-    CHILDREN: Categories[];
+    @OneToMany(() => Category, (category) => category.parent)
+    children?: Category[];
 
-    @OneToMany(() => CategoryAttributes, (attribute) => attribute.category, {
+    @OneToMany(() => CategoryAttribute, (attr) => attr.category, {
         cascade: true,
     })
-    @JoinColumn([{ name: 'CATEGORY_ID', referencedColumnName: 'CATEGORY_ID' }])
-    attributes: CategoryAttributes[];
+    attributes?: CategoryAttribute[];
 }

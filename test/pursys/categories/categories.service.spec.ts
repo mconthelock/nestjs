@@ -1,118 +1,122 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CategoriesService } from 'src/pursys/categories/categories.service';
-import { Categories } from 'src/common/Entities/pursys/table/CATEGORIES.entity';
+import { Category } from 'src/common/Entities/pursys/table/CATEGORIES.entity';
 
-describe('CategoriesService - Nested Creation', () => {
+describe('CategoriesService', () => {
     let service: CategoriesService;
+    let mockRepo: any;
+    let mockDataSource: any;
 
-    // 1. จำลอง (Mock) การทำงานของ TypeORM Repository
-    const mockCategoryRepository = {
-        findOne: jest.fn(),
-        save: jest.fn(),
-    };
+    const sampleCategories: Category[] = [
+        { CATEGORY_ID: 1, CATEGORY_NAME: 'Fasteners & Hardware', PARENT_ID: null },
+        { CATEGORY_ID: 2, CATEGORY_NAME: 'Hex Bolts', PARENT_ID: 1 },
+        { CATEGORY_ID: 3, CATEGORY_NAME: 'Metric Hex Bolts', PARENT_ID: 2 },
+        { CATEGORY_ID: 4, CATEGORY_NAME: 'Nuts & Washers', PARENT_ID: 1 },
+        { CATEGORY_ID: 5, CATEGORY_NAME: 'Safety & PPE', PARENT_ID: null },
+    ];
 
-    beforeEach(async () => {
-        // 2. ตั้งค่า Testing Module
-        const module: TestingModule = await Test.createTestingModule({
-            providers: [
-                CategoriesService,
-                {
-                    provide: getRepositoryToken(Categories, 'mitsuConnection'),
-                    useValue: mockCategoryRepository,
-                },
-            ],
-        }).compile();
-
-        service = module.get<CategoriesService>(CategoriesService);
+    beforeEach(() => {
+        mockRepo = {
+            find: jest.fn(),
+            findOne: jest.fn(),
+            create: jest.fn((data) => ({ ...data })),
+            save: jest.fn(async (entity) => entity),
+            count: jest.fn(),
+            remove: jest.fn(async (entity) => entity),
+        };
+        mockDataSource = {
+            isInitialized: true,
+            options: { type: 'mysql' },
+            query: jest.fn(async () => [{ cnt: 0 }]),
+        };
+        service = new CategoriesService(mockRepo, mockDataSource);
     });
 
-    afterEach(() => {
-        // ล้างค่า Mock ทุกครั้งที่จบแต่ละ Test Case
-        jest.clearAllMocks();
+    describe('getTree', () => {
+        it('builds nested adjacency-list tree with paths and depths', async () => {
+            mockRepo.find.mockResolvedValue(sampleCategories);
+
+            const tree = await service.getTree();
+
+            expect(tree).toHaveLength(2);
+            expect(tree[0].CATEGORY_NAME).toBe('Fasteners & Hardware');
+            expect(tree[0].DEPTH).toBe(0);
+            expect(tree[0].PATH).toBe('Fasteners & Hardware');
+            expect(tree[0].CHILDREN).toHaveLength(2);
+            expect(tree[0].CHILDREN[0].CATEGORY_NAME).toBe('Hex Bolts');
+            expect(tree[0].CHILDREN[0].DEPTH).toBe(1);
+            expect(tree[0].CHILDREN[0].PATH).toBe('Fasteners & Hardware > Hex Bolts');
+            expect(tree[0].CHILDREN[0].CHILDREN[0].CATEGORY_NAME).toBe('Metric Hex Bolts');
+            expect(tree[0].CHILDREN[0].CHILDREN[0].DEPTH).toBe(2);
+            expect(tree[0].CHILDREN[0].CHILDREN[0].PATH).toBe(
+                'Fasteners & Hardware > Hex Bolts > Metric Hex Bolts',
+            );
+            expect(tree[1].CATEGORY_NAME).toBe('Safety & PPE');
+            expect(tree[1].CHILDREN).toEqual([]);
+        });
     });
 
-    it('ควรสร้างหมวดหมู่ อุปกรณ์อิเล็กทรอนิก > คอมพิวเตอร์ > คอมพิวเตอร์ desktop ตามลำดับได้', async () => {
-        // ==========================================
-        // ขั้นที่ 1: สร้าง Root Category (อุปกรณ์อิเล็กทรอนิก)
-        // ==========================================
-        const rootCategory = {
-            CATEGORY_ID: 1,
-            CATEGORY_NAME: 'อุปกรณ์อิเล็กทรอนิก',
-            PARENT_ID: undefined,
-        };
+    describe('getDescendantIds', () => {
+        it('returns category id plus all descendant ids', async () => {
+            mockRepo.find.mockResolvedValue(sampleCategories);
 
-        // ตั้งค่าให้เมื่อเรียก save() ครั้งแรก ให้คืนค่า Root กลับมา
-        mockCategoryRepository.save.mockResolvedValueOnce(rootCategory);
-
-        const createdRoot = await service.create({
-            CATEGORY_NAME: 'อุปกรณ์อิเล็กทรอนิก',
+            const ids = await service.getDescendantIds(1);
+            expect(ids).toEqual([1, 2, 4, 3]);
         });
 
-        expect(createdRoot.CATEGORY_NAME).toBe('อุปกรณ์อิเล็กทรอนิก');
-        expect(createdRoot.PARENT_ID).toBeUndefined();
+        it('throws NotFoundException for unknown category', async () => {
+            mockRepo.find.mockResolvedValue(sampleCategories);
 
-        // ==========================================
-        // ขั้นที่ 2: สร้าง Level 1 (คอมพิวเตอร์) ให้อยู่ใต้ Root
-        // ==========================================
-        const level1Category = {
-            CATEGORY_ID: 2,
-            CATEGORY_NAME: 'คอมพิวเตอร์',
-            PARENT_ID: rootCategory,
-        };
-
-        // ตั้งค่าให้หา Root (Parent) เจอ
-        mockCategoryRepository.findOne.mockResolvedValueOnce(rootCategory);
-        // ตั้งค่าให้ save() ครั้งที่สอง คืนค่า Level 1 กลับมา
-        mockCategoryRepository.save.mockResolvedValueOnce(level1Category);
-
-        const createdLevel1 = await service.create({
-            CATEGORY_NAME: 'คอมพิวเตอร์',
-            PARENT_ID: createdRoot.CATEGORY_ID,
+            await expect(service.getDescendantIds(999)).rejects.toThrow(NotFoundException);
         });
-
-        expect(createdLevel1.CATEGORY_NAME).toBe('คอมพิวเตอร์');
-        expect(createdLevel1.PARENT_ID.CATEGORY_ID).toBe(createdRoot.CATEGORY_ID);
-
-        // ==========================================
-        // ขั้นที่ 3: สร้าง Level 2 (คอมพิวเตอร์ desktop) ให้อยู่ใต้ Level 1
-        // ==========================================
-        const level2Category = {
-            CATEGORY_ID: 3,
-            CATEGORY_NAME: 'คอมพิวเตอร์ desktop',
-            PARENT_ID: level1Category,
-        };
-
-        // ตั้งค่าให้หา Level 1 (Parent) เจอ
-        mockCategoryRepository.findOne.mockResolvedValueOnce(level1Category);
-        // ตั้งค่าให้ save() ครั้งที่สาม คืนค่า Level 2 กลับมา
-        mockCategoryRepository.save.mockResolvedValueOnce(level2Category);
-
-        const createdLevel2 = await service.create({
-            CATEGORY_NAME: 'คอมพิวเตอร์ desktop',
-            PARENT_ID: createdLevel1.CATEGORY_ID,
-        });
-
-        expect(createdLevel2.CATEGORY_NAME).toBe('คอมพิวเตอร์ desktop');
-        expect(createdLevel2.PARENT_ID.CATEGORY_ID).toBe(createdLevel1.CATEGORY_ID);
-
-        // ==========================================
-        // ตรวจสอบความถูกต้องของการเรียกใช้ Repository
-        // ==========================================
-        // ฟังก์ชัน save ต้องถูกเรียกไปทั้งหมด 3 ครั้งพอดี
-        expect(mockCategoryRepository.save).toHaveBeenCalledTimes(3);
-        // ฟังก์ชัน findOne ต้องถูกเรียกไป 2 ครั้ง (ตอนหา Parent ให้ Level 1 และ Level 2)
-        expect(mockCategoryRepository.findOne).toHaveBeenCalledTimes(2);
     });
 
-    it('ควรแจ้งเตือน NotFoundException ถ้าส่ง parentId ที่ไม่มีอยู่จริงมา', async () => {
-        // จำลองเคสที่หา Parent ไม่เจอใน Database
-        mockCategoryRepository.findOne.mockResolvedValueOnce(null);
+    describe('update (circular-reference guard)', () => {
+        it('rejects setting PARENT_ID to self', async () => {
+            mockRepo.findOne.mockResolvedValue({ ...sampleCategories[0] });
 
-        // คาดหวังว่า Service ต้องพ่น Error ออกมา
-        await expect(service.create({ CATEGORY_NAME: 'จอภาพ', PARENT_ID: 999 })).rejects.toThrow(
-            NotFoundException,
-        );
+            await expect(service.update(1, { PARENT_ID: 1 })).rejects.toThrow(BadRequestException);
+        });
+
+        it('rejects setting PARENT_ID to a descendant (cycle prevention)', async () => {
+            mockRepo.findOne
+                .mockResolvedValueOnce({ ...sampleCategories[0] }) // existing id=1
+                .mockResolvedValueOnce({ ...sampleCategories[2] }); // parent id=3
+            mockRepo.find.mockResolvedValue(sampleCategories);
+
+            await expect(service.update(1, { PARENT_ID: 3 })).rejects.toThrow(BadRequestException);
+        });
+
+        it('allows reparenting to a non-descendant category', async () => {
+            mockRepo.findOne
+                .mockResolvedValueOnce({ ...sampleCategories[1] }) // existing id=2
+                .mockResolvedValueOnce({ ...sampleCategories[4] }); // parent id=5
+            mockRepo.find.mockResolvedValue(sampleCategories);
+
+            const updated = await service.update(2, { PARENT_ID: 5 });
+            expect(updated.PARENT_ID).toBe(5);
+            expect(mockRepo.save).toHaveBeenCalled();
+        });
+    });
+
+    describe('remove (delete protection)', () => {
+        it('throws ConflictException when child categories or products exist and force is false', async () => {
+            mockRepo.findOne.mockResolvedValue({ ...sampleCategories[0] });
+            mockRepo.count.mockResolvedValue(2);
+            mockDataSource.query.mockResolvedValue([{ cnt: 5 }]);
+
+            await expect(service.remove(1, false)).rejects.toThrow(ConflictException);
+            expect(mockRepo.remove).not.toHaveBeenCalled();
+        });
+
+        it('deletes when force is true even if references exist', async () => {
+            mockRepo.findOne.mockResolvedValue({ ...sampleCategories[0] });
+            mockRepo.count.mockResolvedValue(2);
+            mockDataSource.query.mockResolvedValue([{ cnt: 5 }]);
+
+            const result = await service.remove(1, true);
+            expect(result).toEqual({ deleted: true, id: 1, childCount: 2, productCount: 5 });
+            expect(mockRepo.remove).toHaveBeenCalled();
+        });
     });
 });

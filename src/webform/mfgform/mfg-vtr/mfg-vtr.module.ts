@@ -10,15 +10,18 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { MFGVTR_DETAIL } from 'src/common/Entities/webform/table/MFGVTR_DETAIL.entity';
 import { MFGVTR_FORM } from 'src/common/Entities/webform/table/MFGVTR_FORM.entity';
 import { Products } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
-import { Categories } from '../../../common/Entities/pursys/table/CATEGORIES.entity';
+import { Category } from 'src/common/Entities/pursys/table/CATEGORIES.entity';
 @Module({
     imports: [
-        TypeOrmModule.forFeature([
-        MFGVTR_DETAIL,
-        MFGVTR_FORM,
-        Products,
-        Categories,
-    ], 'mitsuConnection'),FormmstModule, FormModule, AmecModule, UsersModule],
+        TypeOrmModule.forFeature(
+            [MFGVTR_DETAIL, MFGVTR_FORM, Products, Category],
+            'mitsuConnection',
+        ),
+        FormmstModule,
+        FormModule,
+        AmecModule,
+        UsersModule,
+    ],
     controllers: [MfgVtrController],
     providers: [MfgVtrService, MfgVtrRepository],
 })

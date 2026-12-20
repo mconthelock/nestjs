@@ -1,206 +1,148 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
-import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ProductsService } from 'src/pursys/products/products.service';
-import { CategoriesService } from 'src/pursys/categories/categories.service';
-import { OptionRegistryService } from 'src/pursys/products/option-registry.service';
-import { CreateProductDto } from 'src/pursys/products/dto/create-product.dto';
-import { Products } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+import { Product, ProductStatus, ProductType } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
 
-describe('ProductsService - Dynamic Attributes Validation', () => {
+describe('ProductsService', () => {
     let service: ProductsService;
-    let categoriesService: CategoriesService;
-    let optionRegistry: OptionRegistryService;
+    let mockRepo: any;
+    let mockCategoriesService: any;
+    let mockValidator: any;
 
-    // 1. Mock TypeORM Repository
-    const mockProductRepository = {
-        create: jest.fn().mockImplementation((dto) => dto),
-        save: jest.fn().mockImplementation((product) => Promise.resolve({ ID: 1, ...product })),
+    const existingProduct: Partial<Product> = {
+        ID: 101,
+        SKU: 'BOLT-M10-120',
+        NAME: 'Hex Bolt M10x120',
+        UNIT_CODE: 'Pce',
+        PRODUCT_TYPE: ProductType.GOODS,
+        STATUS: ProductStatus.ACTIVE,
+        CATEGORY_ID: 2,
+        DEFAULT_VENDOR_CODE: 'V001',
+        LAST_PURCHASE_PRICE: 12.5,
+        LAST_PURCHASE_CURRENCY: 'Bt.',
+        EXTRA_ATTRIBUTES: {
+            thread_size: 'M10',
+            legacy_tracking: { expense_type: '56', catalog_id: '56101' },
+        },
     };
 
-    // 2. Mock Categories Service (เพื่อจำลอง Attribute Schema ที่สืบทอดมา)
-    const mockCategoriesService = {
-        getInheritedAttributes: jest.fn(),
-    };
-
-    // 3. Mock Option Registry Service (สำหรับตรวจสอบ Option แบบ Function)
-    const mockOptionRegistry = {
-        execute: jest.fn(),
-    };
-
-    beforeEach(async () => {
-        const module: TestingModule = await Test.createTestingModule({
-            providers: [
-                ProductsService,
-                {
-                    provide: getRepositoryToken(Products, 'mitsuConnection'),
-                    useValue: mockProductRepository,
-                },
-                {
-                    provide: getDataSourceToken('mitsuConnection'),
-                    useValue: { query: jest.fn() },
-                },
-                { provide: CategoriesService, useValue: mockCategoriesService },
-                {
-                    provide: OptionRegistryService,
-                    useValue: mockOptionRegistry,
-                },
-            ],
-        }).compile();
-
-        service = module.get<ProductsService>(ProductsService);
-        categoriesService = module.get<CategoriesService>(CategoriesService);
-        optionRegistry = module.get<OptionRegistryService>(OptionRegistryService);
-
-        // กำหนด Schema จำลองสำหรับ "คอมพิวเตอร์ Desktop" ไว้เป็นค่าเริ่มต้น
-        mockCategoriesService.getInheritedAttributes.mockResolvedValue([
-            {
-                name: 'brand',
-                dataType: 'text',
-                isRequired: true,
-                optionSource: 'none',
-            },
-            {
-                name: 'ram_gb',
-                dataType: 'number',
-                isRequired: true,
-                optionSource: 'none',
-            },
-            {
-                name: 'case_color',
-                dataType: 'option',
-                isRequired: true,
-                optionSource: 'fixed',
-                fixedOptions: ['Black', 'White'],
-            },
-            {
-                name: 'supplier',
-                dataType: 'option',
-                isRequired: true,
-                optionSource: 'function',
-                functionName: 'checkSupplier',
-            },
-        ]);
+    beforeEach(() => {
+        mockRepo = {
+            find: jest.fn(),
+            findOne: jest.fn(),
+            create: jest.fn((data) => ({ ...data })),
+            save: jest.fn(async (entity) => entity),
+            softDelete: jest.fn(async () => ({ affected: 1 })),
+            count: jest.fn(async () => 1),
+            createQueryBuilder: jest.fn(),
+            manager: { connection: { options: { type: 'mysql' } } },
+        };
+        mockCategoriesService = {
+            findOne: jest.fn(async (id: number) => ({ CATEGORY_ID: id, CATEGORY_NAME: `Cat ${id}` })),
+            getDescendantIds: jest.fn(async (id: number) => [id]),
+        };
+        mockValidator = {
+            validateAndMerge: jest.fn(async (_catId, incoming, existing) => ({
+                ...incoming,
+                ...(existing?.legacy_tracking ? { legacy_tracking: existing.legacy_tracking } : {}),
+            })),
+        };
+        service = new ProductsService(mockRepo, mockCategoriesService, mockValidator);
     });
 
-    afterEach(() => {
-        jest.clearAllMocks();
+    it('blocks direct writes to LAST_PURCHASE_PRICE / CURRENCY / DATE on update', async () => {
+        await expect(
+            service.update(101, {
+                NAME: 'Updated Bolt',
+                LAST_PURCHASE_PRICE: 999,
+            } as any),
+        ).rejects.toThrow(BadRequestException);
+
+        await expect(
+            service.create({
+                SKU: 'NEW-001',
+                NAME: 'New Item',
+                LAST_PURCHASE_CURRENCY: 'USD',
+            } as any),
+        ).rejects.toThrow(BadRequestException);
     });
 
-    const buildDto = (overrides: Partial<CreateProductDto> = {}): CreateProductDto => ({
-        SPRODCODE: 'PC-001',
-        SPRODID: 'P-001',
-        SEPRODNAME: 'Desktop PC',
-        SEDESC: 'Desktop PC description',
-        SEUNITCODE: 'PC',
-        STPRODNAME: 'เดสก์ท็อปพีซี',
-        STDESC: 'รายละเอียดสินค้า',
-        STUNITCODE: 'เครื่อง',
-        ACCCODE: 'ACC-001',
-        HAZARDNO: 'HZ-001',
-        HAZARDSTATUS: 'N',
-        IS_ACTIVE: '1',
-        CREATED_AT: new Date(),
-        CREATED_BY: 'tester',
-        UPDATE_AT: new Date(),
-        UPDATE_BY: 'tester',
-        CATEGORY_ID: 1,
-        EXTRA_ATTRIBUTES: {},
-        ...overrides,
+    it('rejects duplicate SKU on create', async () => {
+        mockRepo.findOne.mockResolvedValue({ ...existingProduct });
+
+        await expect(
+            service.create({ SKU: 'BOLT-M10-120', NAME: 'Duplicate' }),
+        ).rejects.toThrow(ConflictException);
     });
 
-    it('ควรสร้างสินค้าได้สำเร็จ เมื่อส่งข้อมูล Attributes ครบและถูกต้อง', async () => {
-        // จำลองให้ Function Registry คืนค่าว่า "ผ่าน" (true)
-        mockOptionRegistry.execute.mockResolvedValueOnce(true);
-        const dto = buildDto({
-            SPRODCODE: 'PC-001',
-            SEPRODNAME: 'Desktop PC',
-            SEUNITCODE: 'PC',
-            CATEGORY_ID: 1,
-            EXTRA_ATTRIBUTES: {
-                brand: 'Dell',
-                ram_gb: 16,
-                case_color: 'Black',
-                supplier: 'SUP-999',
-            },
+    it('preserves legacy_tracking when updating EXTRA_ATTRIBUTES', async () => {
+        mockRepo.findOne.mockResolvedValue({ ...existingProduct });
+
+        const updated = await service.update(101, {
+            EXTRA_ATTRIBUTES: { thread_size: 'M12' },
         });
 
-        const result: any = await service.create(dto);
-
-        expect(result.SPRODCODE).toBe('PC-001');
-        expect(result.EXTRA_ATTRIBUTES.brand).toBe('Dell');
-        expect(mockProductRepository.save).toHaveBeenCalled();
-        expect(mockOptionRegistry.execute).toHaveBeenCalledWith('checkSupplier', 'SUP-999');
-    });
-
-    it('ควรแจ้งเตือน (BadRequest) เมื่อไม่ส่ง Attribute ที่เป็นฟิลด์บังคับ (isRequired)', async () => {
-        const dto = buildDto({
-            SPRODCODE: 'PC-002',
-            SEPRODNAME: 'Desktop PC',
-            CATEGORY_ID: 10,
-            EXTRA_ATTRIBUTES: {
-                brand: 'Dell',
-                // ตั้งใจลบ ram_gb, case_color, และ supplier ออก
-            },
-        });
-
-        await expect(service.create(dto)).rejects.toThrow(BadRequestException);
-        await expect(service.create(dto)).rejects.toThrow('จำเป็นต้องระบุ Attribute: ram_gb');
-    });
-
-    it('ควรแจ้งเตือน (BadRequest) เมื่อส่งข้อมูลผิดประเภท (เช่น ส่งตัวอักษรเข้าฟิลด์ Number)', async () => {
-        const dto = buildDto({
-            SPRODCODE: 'PC-003',
-            SEPRODNAME: 'Desktop PC',
-            CATEGORY_ID: 10,
-            EXTRA_ATTRIBUTES: {
-                brand: 'Dell',
-                ram_gb: 'Sixteen', // ส่ง String แทน Number
-                case_color: 'Black',
-                supplier: 'SUP-999',
-            },
-        });
-
-        await expect(service.create(dto)).rejects.toThrow(BadRequestException);
-        await expect(service.create(dto)).rejects.toThrow('ram_gb ต้องเป็นตัวเลขเท่านั้น');
-    });
-
-    it('ควรแจ้งเตือน (BadRequest) เมื่อเลือก Option แบบ Fixed ไม่ตรงกับค่าที่กำหนดไว้', async () => {
-        const dto = buildDto({
-            SPRODCODE: 'PC-004',
-            SEPRODNAME: 'Desktop PC',
-            CATEGORY_ID: 10,
-            EXTRA_ATTRIBUTES: {
-                brand: 'Dell',
-                ram_gb: 16,
-                case_color: 'Pink', // สีนี้ไม่มีใน ['Black', 'White']
-                supplier: 'SUP-999',
-            },
-        });
-
-        await expect(service.create(dto)).rejects.toThrow(BadRequestException);
-        await expect(service.create(dto)).rejects.toThrow(/ต้องเป็นหนึ่งในนี้เท่านั้น/);
-    });
-
-    it('ควรแจ้งเตือน (BadRequest) เมื่อ Option แบบ Function ตรวจสอบแล้วไม่ผ่าน', async () => {
-        // จำลองให้ Function Registry คืนค่าว่า "ไม่ผ่าน" (false) เช่น หาซัพพลายเออร์ไม่เจอ
-        mockOptionRegistry.execute.mockResolvedValueOnce(false);
-
-        const dto = buildDto({
-            SPRODCODE: 'PC-005',
-            SEPRODNAME: 'Desktop PC',
-            CATEGORY_ID: 10,
-            EXTRA_ATTRIBUTES: {
-                brand: 'Dell',
-                ram_gb: 16,
-                case_color: 'White',
-                supplier: 'INVALID-SUP',
-            },
-        });
-
-        await expect(service.create(dto)).rejects.toThrow(BadRequestException);
-        await expect(service.create(dto)).rejects.toThrow(
-            "ค่าของ supplier ('INVALID-SUP') ไม่ผ่านเงื่อนไข",
+        expect(mockValidator.validateAndMerge).toHaveBeenCalledWith(
+            2,
+            { thread_size: 'M12' },
+            existingProduct.EXTRA_ATTRIBUTES,
         );
+        expect(updated.EXTRA_ATTRIBUTES?.legacy_tracking).toEqual({
+            expense_type: '56',
+            catalog_id: '56101',
+        });
+    });
+
+    it('performs soft delete via softDelete (not hard remove)', async () => {
+        mockRepo.findOne.mockResolvedValue({ ...existingProduct });
+
+        const res = await service.remove(101);
+        expect(res).toEqual({ deleted: true, id: 101 });
+        expect(mockRepo.softDelete).toHaveBeenCalledWith(101);
+    });
+
+    it('throws NotFoundException when deleting unknown product', async () => {
+        mockRepo.findOne.mockResolvedValue(null);
+
+        await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+    });
+
+    it('transitions product status cleanly', async () => {
+        mockRepo.findOne.mockResolvedValue({ ...existingProduct });
+
+        const updated = await service.updateStatus(101, ProductStatus.DISCONTINUED);
+        expect(updated.STATUS).toBe(ProductStatus.DISCONTINUED);
+        expect(mockRepo.save).toHaveBeenCalled();
+    });
+
+    it('aggregates KPI summary by status and product type', async () => {
+        const statusQb = {
+            select: jest.fn().mockReturnThis(),
+            addSelect: jest.fn().mockReturnThis(),
+            groupBy: jest.fn().mockReturnThis(),
+            getRawMany: jest.fn(async () => [
+                { status: ProductStatus.ACTIVE, cnt: '12' },
+                { status: ProductStatus.DISCONTINUED, cnt: '3' },
+            ]),
+        };
+        const typeQb = {
+            select: jest.fn().mockReturnThis(),
+            addSelect: jest.fn().mockReturnThis(),
+            groupBy: jest.fn().mockReturnThis(),
+            getRawMany: jest.fn(async () => [
+                { productType: ProductType.GOODS, cnt: '10' },
+                { productType: ProductType.SERVICE, cnt: '3' },
+                { productType: ProductType.RENTAL, cnt: '2' },
+            ]),
+        };
+        mockRepo.createQueryBuilder
+            .mockReturnValueOnce(statusQb)
+            .mockReturnValueOnce(typeQb);
+
+        const summary = await service.getSummary();
+        expect(summary).toEqual({
+            total: 15,
+            byStatus: { ACTIVE: 12, INACTIVE: 0, DISCONTINUED: 3 },
+            byType: { GOODS: 10, SERVICE: 3, RENTAL: 2 },
+        });
     });
 });

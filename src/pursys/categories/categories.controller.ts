@@ -1,41 +1,54 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe } from '@nestjs/common';
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    Param,
+    ParseIntPipe,
+    Patch,
+    Post,
+    Query,
+} from '@nestjs/common';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
-import { CreateAttributeDto } from './dto/create-category-attribute.dto';
 
 @Controller('pursys/categories')
 export class CategoriesController {
-    constructor(private readonly cate: CategoriesService) {}
-
-    @Post()
-    create(@Body() createCategoryDto: CreateCategoryDto) {
-        return this.cate.create(createCategoryDto);
-    }
+    constructor(private readonly categoriesService: CategoriesService) {}
 
     @Get()
     findAll() {
-        return this.cate.findTree();
+        return this.categoriesService.findAll();
     }
 
-    // POST /categories/10/attributes
-    @Post(':categoryId/attributes')
-    addAttribute(
-        @Param('categoryId', ParseIntPipe) categoryId: number,
-        @Body() createAttributeDto: CreateAttributeDto,
-    ) {
-        return this.cate.addAttribute(categoryId, createAttributeDto);
+    @Get('tree')
+    getTree() {
+        return this.categoriesService.getTree();
     }
 
-    // GET /categories/10/attributes
-    @Get(':categoryId/attributes')
-    getAttributes(@Param('categoryId', ParseIntPipe) categoryId: number) {
-        return this.cate.getAttributesByCategory(categoryId);
+    @Get(':id')
+    findOne(@Param('id', ParseIntPipe) id: number) {
+        return this.categoriesService.findOne(id);
     }
 
-    // DELETE /categories/attributes/5  (ไม่ได้อิงตาม categoryId แล้ว เพราะ id ของ attribute มัน unique อยู่แล้ว)
-    @Delete('attributes/:attributeId')
-    removeAttribute(@Param('attributeId', ParseIntPipe) attributeId: number) {
-        return this.cate.removeAttribute(attributeId);
+    @Get(':id/descendants')
+    getDescendantIds(@Param('id', ParseIntPipe) id: number) {
+        return this.categoriesService.getDescendantIds(id);
+    }
+
+    @Post()
+    create(@Body() dto: CreateCategoryDto) {
+        return this.categoriesService.create(dto);
+    }
+
+    @Patch(':id')
+    update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCategoryDto) {
+        return this.categoriesService.update(id, dto);
+    }
+
+    @Delete(':id')
+    remove(@Param('id', ParseIntPipe) id: number, @Query('force') force?: string) {
+        return this.categoriesService.remove(id, force === 'true' || force === '1');
     }
 }

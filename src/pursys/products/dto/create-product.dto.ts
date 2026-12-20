@@ -1,73 +1,60 @@
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsString, IsNumber, IsOptional, IsDate } from 'class-validator';
+import {
+    IsEnum,
+    IsInt,
+    IsNotEmpty,
+    IsObject,
+    IsOptional,
+    IsString,
+    MaxLength,
+    Min,
+} from 'class-validator';
+import {
+    ProductExtraAttributes,
+    ProductStatus,
+    ProductType,
+} from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+
 export class CreateProductDto {
     @IsString()
-    @IsNotEmpty()
-    SPRODCODE: string;
+    @IsNotEmpty({ message: 'SKU is required' })
+    @MaxLength(100)
+    SKU: string;
 
     @IsString()
+    @IsNotEmpty({ message: 'Product NAME is required' })
+    @MaxLength(255)
+    NAME: string;
+
     @IsOptional()
-    SPRODID?: string;
-
     @IsString()
-    @IsNotEmpty()
-    SEPRODNAME: string;
+    DESCRIPTION?: string | null;
 
-    @IsString()
     @IsOptional()
-    SEDESC?: string;
-
     @IsString()
-    @IsNotEmpty()
-    SEUNITCODE: string;
+    @MaxLength(20)
+    UNIT_CODE?: string = 'Pce';
 
-    @IsString()
     @IsOptional()
-    STPRODNAME?: string;
+    @IsEnum(ProductType)
+    PRODUCT_TYPE?: ProductType = ProductType.GOODS;
 
-    @IsString()
     @IsOptional()
-    STDESC?: string;
+    @IsEnum(ProductStatus)
+    STATUS?: ProductStatus = ProductStatus.ACTIVE;
 
-    @IsString()
     @IsOptional()
-    STUNITCODE?: string;
-
-    @IsString()
-    @IsOptional()
-    ACCCODE?: string;
-
-    @IsString()
-    @IsOptional()
-    HAZARDNO?: string;
-
-    @IsString()
-    @IsOptional()
-    HAZARDSTATUS?: string;
-
-    @IsString()
-    IS_ACTIVE: string;
-
-    @IsDate()
-    @Type(() => Date)
-    CREATED_AT: Date;
-
-    @IsString()
-    CREATED_BY: string;
-
-    @IsDate()
-    @IsOptional()
-    @Type(() => Date)
-    UPDATE_AT?: Date;
-
-    @IsString()
-    @IsOptional()
-    UPDATE_BY?: string;
-
-    @IsNumber()
     @Type(() => Number)
-    CATEGORY_ID: number;
+    @IsInt()
+    @Min(1)
+    CATEGORY_ID?: number | null;
 
     @IsOptional()
-    EXTRA_ATTRIBUTES?: Record<string, any>;
+    @IsString()
+    @MaxLength(50)
+    DEFAULT_VENDOR_CODE?: string | null;
+
+    @IsOptional()
+    @IsObject()
+    EXTRA_ATTRIBUTES?: ProductExtraAttributes;
 }

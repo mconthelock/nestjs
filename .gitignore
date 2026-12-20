@@ -3,7 +3,6 @@
 /node_modules
 /build
 /dist
-/sql
 /artifacts
 /output
 /tmp
@@ -71,9 +70,4 @@ public/gs/
 public/development/
 
 package-lock.json
-
 oracle
-
-outputs/
-/test/
-/docs/

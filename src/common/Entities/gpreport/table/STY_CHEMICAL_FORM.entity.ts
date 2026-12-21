@@ -94,9 +94,6 @@ export class STY_CHEMICAL_FORM {
     SPECIAL_CONTROLLER?: number;
 
     @Column()
-    FIRE_PROTECT?: number;
-
-    @Column()
     FIRE_EQUIPMENT?: string;
 
     @Column()

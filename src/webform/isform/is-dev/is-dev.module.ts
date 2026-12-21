@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IsDevService } from './is-dev.service';
 import { IsDevReportService } from './is-dev-report.service';
+import { IsDevGatesService } from './is-dev-gates.service';
 import { IsDevController } from './is-dev.controller';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISDEV_OBJECTIVE } from 'src/common/Entities/webform/table/ISDEV_OBJECTIVE.entity';
@@ -21,6 +22,11 @@ import { ISDEV_MANHOURS } from 'src/common/Entities/webform/table/ISDEV_MANHOURS
 import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVESTMENT.entity';
 import { ISFORM2_REQUEST } from 'src/common/Entities/webform/table/ISFORM2_REQUEST.entity';
 import { ORGANIZATIONS } from 'src/common/Entities/webform/views/ORGANIZATIONS.entity';
+import { ISSPEC_REQUEST } from 'src/common/Entities/webform/table/ISSPEC_REQUEST.entity';
+import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
+import { ISUAT_TESTER } from 'src/common/Entities/webform/table/ISUAT_TESTER.entity';
+import { ISRLS_REQUEST } from 'src/common/Entities/webform/table/ISRLS_REQUEST.entity';
+import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
 
 @Module({
     imports: [
@@ -39,6 +45,11 @@ import { ORGANIZATIONS } from 'src/common/Entities/webform/views/ORGANIZATIONS.e
                 LABORCOST,
                 ISFORM2_REQUEST,
                 ORGANIZATIONS,
+                ISSPEC_REQUEST,
+                ISUAT_REQUEST,
+                ISUAT_TESTER,
+                ISRLS_REQUEST,
+                IS_FILE,
             ],
             'mitsuConnection',
         ),
@@ -48,6 +59,6 @@ import { ORGANIZATIONS } from 'src/common/Entities/webform/views/ORGANIZATIONS.e
         UsersModule,
     ],
     controllers: [IsDevController],
-    providers: [IsDevService, IsDevReportService, IsDevFormRepository],
+    providers: [IsDevService, IsDevReportService, IsDevGatesService, IsDevFormRepository],
 })
 export class IsDevModule {}

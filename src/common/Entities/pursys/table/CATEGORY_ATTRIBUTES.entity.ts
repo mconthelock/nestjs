@@ -44,7 +44,6 @@ export class CategoryAttribute {
 
     @Column({
         name: 'IS_REQUIRED',
-        type: 'tinyint',
         width: 1,
         default: 0,
         transformer: {

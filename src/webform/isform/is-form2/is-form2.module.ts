@@ -5,6 +5,8 @@ import { IsForm2Controller } from './is-form2.controller';
 import { IsForm2Repository } from './is-form2.repository';
 
 import { ISFORM2_REQUEST } from 'src/common/Entities/webform/table/ISFORM2_REQUEST.entity';
+import { ISFORM2_PREDRAFT } from 'src/common/Entities/webform/table/ISFORM2_PREDRAFT.entity';
+import { ISFORM2_MEETING } from 'src/common/Entities/webform/table/ISFORM2_MEETING.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
@@ -21,6 +23,8 @@ import { IsForm3Module } from '../is-form3/is-form3.module';
         TypeOrmModule.forFeature(
             [
                 ISFORM2_REQUEST,
+                ISFORM2_PREDRAFT,
+                ISFORM2_MEETING,
                 ISDEV_REQUEST,
                 ISDEV_DEVELOPER,
                 FORMMST,

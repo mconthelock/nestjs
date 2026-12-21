@@ -6,8 +6,17 @@ import { ISFORM2_REQUEST } from 'src/common/Entities/webform/table/ISFORM2_REQUE
 import { ISFORM2_PREDRAFT } from 'src/common/Entities/webform/table/ISFORM2_PREDRAFT.entity';
 import { ISFORM2_MEETING } from 'src/common/Entities/webform/table/ISFORM2_MEETING.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
+import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
+import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
+import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
+import { User } from 'src/common/Entities/amec/views/user.entity';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import {
+    FormCompositeKey,
+    fetchByFormKeys,
+    fetchUsersByEmpNos,
+} from '../isform-batch.helper';
 
 export interface RefForm1Key {
     REF_NFRMNO: number;
@@ -90,5 +99,21 @@ export class IsForm2Repository extends BaseRepository {
     async saveMeeting(data: Partial<ISFORM2_MEETING>) {
         const repo = this.getRepository(ISFORM2_MEETING);
         return repo.save(repo.create(data));
+    }
+
+    async findFlowsByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(FLOW), keys);
+    }
+
+    async findDevelopersByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISDEV_DEVELOPER), keys, { DEV_SEQ: 'ASC' });
+    }
+
+    async findFilesByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(IS_FILE), keys);
+    }
+
+    async findUsersByEmpNos(empNos: Array<string | null | undefined>) {
+        return fetchUsersByEmpNos(this.getRepository(User), empNos);
     }
 }

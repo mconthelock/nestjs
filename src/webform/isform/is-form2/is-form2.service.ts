@@ -19,6 +19,7 @@ import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-
 import { FormDto } from 'src/webform/form/dto/form.dto';
 
 import { IsForm3Service } from '../is-form3/is-form3.service';
+import { groupByFormKey, lookupUser, makeFormKey } from '../isform-batch.helper';
 import { IsForm2Repository } from './is-form2.repository';
 import { AutoCreateIsForm2Dto } from './dto/auto-create-is-form2.dto';
 import { SearchIsForm2Dto } from './dto/search-is-form2.dto';
@@ -88,30 +89,75 @@ export class IsForm2Service {
             .createQueryBuilder('f2')
             .leftJoinAndSelect('f2.form', 'form')
             .leftJoinAndSelect('form.formmst', 'formmst')
-            .leftJoinAndSelect('form.flow', 'flow')
             .leftJoinAndSelect('f2.form1', 'form1')
             .leftJoinAndSelect('form1.form', 'form1Form')
             .leftJoinAndSelect('form1Form.formmst', 'form1Formmst')
-            .leftJoinAndSelect('form1.developers', 'developers')
-            .leftJoinAndSelect('developers.info', 'devInfo')
-            .leftJoinAndSelect('f2.userSignerInfo', 'userSignerInfo')
-            .leftJoinAndSelect('f2.isSignerInfo', 'isSignerInfo')
             .orderBy('f2.NRUNNO', 'DESC');
+
+        if (q && typeof (q as any).flow === 'object') {
+            qb.leftJoin('form.flow', 'flow');
+        }
+        if (q && typeof (q as any).developers === 'object') {
+            qb.leftJoin('form1.developers', 'developers');
+        }
 
         await applyDynamicFilters(qb, q, 'f2');
         const rows = await qb.getMany();
+        if (rows.length === 0) return rows;
 
-        // Attach IS_FILE records for each FORM-2
+        const form2Keys = rows.map((r) => ({
+            NFRMNO: r.NFRMNO,
+            VORGNO: r.VORGNO,
+            CYEAR: r.CYEAR,
+            CYEAR2: r.CYEAR2,
+            NRUNNO: r.NRUNNO,
+        }));
+
+        const form1Keys = rows
+            .filter((r) => r.form1)
+            .map((r) => ({
+                NFRMNO: r.form1.NFRMNO,
+                VORGNO: r.form1.VORGNO,
+                CYEAR: r.form1.CYEAR,
+                CYEAR2: r.form1.CYEAR2,
+                NRUNNO: r.form1.NRUNNO,
+            }));
+
+        const [flows, developers, files] = await Promise.all([
+            this.repo.findFlowsByFormKeys(form2Keys),
+            this.repo.findDevelopersByFormKeys(form1Keys),
+            this.repo.findFilesByFormKeys(form2Keys),
+        ]);
+
+        const empNos: Array<string | null | undefined> = [];
+        for (const r of rows) {
+            empNos.push(r.USER_SIGN_EMPNO, r.IS_SIGN_EMPNO);
+        }
+        for (const d of developers) {
+            empNos.push(d.DEV_PIC);
+        }
+        const userMap = await this.repo.findUsersByEmpNos(empNos);
+
+        const flowsByKey = groupByFormKey(flows);
+        const filesByKey = groupByFormKey(files);
+        const devsByForm1Key = groupByFormKey(developers);
+
+        for (const dev of developers as any[]) {
+            dev.info = lookupUser(userMap, dev.DEV_PIC);
+        }
+
         for (const row of rows as any[]) {
-            row.files = await this.fileRepo.find({
-                where: {
-                    NFRMNO: row.NFRMNO,
-                    VORGNO: row.VORGNO,
-                    CYEAR: row.CYEAR,
-                    CYEAR2: row.CYEAR2,
-                    NRUNNO: row.NRUNNO,
-                },
-            });
+            const f2Key = makeFormKey(row);
+            if (row.form) {
+                row.form.flow = flowsByKey.get(f2Key) ?? [];
+            }
+            if (row.form1) {
+                const f1Key = makeFormKey(row.form1);
+                row.form1.developers = devsByForm1Key.get(f1Key) ?? [];
+            }
+            row.userSignerInfo = lookupUser(userMap, row.USER_SIGN_EMPNO);
+            row.isSignerInfo = lookupUser(userMap, row.IS_SIGN_EMPNO);
+            row.files = filesByKey.get(f2Key) ?? [];
         }
 
         return rows;
@@ -605,8 +651,36 @@ export class IsForm2Service {
 
     async listMeetings(dto: ListMeetingIsForm2Dto) {
         const refKey = this.resolveRefForm1Key(dto);
-        const items = await this.repo.listMeetings(refKey);
-        return { status: true, data: items };
+        const form1Key: FormDto = {
+            NFRMNO: refKey.REF_NFRMNO,
+            VORGNO: refKey.REF_VORGNO,
+            CYEAR: refKey.REF_CYEAR,
+            CYEAR2: refKey.REF_CYEAR2,
+            NRUNNO: refKey.REF_NRUNNO,
+        };
+        const [items, files] = await Promise.all([
+            this.repo.listMeetings(refKey),
+            this.repo.findFilesByFormKeys([form1Key]),
+        ]);
+
+        const enriched = items.map((item) => {
+            const matchedFile = item.FILE_NAME
+                ? files.find(
+                      (f) =>
+                          f.FILE_ONAME === item.FILE_NAME ||
+                          f.FILE_FNAME === item.FILE_NAME,
+                  )
+                : undefined;
+            return {
+                ...item,
+                FILE_ID: matchedFile?.FILE_ID ?? null,
+                FILE_FNAME: matchedFile?.FILE_FNAME ?? null,
+                FILE_ONAME: matchedFile?.FILE_ONAME ?? item.FILE_NAME ?? null,
+                FILE_PATH: matchedFile?.FILE_PATH ?? null,
+            };
+        });
+
+        return { status: true, data: enriched };
     }
 
     async addMeeting(dto: AddMeetingIsForm2Dto, files?: Express.Multer.File[]) {
@@ -619,6 +693,23 @@ export class IsForm2Service {
             throw new BadRequestException('Invalid MEETING_DATE');
         }
 
+        const actor = dto.CREATED_BY ? String(dto.CREATED_BY).trim() : null;
+        if (files && files.length > 0) {
+            await this.fileService.insertFiles(
+                {
+                    NFRMNO: refKey.REF_NFRMNO,
+                    VORGNO: refKey.REF_VORGNO,
+                    CYEAR: refKey.REF_CYEAR,
+                    CYEAR2: refKey.REF_CYEAR2,
+                    NRUNNO: refKey.REF_NRUNNO,
+                    FORM_TYPE: 'IS',
+                    FILE_CODE: 'MOM',
+                    CREATEBY: actor || '',
+                },
+                files,
+            );
+        }
+
         const saved = await this.repo.saveMeeting({
             ...refKey,
             MEETING_SEQ: nextSeq,
@@ -627,7 +718,7 @@ export class IsForm2Service {
             ATTENDEES: dto.ATTENDEES ? String(dto.ATTENDEES).trim() : null,
             SUMMARY: String(dto.SUMMARY || '').trim(),
             FILE_NAME: uploadedName || (dto.FILE_NAME ? String(dto.FILE_NAME).trim() : null),
-            CREATED_BY: dto.CREATED_BY ? String(dto.CREATED_BY).trim() : null,
+            CREATED_BY: actor,
             CREATED_AT: new Date(),
         });
 

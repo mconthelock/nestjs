@@ -60,7 +60,7 @@ export class Quotation {
     @Column({ name: 'DOCUMENT_URL', type: 'varchar', length: 500, nullable: true })
     DOCUMENT_URL: string | null;
 
-    @Column({ name: 'REMARKS', type: 'longtext', nullable: true })
+    @Column({ name: 'REMARKS', nullable: true })
     REMARKS: string | null;
 
     @CreateDateColumn({ name: 'CREATED_AT', type: 'timestamp' })

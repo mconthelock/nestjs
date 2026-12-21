@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { MFGVTR_DETAIL } from 'src/common/Entities/webform/table/MFGVTR_DETAIL.entity';
 import { MFGVTR_FORM } from 'src/common/Entities/webform/table/MFGVTR_FORM.entity';
-import { Products } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+import { Product } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource, In } from 'typeorm';
 
@@ -46,10 +46,10 @@ export class MfgVtrRepository extends BaseRepository {
                 ),
             ),
         ];
-        const products = await this.purConnection.getRepository(Products).find({
-            where: { SPRODID: In(productIds) },
+        const products = await this.purConnection.getRepository(Product).find({
+            where: { SKU: In(productIds) },
         });
-        const productMap = new Map(products.map((product) => [product.SPRODID, product]));
+        const productMap = new Map(products.map((product) => [product.SKU, product]));
 
         return forms.map((form) => ({
             ...form,
@@ -85,10 +85,10 @@ export class MfgVtrRepository extends BaseRepository {
         const productIds = [
             ...new Set(form.DETAILS.map((detail) => detail.PRODUCT_ID).filter(Boolean)),
         ];
-        const products = await this.purConnection.getRepository(Products).find({
-            where: { SPRODID: In(productIds) },
+        const products = await this.purConnection.getRepository(Product).find({
+            where: { SKU: In(productIds) },
         });
-        const productMap = new Map(products.map((product) => [product.SPRODID, product]));
+        const productMap = new Map(products.map((product) => [product.SKU, product]));
 
         return {
             ...form,

@@ -7,11 +7,13 @@ import { Request } from 'express';
 
 import { IsDevService } from './is-dev.service';
 import { IsDevReportService } from './is-dev-report.service';
+import { IsDevGatesService } from './is-dev-gates.service';
 import { CreateDeveloperDto } from './dto/create-developer.dto';
 import { UpdateDeveloperDto } from './dto/update-developer.dto';
 import { SearchIsDevDto } from './dto/search-is-dev.dto';
 import { CreateIsDevDto } from './dto/create-is-dev.dto';
 import { ReportIsDevDto } from './dto/report-is-dev.dto';
+import { CompletionGatesDto } from './dto/completion-gates.dto';
 
 @ApiTags('IS-DEV')
 @Controller('form/is/is-dev')
@@ -21,6 +23,7 @@ export class IsDevController {
     constructor(
         private readonly dev: IsDevService,
         private readonly reportService: IsDevReportService,
+        private readonly gatesService: IsDevGatesService,
     ) {}
 
     // ISDEV_REQUEST
@@ -118,5 +121,16 @@ export class IsDevController {
     })
     getReport(@Body() dto: ReportIsDevDto) {
         return this.reportService.getReport(dto);
+    }
+
+    // Developer Completion Gates (IS-SPEC, IS-UAT, IS-RLS)
+    @Post('completion-gates')
+    @ApiOperation({
+        summary: 'Get Developer Completion Gates (IS-SPEC, IS-UAT, IS-RLS)',
+        description:
+            'Evaluates per-developer and project-level completion gate status across IS-SPEC, IS-UAT (with requester/user testers), and IS-RLS for a FORM-1 project.',
+    })
+    getCompletionGates(@Body() dto: CompletionGatesDto) {
+        return this.gatesService.getCompletionGates(dto);
     }
 }

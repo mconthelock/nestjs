@@ -12,85 +12,6 @@ import {
 } from 'typeorm';
 import { Category } from './CATEGORIES.entity';
 
-/**
- * Legacy Products entity retained for VendingModule / MfgVtrModule compatibility.
- */
-@Entity({
-    schema: 'PURSYS',
-    name: 'PRODUCTS',
-})
-export class Products {
-    @PrimaryGeneratedColumn()
-    ID: number;
-
-    @Column()
-    SPRODCODE: string;
-
-    @Column()
-    SPRODID: string;
-
-    @Column()
-    SEPRODNAME: string;
-
-    @Column()
-    SEDESC: string;
-
-    @Column()
-    SEUNITCODE: string;
-
-    @Column()
-    STPRODNAME: string;
-
-    @Column()
-    STDESC: string;
-
-    @Column()
-    STUNITCODE: string;
-
-    @Column()
-    ACCCODE: string;
-
-    @Column()
-    HAZARDNO: string;
-
-    @Column()
-    HAZARDSTATUS: string;
-
-    @Column()
-    CATEGORY_ID: number;
-
-    @Column()
-    IS_ACTIVE: string;
-
-    @Column({
-        type: 'timestamp',
-        default: () => 'CURRENT_TIMESTAMP',
-    })
-    CREATED_AT: Date;
-
-    @Column()
-    CREATED_BY: string;
-
-    @Column({
-        type: 'timestamp',
-        onUpdate: 'CURRENT_TIMESTAMP',
-    })
-    UPDATE_AT: Date;
-
-    @Column()
-    UPDATE_BY: string;
-
-    @Column({ type: 'simple-json', nullable: true, default: {} })
-    EXTRA_ATTRIBUTES: Record<string, any>;
-
-    @Column()
-    IS_VENDING: string;
-
-    @ManyToOne(() => Category, { onDelete: 'SET NULL' })
-    @JoinColumn({ name: 'CATEGORY_ID' })
-    category: Category;
-}
-
 export enum ProductType {
     GOODS = 'GOODS',
     SERVICE = 'SERVICE',
@@ -132,7 +53,7 @@ export class Product {
     @Column({ name: 'NAME', type: 'varchar', length: 255 })
     NAME: string;
 
-    @Column({ name: 'DESCRIPTION', type: 'longtext', nullable: true })
+    @Column({ name: 'DESCRIPTION', nullable: true })
     DESCRIPTION: string | null;
 
     @Column({ name: 'UNIT_CODE', type: 'varchar', length: 20, default: 'Pce' })
@@ -193,6 +114,9 @@ export class Product {
 
     @Column({ name: 'EXTRA_ATTRIBUTES', type: 'json', nullable: true })
     EXTRA_ATTRIBUTES: ProductExtraAttributes | null;
+
+    @Column({ name: 'IS_VENDING', type: 'varchar', length: 1, nullable: true })
+    IS_VENDING: string | null;
 
     @CreateDateColumn({ name: 'CREATED_AT', type: 'timestamp' })
     CREATED_AT: Date;

@@ -6,7 +6,7 @@ import { FormModule } from 'src/webform/form/form.module';
 import { StocksModule } from 'src/pursys/stocks/stocks.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { VENDING_USER } from 'src/common/Entities/skid/table/VENDING_USER.entity';
-import { Products } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+import { Product } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
 import { StockBalances } from 'src/common/Entities/pursys/table/STOCK_BALANCES.entity';
 import { TOOL_IMPORT_HISTORY } from 'src/common/Entities/skid/table/TOOL_IMPORT_HISTORY.entity';
 import { TOOL_WITHDRAWAL } from 'src/common/Entities/skid/table/TOOL_WITHDRAWAL.entity';
@@ -25,7 +25,7 @@ import { INV_YEARLY_ASSIGN } from '../../common/Entities/skid/table/INV_YEARLY_A
     imports: [
         TypeOrmModule.forFeature([
         VENDING_USER,
-        Products,
+        Product,
         StockBalances,
         TOOL_IMPORT_HISTORY,
         TOOL_WITHDRAWAL,

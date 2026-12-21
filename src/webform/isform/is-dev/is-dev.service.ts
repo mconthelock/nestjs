@@ -11,6 +11,7 @@ import { UsersService } from 'src/amec/users/users.service';
 
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
+import { groupByFormKey, lookupUser, makeFormKey } from '../isform-batch.helper';
 import { IsDevFormRepository } from './is-dev.repositoty';
 
 import { FormDto } from 'src/webform/form/dto/form.dto';
@@ -42,16 +43,65 @@ export class IsDevService {
             .leftJoinAndSelect('req.objective', 'objective')
             .leftJoinAndSelect('req.status', 'status')
             .leftJoinAndSelect('req.form', 'form')
-            .leftJoinAndSelect('req.files', 'files')
-            .leftJoinAndSelect('req.developers', 'developers')
-            .leftJoinAndSelect('developers.info', 'info')
-            .leftJoinAndSelect('req.benefits', 'benefits')
-            .leftJoinAndSelect('req.manhours', 'manhours')
-            .leftJoinAndSelect('req.investments', 'investments')
-            .leftJoinAndSelect('form.formmst', 'formmst')
-            .leftJoinAndSelect('form.flow', 'flow');
+            .leftJoinAndSelect('form.formmst', 'formmst');
+
+        if (q && typeof (q as any).files === 'object') qb.leftJoin('req.files', 'files');
+        if (q && typeof (q as any).developers === 'object') {
+            qb.leftJoin('req.developers', 'developers');
+        }
+        if (q && typeof (q as any).benefits === 'object') qb.leftJoin('req.benefits', 'benefits');
+        if (q && typeof (q as any).manhours === 'object') qb.leftJoin('req.manhours', 'manhours');
+        if (q && typeof (q as any).investments === 'object') {
+            qb.leftJoin('req.investments', 'investments');
+        }
+        if (q && typeof (q as any).flow === 'object') qb.leftJoin('form.flow', 'flow');
+
         await applyDynamicFilters(qb, q, 'req');
-        return await qb.getMany();
+        const rows = await qb.getMany();
+        if (rows.length === 0) return rows;
+
+        const formKeys = rows.map((r) => ({
+            NFRMNO: r.NFRMNO,
+            VORGNO: r.VORGNO,
+            CYEAR: r.CYEAR,
+            CYEAR2: r.CYEAR2,
+            NRUNNO: r.NRUNNO,
+        }));
+
+        const [files, developers, benefits, manhours, investments, flows] = await Promise.all([
+            this.repo.findFilesByFormKeys(formKeys),
+            this.repo.findDevelopersByFormKeys(formKeys),
+            this.repo.findBenefitsByFormKeys(formKeys),
+            this.repo.findManhoursByFormKeys(formKeys),
+            this.repo.findInvestmentsByFormKeys(formKeys),
+            this.repo.findFlowsByFormKeys(formKeys),
+        ]);
+
+        const userMap = await this.repo.findUsersByEmpNos(developers.map((d) => d.DEV_PIC));
+        for (const dev of developers as any[]) {
+            dev.info = lookupUser(userMap, dev.DEV_PIC);
+        }
+
+        const filesByKey = groupByFormKey(files);
+        const devsByKey = groupByFormKey(developers);
+        const benefitsByKey = groupByFormKey(benefits);
+        const manhoursByKey = groupByFormKey(manhours);
+        const investmentsByKey = groupByFormKey(investments);
+        const flowsByKey = groupByFormKey(flows);
+
+        for (const row of rows as any[]) {
+            const key = makeFormKey(row);
+            row.files = filesByKey.get(key) ?? [];
+            row.developers = devsByKey.get(key) ?? [];
+            row.benefits = benefitsByKey.get(key) ?? [];
+            row.manhours = manhoursByKey.get(key) ?? [];
+            row.investments = investmentsByKey.get(key) ?? [];
+            if (row.form) {
+                row.form.flow = flowsByKey.get(key) ?? [];
+            }
+        }
+
+        return rows;
     }
 
     async create(ip: string, dto: CreateIsDevDto, files?: Express.Multer.File[]) {

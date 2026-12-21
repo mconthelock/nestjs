@@ -76,7 +76,6 @@ export class ProductPrice {
 
     @Column({
         name: 'IS_ACTIVE',
-        type: 'tinyint',
         width: 1,
         default: 1,
         transformer: boolIntTransformer,
@@ -85,7 +84,6 @@ export class ProductPrice {
 
     @Column({
         name: 'IS_PREFERRED_VENDOR',
-        type: 'tinyint',
         width: 1,
         default: 0,
         transformer: boolIntTransformer,

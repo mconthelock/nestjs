@@ -4,7 +4,7 @@ import { AddToolsVendingDto } from './dto/addtools-vending.dto';
 import { CreateImportDto } from './dto/import-vending.dto';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Products } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+import { Product } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
 import { StockBalances } from 'src/common/Entities/pursys/table/STOCK_BALANCES.entity';
 import { TOOL_IMPORT_HISTORY } from 'src/common/Entities/skid/table/TOOL_IMPORT_HISTORY.entity';
 import { TOOL_WITHDRAWAL } from 'src/common/Entities/skid/table/TOOL_WITHDRAWAL.entity';
@@ -22,7 +22,7 @@ export class VendingRepository extends BaseRepository {
     }
 
     async getProduct() {
-        return this.pur.getRepository(Products).find({
+        return this.pur.getRepository(Product).find({
             relations: {
                 category: true,
             },
@@ -30,7 +30,7 @@ export class VendingRepository extends BaseRepository {
                 category: {
                     PARENT_ID: In([6, 7]),
                 },
-                IS_VENDING: Or(IsNull(), Equal(0)),
+                IS_VENDING: Or(IsNull(), Equal('0')),
             },
         });
     }
@@ -42,7 +42,7 @@ export class VendingRepository extends BaseRepository {
             const results = [];
 
             for (const item of items) {
-                const result = await manager.update(Products, { ID: item.ID }, { IS_VENDING: '1' });
+                const result = await manager.update(Product, { ID: item.ID }, { IS_VENDING: '1' });
 
                 results.push(result);
             }
@@ -53,14 +53,14 @@ export class VendingRepository extends BaseRepository {
 
     async getTools() {
         return this.pur
-            .getRepository(Products)
+            .getRepository(Product)
             .createQueryBuilder('product')
             .leftJoinAndSelect('product.category', 'category')
             .leftJoinAndMapMany(
                 'product.stockBalances',
                 StockBalances,
                 'stockBalance',
-                'stockBalance.PRODUCT_ID = product.SPRODID AND stockBalance.STORAGENO = :storageNo',
+                'stockBalance.PRODUCT_ID = product.SKU AND stockBalance.STORAGENO = :storageNo',
                 { storageNo: 21 },
             )
             .where('product.IS_VENDING = :isVending', { isVending: '1' })
@@ -84,7 +84,7 @@ export class VendingRepository extends BaseRepository {
                 u.STNAME,
                 NVL(tw.RECORD_DATE,a.REQUEST_DATE) AS RECORD_DATE,
                 NVL(tw.PRODUCT_ID,a.PRODUCT_ID) AS PRODUCT_ID,
-                p.SEPRODNAME,
+                p.NAME AS SEPRODNAME,
                 a.QTY,
                 tw.QUANTITY,
                 tw.UNIT_PRICE
@@ -106,7 +106,7 @@ export class VendingRepository extends BaseRepository {
                 ON TRUNC(a.REQUEST_DATE) = TRUNC(tw.RECORD_DATE)
                 AND a.PRODUCT_ID = tw.PRODUCT_ID
             LEFT JOIN AMEC.AMECUSERALL u ON u.SEMPNO = NVL(tw.EMPLOYEE_CODE, a.EMPNO)
-            LEFT JOIN PURSYS.PRODUCTS p ON p.SPRODID = tw.PRODUCT_ID OR p.SPRODID = a.PRODUCT_ID
+            LEFT JOIN PURSYS.PRODUCTS p ON p.SKU = tw.PRODUCT_ID OR p.SKU = a.PRODUCT_ID
         `);
     }
 

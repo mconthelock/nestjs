@@ -5,7 +5,14 @@ import { BaseRepository } from 'src/common/repositories/base-repository';
 import { ISFORM3_REQUEST } from 'src/common/Entities/webform/table/ISFORM3_REQUEST.entity';
 import { ISFORM3_SCHEDULE } from 'src/common/Entities/webform/table/ISFORM3_SCHEDULE.entity';
 import { ISFORM3_PREDRAFT } from 'src/common/Entities/webform/table/ISFORM3_PREDRAFT.entity';
+import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
+import { User } from 'src/common/Entities/amec/views/user.entity';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import {
+    FormCompositeKey,
+    fetchByFormKeys,
+    fetchUsersByEmpNos,
+} from '../isform-batch.helper';
 
 export interface IsForm3PreDraftKey {
     REF_NFRMNO: number;
@@ -98,5 +105,17 @@ export class IsForm3Repository extends BaseRepository {
         if (!items.length) return [];
         const repo = this.getRepository(ISFORM3_PREDRAFT);
         return repo.save(items.map((item) => repo.create(item)));
+    }
+
+    async findFlowsByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(FLOW), keys);
+    }
+
+    async findSchedulesByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISFORM3_SCHEDULE), keys, { SEQ_NO: 'ASC' });
+    }
+
+    async findUsersByEmpNos(empNos: Array<string | null | undefined>) {
+        return fetchUsersByEmpNos(this.getRepository(User), empNos);
     }
 }

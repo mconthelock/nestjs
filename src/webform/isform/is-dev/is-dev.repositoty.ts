@@ -16,9 +16,18 @@ import { ISDEV_CATEGORY } from 'src/common/Entities/webform/table/ISDEV_CATEGORY
 
 //Requester Section
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
+import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISDEV_BENEFIT } from 'src/common/Entities/webform/table/ISDEV_BENEFIT.entity';
 import { ISDEV_MANHOURS } from 'src/common/Entities/webform/table/ISDEV_MANHOURS.entity';
 import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVESTMENT.entity';
+import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
+import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
+import { User } from 'src/common/Entities/amec/views/user.entity';
+import {
+    FormCompositeKey,
+    fetchByFormKeys,
+    fetchUsersByEmpNos,
+} from '../isform-batch.helper';
 
 @Injectable()
 export class IsDevFormRepository extends BaseRepository {
@@ -69,5 +78,33 @@ export class IsDevFormRepository extends BaseRepository {
 
     async listCategory() {
         return this.getRepository(ISDEV_CATEGORY).find();
+    }
+
+    async findFilesByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(IS_FILE), keys);
+    }
+
+    async findDevelopersByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISDEV_DEVELOPER), keys, { DEV_SEQ: 'ASC' });
+    }
+
+    async findBenefitsByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISDEV_BENEFIT), keys);
+    }
+
+    async findManhoursByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISDEV_MANHOURS), keys);
+    }
+
+    async findInvestmentsByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISDEV_INVESTMENT), keys);
+    }
+
+    async findFlowsByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(FLOW), keys);
+    }
+
+    async findUsersByEmpNos(empNos: Array<string | null | undefined>) {
+        return fetchUsersByEmpNos(this.getRepository(User), empNos);
     }
 }

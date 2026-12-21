@@ -6,6 +6,7 @@ import { IsForm3Repository } from './is-form3.repository';
 
 import { ISFORM3_REQUEST } from 'src/common/Entities/webform/table/ISFORM3_REQUEST.entity';
 import { ISFORM3_SCHEDULE } from 'src/common/Entities/webform/table/ISFORM3_SCHEDULE.entity';
+import { ISFORM3_PREDRAFT } from 'src/common/Entities/webform/table/ISFORM3_PREDRAFT.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
@@ -20,6 +21,7 @@ import { FormLinkModule } from 'src/webform/form-link/form-link.module';
             [
                 ISFORM3_REQUEST,
                 ISFORM3_SCHEDULE,
+                ISFORM3_PREDRAFT,
                 ISDEV_REQUEST,
                 ISDEV_DEVELOPER,
                 FORMMST,

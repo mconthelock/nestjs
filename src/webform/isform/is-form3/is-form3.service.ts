@@ -17,6 +17,7 @@ import { DoactionFlowService } from 'src/webform/flow/doaction.service';
 import { FormLinkService } from 'src/webform/form-link/form-link.service';
 import { FormDto } from 'src/webform/form/dto/form.dto';
 
+import { groupByFormKey, lookupUser, makeFormKey } from '../isform-batch.helper';
 import { IsForm3Repository } from './is-form3.repository';
 import { AutoCreateIsForm3Dto } from './dto/auto-create-is-form3.dto';
 import { SearchIsForm3Dto } from './dto/search-is-form3.dto';
@@ -106,20 +107,57 @@ export class IsForm3Service {
             .createQueryBuilder('f3')
             .leftJoinAndSelect('f3.form', 'form')
             .leftJoinAndSelect('form.formmst', 'formmst')
-            .leftJoinAndSelect('form.flow', 'flow')
             .leftJoinAndSelect('f3.form1', 'form1')
             .leftJoinAndSelect('form1.form', 'form1Form')
             .leftJoinAndSelect('form1Form.formmst', 'form1Formmst')
             .leftJoinAndSelect('f3.developerAssign', 'developerAssign')
-            .leftJoinAndSelect('f3.developerInfo', 'developerInfo')
-            .leftJoinAndSelect('f3.approverInfo', 'approverInfo')
-            .leftJoinAndSelect('f3.schedules', 'schedules')
             .orderBy('f3.REF_DEV_SEQ', 'ASC')
-            .addOrderBy('f3.NRUNNO', 'ASC')
-            .addOrderBy('schedules.SEQ_NO', 'ASC');
+            .addOrderBy('f3.NRUNNO', 'ASC');
+
+        if (q && typeof (q as any).flow === 'object') {
+            qb.leftJoin('form.flow', 'flow');
+        }
+        if (q && typeof (q as any).schedules === 'object') {
+            qb.leftJoin('f3.schedules', 'schedules');
+        }
 
         await applyDynamicFilters(qb, q, 'f3');
-        return await qb.getMany();
+        const rows = await qb.getMany();
+        if (rows.length === 0) return rows;
+
+        const form3Keys = rows.map((r) => ({
+            NFRMNO: r.NFRMNO,
+            VORGNO: r.VORGNO,
+            CYEAR: r.CYEAR,
+            CYEAR2: r.CYEAR2,
+            NRUNNO: r.NRUNNO,
+        }));
+
+        const empNos: Array<string | null | undefined> = [];
+        for (const r of rows) {
+            empNos.push(r.DEV_PIC, r.APPROVER_EMPNO);
+        }
+
+        const [flows, schedules, userMap] = await Promise.all([
+            this.repo.findFlowsByFormKeys(form3Keys),
+            this.repo.findSchedulesByFormKeys(form3Keys),
+            this.repo.findUsersByEmpNos(empNos),
+        ]);
+
+        const flowsByKey = groupByFormKey(flows);
+        const schedulesByKey = groupByFormKey(schedules);
+
+        for (const row of rows as any[]) {
+            const key = makeFormKey(row);
+            if (row.form) {
+                row.form.flow = flowsByKey.get(key) ?? [];
+            }
+            row.schedules = schedulesByKey.get(key) ?? [];
+            row.developerInfo = lookupUser(userMap, row.DEV_PIC);
+            row.approverInfo = lookupUser(userMap, row.APPROVER_EMPNO);
+        }
+
+        return rows;
     }
 
     async findByForm1(q: {

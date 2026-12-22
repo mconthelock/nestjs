@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { applyDynamicFilters } from 'src/common/helpers/query.helper';
@@ -19,6 +19,9 @@ import { CreateDeveloperDto } from './dto/create-developer.dto';
 import { UpdateDeveloperDto } from './dto/update-developer.dto';
 import { SearchIsDevDto } from './dto/search-is-dev.dto';
 import { CreateIsDevDto } from './dto/create-is-dev.dto';
+import { CancelIsDevDto } from './dto/cancel-is-dev.dto';
+import { PostponeIsDevDto } from './dto/postpone-is-dev.dto';
+import { UpdatePlanYearDto } from './dto/update-plan-year.dto';
 
 @Injectable()
 export class IsDevService {
@@ -34,6 +37,158 @@ export class IsDevService {
         private readonly flowService: FlowService,
         private readonly usersService: UsersService,
     ) {}
+
+    async cancel(ip: string, dto: CancelIsDevDto) {
+        const reason = String(dto.CANCEL_REASON ?? '').trim();
+        if (!reason) {
+            throw new BadRequestException('Cancellation reason is required');
+        }
+
+        const formKey = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+
+        const cancelled = await this.repo.cancelForm(
+            formKey,
+            String(dto.CANCEL_BY ?? '').trim(),
+            ip,
+            reason,
+        );
+
+        if (!cancelled) {
+            throw new NotFoundException('IS-DEV request not found');
+        }
+
+        const updated = await this.search(formKey);
+        return {
+            status: true,
+            message: 'Project cancelled successfully',
+            data: updated[0] ?? null,
+        };
+    }
+
+    async postpone(ip: string, dto: PostponeIsDevDto) {
+        const reason = String(dto.POSTPONE_REASON ?? '').trim();
+        if (!reason) {
+            throw new BadRequestException('Postpone reason is required');
+        }
+
+        const formKey = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+        const postponeBy = String(dto.POSTPONE_BY ?? '').trim();
+
+        const existingList = await this.search(formKey);
+        const existing: any = existingList[0];
+        if (!existing) {
+            throw new NotFoundException('IS-DEV request not found');
+        }
+
+        const postponed = await this.repo.postponeForm(formKey, postponeBy, ip, reason);
+        if (!postponed) {
+            throw new NotFoundException('IS-DEV request not found');
+        }
+
+        const baseYear =
+            Number(existing.PLANYEAR) || Number(existing.CYEAR2) || new Date().getFullYear();
+        const nextPlanYear = baseYear + 1;
+        const reqBy = String(existing.REQ_PIC || existing.form?.VREQNO || postponeBy).trim();
+        const inputBy = String(postponeBy || existing.form?.VINPUTER || reqBy).trim();
+
+        const createdForm = await this.formcreateservice.create(
+            {
+                NFRMNO: existing.NFRMNO,
+                VORGNO: existing.VORGNO,
+                CYEAR: existing.CYEAR,
+                REQBY: reqBy,
+                INPUTBY: inputBy,
+                REMARK: `Postponed from ${existing.CYEAR2}-${String(existing.NRUNNO).padStart(6, '0')}: ${reason}`,
+            },
+            ip,
+        );
+        if (!createdForm?.status) {
+            throw new Error(createdForm?.message?.message || 'Failed to create next-year workplan');
+        }
+
+        const nextFormKey: FormDto = {
+            NFRMNO: createdForm.data.NFRMNO,
+            VORGNO: createdForm.data.VORGNO,
+            CYEAR: createdForm.data.CYEAR,
+            CYEAR2: createdForm.data.CYEAR2,
+            NRUNNO: createdForm.data.NRUNNO,
+        };
+
+        await this.repo.create({
+            ...nextFormKey,
+            OBJECTIVE: existing.OBJECTIVE,
+            OBJECTIVE_OTHER: existing.OBJECTIVE_OTHER,
+            CATEGORY: existing.CATEGORY,
+            JOBTYPE: existing.JOBTYPE,
+            STATUS: 1,
+            PLANYEAR: nextPlanYear,
+            SYSTEMNAME: existing.SYSTEMNAME,
+            TITLE: existing.TITLE,
+            REQ_ORG: existing.REQ_ORG,
+            REQ_PIC: existing.REQ_PIC,
+            REQ_DATE: new Date(),
+            PURPOSE: existing.PURPOSE,
+            CURRENT_WORKFLOW: existing.CURRENT_WORKFLOW,
+            EXPECTED_WORKFLOW: existing.EXPECTED_WORKFLOW,
+            IS_ITGC: existing.IS_ITGC,
+            AS400: existing.AS400,
+            WINDOWS: existing.WINDOWS,
+        } as any);
+
+        if (Array.isArray(existing.benefits)) {
+            for (const bf of existing.benefits) {
+                const { NFRMNO, VORGNO, CYEAR, CYEAR2, NRUNNO, ...rest } = bf;
+                await this.repo.createBenefit({ ...rest, ...nextFormKey });
+            }
+        }
+
+        if (Array.isArray(existing.manhours)) {
+            for (const mh of existing.manhours) {
+                const { NFRMNO, VORGNO, CYEAR, CYEAR2, NRUNNO, ...rest } = mh;
+                await this.repo.createManhours({ ...rest, ...nextFormKey });
+            }
+        }
+
+        if (Array.isArray(existing.investments)) {
+            for (const inv of existing.investments) {
+                const { NFRMNO, VORGNO, CYEAR, CYEAR2, NRUNNO, ...rest } = inv;
+                await this.repo.createInvest({ ...rest, ...nextFormKey });
+            }
+        }
+
+        if (Number(existing.CATEGORY) === 4) {
+            await this.repo.autoApproveForm(
+                nextFormKey,
+                inputBy,
+                ip,
+                'Auto-approved (Category 4)',
+            );
+        }
+
+        const [updatedCurrent, createdNext] = await Promise.all([
+            this.search(formKey),
+            this.search(nextFormKey),
+        ]);
+
+        return {
+            status: true,
+            message: 'Project postponed and next-year workplan created successfully',
+            data: updatedCurrent[0] ?? null,
+            nextWorkplan: createdNext[0] ?? nextFormKey,
+        };
+    }
 
     async search(q: SearchIsDevDto) {
         const qb = this.req
@@ -182,6 +337,16 @@ export class IsDevService {
                 }
             }
 
+            // Category 4 (Dev internal / org mandate) skips approval flow unless saved as draft
+            if (Number(dto.CATEGORY) === 4 && String(dto.DRAFT ?? '') !== '1') {
+                await this.repo.autoApproveForm(
+                    form,
+                    INPUTBY || REQBY,
+                    ip,
+                    'Auto-approved (Category 4)',
+                );
+            }
+
             const result = await this.search({
                 NFRMNO: form.NFRMNO,
                 VORGNO: form.VORGNO,
@@ -300,6 +465,26 @@ export class IsDevService {
     }
 
     //ISDEV_DEVELOPER
+    async updatePlanYear(dto: UpdatePlanYearDto) {
+        const formKey: FormDto = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+        const planYear = Number(dto.PLANYEAR);
+        const result = await this.repo.updatePlanYear(formKey, planYear);
+        if (!result.affected) {
+            throw new NotFoundException('IS-DEV request not found');
+        }
+        return {
+            status: true,
+            message: 'Plan year updated successfully',
+            PLANYEAR: planYear,
+        };
+    }
+
     async createDev(dto: CreateDeveloperDto) {
         const newDev = this.developer.create(dto as unknown as ISDEV_DEVELOPER);
         await this.developer.save(newDev);

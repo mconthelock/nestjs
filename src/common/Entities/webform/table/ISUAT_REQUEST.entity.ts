@@ -1,6 +1,7 @@
 import { Column, Entity, JoinColumn, OneToMany, OneToOne, PrimaryColumn } from 'typeorm';
 import { FORM } from './FORM.entity';
 import { ISUAT_TESTER } from './ISUAT_TESTER.entity';
+import { ISUAT_CHECKSHEET } from './ISUAT_CHECKSHEET.entity';
 
 @Entity({ name: 'ISUAT_REQUEST', schema: 'WEBFORM', database: 'webform' })
 export class ISUAT_REQUEST {
@@ -97,4 +98,7 @@ export class ISUAT_REQUEST {
 
     @OneToMany(() => ISUAT_TESTER, (tester) => tester.uat)
     testers: ISUAT_TESTER[];
+
+    @OneToMany(() => ISUAT_CHECKSHEET, (item) => item.uat)
+    checksheets: ISUAT_CHECKSHEET[];
 }

@@ -10,8 +10,11 @@ import { IsDevReportService } from './is-dev-report.service';
 import { IsDevGatesService } from './is-dev-gates.service';
 import { CreateDeveloperDto } from './dto/create-developer.dto';
 import { UpdateDeveloperDto } from './dto/update-developer.dto';
+import { UpdatePlanYearDto } from './dto/update-plan-year.dto';
 import { SearchIsDevDto } from './dto/search-is-dev.dto';
 import { CreateIsDevDto } from './dto/create-is-dev.dto';
+import { CancelIsDevDto } from './dto/cancel-is-dev.dto';
+import { PostponeIsDevDto } from './dto/postpone-is-dev.dto';
 import { ReportIsDevDto } from './dto/report-is-dev.dto';
 import { CompletionGatesDto } from './dto/completion-gates.dto';
 
@@ -58,7 +61,37 @@ export class IsDevController {
         return this.dev.update(ip, dto, files);
     }
 
+    @Post('cancel')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    @ApiOperation({
+        summary: 'Cancel IS-DEV project (SA)',
+        description: 'Cancels an IS-DEV project with a mandatory cancellation reason.',
+    })
+    cancel(@Req() req: Request, @Body() dto: CancelIsDevDto) {
+        const ip = getClientIP(req);
+        return this.dev.cancel(ip, dto);
+    }
+
+    @Post('postpone')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    @ApiOperation({
+        summary: 'Postpone IS-DEV project (SA)',
+        description:
+            'Postpones an IS-DEV project with a mandatory reason and creates a next-year workplan.',
+    })
+    postpone(@Req() req: Request, @Body() dto: PostponeIsDevDto) {
+        const ip = getClientIP(req);
+        return this.dev.postpone(ip, dto);
+    }
+
     // ISDEV_DEVELOPER: Set Developer
+    @Post('plan-year/update')
+    async updatePlanYear(@Body() dto: UpdatePlanYearDto) {
+        return this.dev.updatePlanYear(dto);
+    }
+
     @Post('assignment/add')
     async addDeveloper(@Body() dto: CreateDeveloperDto) {
         return this.dev.createDev(dto);

@@ -13,6 +13,7 @@ import { LABORCOST } from 'src/common/Entities/webform/table/LABORCOST.entity';
 import { ISDEV_OBJECTIVE } from 'src/common/Entities/webform/table/ISDEV_OBJECTIVE.entity';
 import { IS_DEVICEMST } from 'src/common/Entities/webform/table/IS_DEVICEMST.entity';
 import { ISDEV_CATEGORY } from 'src/common/Entities/webform/table/ISDEV_CATEGORY.entity';
+import { ISDEV_STATUS } from 'src/common/Entities/webform/table/ISDEV_STATUS.entity';
 
 //Requester Section
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
@@ -22,7 +23,9 @@ import { ISDEV_MANHOURS } from 'src/common/Entities/webform/table/ISDEV_MANHOURS
 import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVESTMENT.entity';
 import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
+import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
 import { User } from 'src/common/Entities/amec/views/user.entity';
+import { now as formatNow } from 'src/common/utils/dayjs.utils';
 import {
     FormCompositeKey,
     fetchByFormKeys,
@@ -37,6 +40,10 @@ export class IsDevFormRepository extends BaseRepository {
 
     async create(dto: CreateIsDevDto) {
         return this.getRepository(ISDEV_REQUEST).save(dto);
+    }
+
+    async updatePlanYear(form: FormDto, planYear: number) {
+        return this.getRepository(ISDEV_REQUEST).update(form, { PLANYEAR: planYear });
     }
 
     async createBenefit(dto: CreateBenefitDto) {
@@ -106,5 +113,159 @@ export class IsDevFormRepository extends BaseRepository {
 
     async findUsersByEmpNos(empNos: Array<string | null | undefined>) {
         return fetchUsersByEmpNos(this.getRepository(User), empNos);
+    }
+
+    async autoApproveForm(
+        formKey: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        empno: string,
+        ip: string,
+        remark: string,
+    ) {
+        const apvDate = new Date();
+        const apvTime = formatNow('HH:mm:ss');
+
+        await this.getRepository(FLOW)
+            .createQueryBuilder()
+            .update(FLOW)
+            .set({
+                CAPVSTNO: '1',
+                CSTEPST: '5',
+                DAPVDATE: apvDate,
+                CAPVTIME: apvTime,
+                VREALAPV: empno,
+                VREMARK: remark,
+                VREMOTE: ip,
+            })
+            .where('NFRMNO = :NFRMNO', { NFRMNO: formKey.NFRMNO })
+            .andWhere('VORGNO = :VORGNO', { VORGNO: formKey.VORGNO })
+            .andWhere('CYEAR = :CYEAR', { CYEAR: formKey.CYEAR })
+            .andWhere('CYEAR2 = :CYEAR2', { CYEAR2: formKey.CYEAR2 })
+            .andWhere('NRUNNO = :NRUNNO', { NRUNNO: formKey.NRUNNO })
+            .andWhere('CAPVSTNO = :CAPVSTNO', { CAPVSTNO: '0' })
+            .execute();
+
+        await this.getRepository(FORM).update(formKey, {
+            CST: '2',
+        });
+    }
+
+    async cancelForm(
+        formKey: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        empno: string,
+        ip: string,
+        reason: string,
+    ) {
+        const reqRepo = this.getRepository(ISDEV_REQUEST);
+        const existing = await reqRepo.findOne({ where: formKey });
+        if (!existing) {
+            return null;
+        }
+
+        const statuses = await this.getRepository(ISDEV_STATUS).find();
+        const cancelStatus = statuses.find((st) =>
+            /cancel/i.test(`${st.STATUS_ACTION ?? ''} ${st.STATUS_DESC ?? ''}`),
+        );
+        if (cancelStatus) {
+            await reqRepo.update(formKey, { STATUS: cancelStatus.STATUS_ID });
+        }
+
+        const apvDate = new Date();
+        const apvTime = formatNow('HH:mm:ss');
+
+        await this.getRepository(FLOW)
+            .createQueryBuilder()
+            .update(FLOW)
+            .set({
+                CAPVSTNO: '2',
+                CSTEPST: '5',
+                DAPVDATE: apvDate,
+                CAPVTIME: apvTime,
+                VREALAPV: empno,
+                VREMARK: reason,
+                VREMOTE: ip,
+            })
+            .where('NFRMNO = :NFRMNO', { NFRMNO: formKey.NFRMNO })
+            .andWhere('VORGNO = :VORGNO', { VORGNO: formKey.VORGNO })
+            .andWhere('CYEAR = :CYEAR', { CYEAR: formKey.CYEAR })
+            .andWhere('CYEAR2 = :CYEAR2', { CYEAR2: formKey.CYEAR2 })
+            .andWhere('NRUNNO = :NRUNNO', { NRUNNO: formKey.NRUNNO })
+            .andWhere('CAPVSTNO = :CAPVSTNO', { CAPVSTNO: '0' })
+            .execute();
+
+        await this.getRepository(FORM).update(formKey, {
+            CST: '3',
+            VREMARK: reason,
+        });
+
+        return existing;
+    }
+
+    async postponeForm(
+        formKey: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        empno: string,
+        ip: string,
+        reason: string,
+    ) {
+        const reqRepo = this.getRepository(ISDEV_REQUEST);
+        const existing = await reqRepo.findOne({ where: formKey });
+        if (!existing) {
+            return null;
+        }
+
+        const statuses = await this.getRepository(ISDEV_STATUS).find();
+        const postponeStatus = statuses.find((st) =>
+            /postpone/i.test(`${st.STATUS_ACTION ?? ''} ${st.STATUS_DESC ?? ''}`),
+        );
+        if (postponeStatus) {
+            await reqRepo.update(formKey, { STATUS: postponeStatus.STATUS_ID });
+        }
+
+        const apvDate = new Date();
+        const apvTime = formatNow('HH:mm:ss');
+
+        await this.getRepository(FLOW)
+            .createQueryBuilder()
+            .update(FLOW)
+            .set({
+                CAPVSTNO: '2',
+                CSTEPST: '5',
+                DAPVDATE: apvDate,
+                CAPVTIME: apvTime,
+                VREALAPV: empno,
+                VREMARK: reason,
+                VREMOTE: ip,
+            })
+            .where('NFRMNO = :NFRMNO', { NFRMNO: formKey.NFRMNO })
+            .andWhere('VORGNO = :VORGNO', { VORGNO: formKey.VORGNO })
+            .andWhere('CYEAR = :CYEAR', { CYEAR: formKey.CYEAR })
+            .andWhere('CYEAR2 = :CYEAR2', { CYEAR2: formKey.CYEAR2 })
+            .andWhere('NRUNNO = :NRUNNO', { NRUNNO: formKey.NRUNNO })
+            .andWhere('CAPVSTNO = :CAPVSTNO', { CAPVSTNO: '0' })
+            .execute();
+
+        await this.getRepository(FORM).update(formKey, {
+            CST: '3',
+            VREMARK: reason,
+        });
+
+        return existing;
     }
 }

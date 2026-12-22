@@ -247,7 +247,7 @@ export class IsForm2Service {
                 REQBY: reqBy,
                 INPUTBY: inputBy,
                 REMARK: `Spec Confirmation for ${form1No || 'FORM-1'} (${form1.TITLE || ''})`.trim(),
-                DRAFT: '0',
+                DRAFT: '1',
             },
             ip,
         );
@@ -428,7 +428,7 @@ export class IsForm2Service {
 
         await this.repo.saveRequest({
             ...merged,
-            STATUS: isDraft ? 0 : 1,
+            STATUS: isDraft ? (existing.STATUS ?? 0) : 1,
             UPDATED_BY: actor,
             UPDATED_AT: new Date(),
         });
@@ -491,6 +491,19 @@ export class IsForm2Service {
                 UPDATED_BY: dto.EMPNO,
                 UPDATED_AT: now,
             });
+            try {
+                await this.doactionFlowService.doAction(
+                    {
+                        ...formKey,
+                        ACTION: 'return',
+                        EMPNO: dto.EMPNO,
+                        REMARK: dto.REMARK ?? '',
+                    },
+                    ip,
+                );
+            } catch {
+                // Return state is already persisted on ISFORM2_REQUEST
+            }
             await this.repo.updateFormStatus(formKey, '0');
 
             const rows = await this.search(formKey);

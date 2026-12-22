@@ -13,6 +13,8 @@ import { IsSefModule } from './is-sef/is-sef.module';
 import { IsOffModule } from './is-off/is-off.module';
 import { IsJdrModule } from './is-jdr/is-jdr.module';
 import { IsCboModule } from './is-cbo/is-cbo.module';
+import { IsSpecModule } from './is-spec/is-spec.module';
+import { IsUatModule } from './is-uat/is-uat.module';
 
 @Module({
     imports: [
@@ -30,6 +32,8 @@ import { IsCboModule } from './is-cbo/is-cbo.module';
         IsOffModule,
         IsJdrModule,
         IsCboModule,
+        IsSpecModule,
+        IsUatModule,
     ],
 })
 export class ISFormModule {}

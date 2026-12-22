@@ -1,5 +1,6 @@
-import { Column, Entity, JoinColumn, OneToOne, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, OneToOne, PrimaryColumn } from 'typeorm';
 import { FORM } from './FORM.entity';
+import { ISDEV_REQUEST } from './ISDEV_REQUEST.entity';
 
 @Entity({ name: 'ISSPEC_REQUEST', schema: 'WEBFORM', database: 'webform' })
 export class ISSPEC_REQUEST {
@@ -108,4 +109,14 @@ export class ISSPEC_REQUEST {
         { name: 'NRUNNO', referencedColumnName: 'NRUNNO' },
     ])
     form: FORM;
+
+    @ManyToOne(() => ISDEV_REQUEST)
+    @JoinColumn([
+        { name: 'REF_NFRMNO', referencedColumnName: 'NFRMNO' },
+        { name: 'REF_VORGNO', referencedColumnName: 'VORGNO' },
+        { name: 'REF_CYEAR', referencedColumnName: 'CYEAR' },
+        { name: 'REF_CYEAR2', referencedColumnName: 'CYEAR2' },
+        { name: 'REF_NRUNNO', referencedColumnName: 'NRUNNO' },
+    ])
+    form1: ISDEV_REQUEST;
 }

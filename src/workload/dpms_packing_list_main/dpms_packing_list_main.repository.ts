@@ -11,37 +11,37 @@ export class DpmsPackingListMainRepository extends BaseRepository {
     }
 
     async findPackingListByMfgNo(mfgNo: string): Promise<DPMS_PACKING_LIST_MAIN[]> {
-        return this.getRepository(DPMS_PACKING_LIST_MAIN).find({
-            where: {
-                VMFGNO: mfgNo,
-            },
-            relations: ['DETAILS'], // ดึงข้อมูลรายละเอียดที่เกี่ยวข้องด้วย
-            order: {
-                VCASE: 'ASC',
-                DETAILS: {
-                    VMFGNO: 'ASC',
-                    VCASE: 'ASC',
-                    VITEM: 'ASC',
-                    VDRAWING: 'ASC',
-                },
-            },
-        });
+        return this.getRepository(DPMS_PACKING_LIST_MAIN)
+            .createQueryBuilder('main')
+            .leftJoinAndSelect('main.DETAILS', 'detail')
+            .where('main.VMFGNO = :mfgNo', { mfgNo })
+            .orderBy('SUBSTR(main.VCASE, 3, 1)', 'ASC')
+            .addOrderBy(
+                "CASE WHEN REGEXP_LIKE(SUBSTR(main.VCASE, 4, 1), '^[[:alpha:]]+$') THEN 0 ELSE 1 END",
+                'ASC',
+            )
+            .addOrderBy('main.VCASE', 'ASC')
+            .addOrderBy('detail.VMFGNO', 'ASC')
+            .addOrderBy('detail.VCASE', 'ASC')
+            .addOrderBy('detail.VITEM', 'ASC')
+            .addOrderBy('detail.VDRAWING', 'ASC')
+            .getMany();
     }
     async findPackingListPoByMfgNo(mfgNo: string): Promise<DPMS_PACKING_LIST_MAIN[]> {
-        return this.getRepository(DPMS_PACKING_LIST_MAIN).find({
-            where: {
-                VMFGNO: mfgNo,
-            },
-            relations: ['DETAILS_PO'], // ดึงข้อมูลรายละเอียดที่เกี่ยวข้องด้วย
-            order: {
-                VCASE: 'ASC',
-                DETAILS_PO: {
-                    VMFGNO: 'ASC',
-                    VCASE: 'ASC',
-                    VITEM: 'ASC',
-                    VDRAWING: 'ASC',
-                },
-            },
-        });
+        return this.getRepository(DPMS_PACKING_LIST_MAIN)
+            .createQueryBuilder('main')
+            .leftJoinAndSelect('main.DETAILS_PO', 'detail')
+            .where('main.VMFGNO = :mfgNo', { mfgNo })
+            .orderBy('SUBSTR(main.VCASE, 3, 1)', 'ASC')
+            .addOrderBy(
+                "CASE WHEN REGEXP_LIKE(SUBSTR(main.VCASE, 4, 1), '^[[:alpha:]]+$') THEN 0 ELSE 1 END",
+                'ASC',
+            )
+            .addOrderBy('main.VCASE', 'ASC')
+            .addOrderBy('detail.VMFGNO', 'ASC')
+            .addOrderBy('detail.VCASE', 'ASC')
+            .addOrderBy('detail.VITEM', 'ASC')
+            .addOrderBy('detail.VDRAWING', 'ASC')
+            .getMany();
     }
 }

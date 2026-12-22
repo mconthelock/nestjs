@@ -33,7 +33,7 @@ if (process.env.HOST == 'AMEC') {
             extra: {
                 pool: {
                     max: 50,
-                    min: 2,
+                    min: 5,
                     idleTimeoutMillis: 30000,
                     acquireTimeoutMillis: 180000,
                 },

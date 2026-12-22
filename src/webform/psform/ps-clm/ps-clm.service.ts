@@ -18,7 +18,6 @@ import { PsClmRepository } from './ps-clm.repository';
 const ASSIGN_CONTROLLERS = ['12177', '14036', '16066', '96024'];
 const ORDER_PREFIXES = { E: 'ET2C', S: 'ST2C' } as const;
 const AS400_PRIMARY_LIBRARY = 'RTNLIBF';
-const AS400_DEBUG_LIBRARY = 'DBGDEV14';
 const M002_TABLE = 'M002KPBM';
 const REQUEST_MAIL_CC_EMPNOS = [...ASSIGN_CONTROLLERS, '25020'];
 
@@ -94,9 +93,7 @@ function addOrderCheckBit(orderNo: string) {
 @Injectable()
 export class PsClmService {
     private readonly as400PrimaryLibrary = AS400_PRIMARY_LIBRARY;
-    private readonly as400WriteLibraries = [
-        ...new Set([this.as400PrimaryLibrary, AS400_DEBUG_LIBRARY]),
-    ];
+    private readonly as400WriteLibraries = [this.as400PrimaryLibrary];
 
     constructor(
         private readonly repo: PsClmRepository,
@@ -266,7 +263,7 @@ export class PsClmService {
 
         return {
             status: true,
-            message: `Preview only: no data was written to ${this.as400WriteLibraries.join(' or ')}`,
+            message: `Preview only: no data was written to ${this.as400PrimaryLibrary}`,
             data: {
                 libraries: this.as400WriteLibraries,
                 m001,
@@ -300,7 +297,7 @@ export class PsClmService {
 
         return {
             status: true,
-            message: `${newOrder} sent to ${this.as400WriteLibraries.join(' and ')} successfully`,
+            message: `${newOrder} sent to ${this.as400PrimaryLibrary} successfully`,
             data: result,
         };
     }

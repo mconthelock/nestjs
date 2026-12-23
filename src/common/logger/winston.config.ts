@@ -6,6 +6,7 @@ import stripAnsi from 'strip-ansi'; // npm i strip-ansi
 import chalk from 'chalk';
 import { requestNamespace } from '../../middleware/request-id.middleware';
 import { shouldIgnoreEndpoint } from './logger-ignore.config';
+import { redisLoggingFilter } from './redis-logging.policy';
 const DailyRotateFile = require('winston-daily-rotate-file');
 const configuredLogDir = process.env.LOGGER_DIR?.trim();
 const fallbackLogDir = path.resolve(process.cwd(), 'logs');
@@ -126,13 +127,21 @@ const onlyError = winston.format((info) => {
 });
 
 const onlyDebug = winston.format((info) => {
-    if (info.level === 'debug' && info.logType && info.logType === 'debug') return info;
+    // console.log('onlyDebug info : ', info);
+    // logType เป็นตัวกำหนดไฟล์ debug ไม่บังคับ Winston level เพื่อรองรับ logger.info/debug/warn
+    if (info.logType === 'debug') return info;
     return false;
 });
 
 const onlyScheduler = winston.format((info) => {
     if (info.logType === 'Scheduler') return info;
     return false;
+});
+
+// debug และ Scheduler มีไฟล์เฉพาะแล้ว ไม่ต้องเขียนซ้ำลง logs/error file
+const excludeDedicatedLogTypes = winston.format((info) => {
+    if (info.logType === 'debug' || info.logType === 'Scheduler') return false;
+    return info;
 });
 
 // กรอง endpoints ที่ไม่ต้องการ log (ยกเว้น error)
@@ -189,6 +198,7 @@ export const winstonConfig = {
             maxFiles: '30d',
             level: process.env.LOGGER_FILE,
             format: winston.format.combine(
+                excludeDedicatedLogTypes(),
                 filterIgnoredEndpoints(), // กรอง ignored endpoints
                 skipError(),
                 stripColors(),
@@ -211,6 +221,7 @@ export const winstonConfig = {
             maxFiles: '30d',
             level: process.env.LOGGER_ERROR,
             format: winston.format.combine(
+                excludeDedicatedLogTypes(),
                 onlyError(), // เขียนแค่ error logs
                 addRequestId(),
                 winston.format.timestamp(),
@@ -227,8 +238,10 @@ export const winstonConfig = {
             maxFiles: '30d',
             level: process.env.LOGGER_FILE,
             format: winston.format.combine(
-                stripColors(),
                 onlyDebug(), // เขียนแค่ debug logs
+                // คุมเฉพาะ debug file จาก Redis; transports อื่นไม่ได้ใช้ filter นี้
+                redisLoggingFilter(),
+                stripColors(),
                 ignoreTypeOrmEntities(),
                 addRequestId(),
                 addIp(),

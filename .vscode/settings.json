@@ -13,7 +13,7 @@
             "group": "Default"
         },
         {
-            "filePath": "src/common/Entities",
+            "filePath": "src/common/Entities/webform",
             "group": "Default"
         }
     ],

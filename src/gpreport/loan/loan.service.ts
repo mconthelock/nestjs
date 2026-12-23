@@ -65,11 +65,23 @@ export class LoanService {
                     'แผนก',
                     'วันที่โอนเงิน',
                     'วงเงินกู้',
+                    'ผู้อนุมัติ',
+                    'DATE',
+                    'TIME',
                 ],
                 tableRows: rows.map((r) =>
-                    [r.LOANNO, r.SEMPNO, r.STNAME, r.SPOSNAME, r.SSEC, r.PAYDATE, r.AMOUNT].map(
-                        escape,
-                    ),
+                    [
+                        r.LOANNO,
+                        r.SEMPNO,
+                        r.STNAME,
+                        r.SPOSNAME,
+                        r.SSEC,
+                        r.PAYDATE,
+                        r.AMOUNT,
+                        'RAF DIM',
+                        r.DAPVDATE,
+                        r.CAPVTIME,
+                    ].map(escape),
                 ),
             },
             attachments: [

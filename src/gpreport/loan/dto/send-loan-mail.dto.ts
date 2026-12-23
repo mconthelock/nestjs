@@ -38,4 +38,6 @@ export interface LoanMailRow {
     SSEC: string;
     PAYDATE: string;
     AMOUNT: string;
+    DAPVDATE: string;
+    CAPVTIME: string;
 }

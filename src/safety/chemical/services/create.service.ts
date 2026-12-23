@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { deleteFile } from 'src/common/utils/files.utils';
 import { StyFilesService } from 'src/gpreport/sty-files/sty-files.service';
 import { MasterRepository } from '../repository/master.repository';
@@ -10,10 +10,13 @@ import { SectionRepository } from '../repository/section.repository';
 import { formatDate } from 'src/common/utils/dayjs.utils';
 import { AmecUserAllService } from 'src/amec/amecuserall/amecuserall.service';
 import { RevRepository } from '../repository/rev.repository';
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
 
 @Injectable()
 export class CreateService {
     constructor(
+        @Inject(WINSTON_MODULE_PROVIDER) private readonly logger: Logger,
         private readonly styFilesService: StyFilesService,
         private readonly masterRepo: MasterRepository,
         private readonly sectionRepo: SectionRepository,
@@ -32,10 +35,7 @@ export class CreateService {
 
             // ลบไฟล์ที่ถูกระบุใน DELETE_FILES
             if (dto.DELETE_FILES && dto.DELETE_FILES.length > 0) {
-                await this.styFilesService.disable(
-                    dto.DELETE_FILES,
-                    dto.USER_UPDATE,
-                );
+                await this.styFilesService.disable(dto.DELETE_FILES, dto.USER_UPDATE);
                 await this.fileRepo.deleteByFileId(dto.DELETE_FILES);
             }
 
@@ -84,26 +84,25 @@ export class CreateService {
             const masterData = await this.revRepo.getMaster();
 
             // TODO: notify manager via email when chemical info changes
+            this.logger.info(`User update: ${dto.USER_UPDATE}`, {
+                context: 'Safety chemical save master',
+                logType: 'debug',
+            });
             if (dto.USER_UPDATE) {
                 // ดึงข้อมูลหัวหน้าแต่ละแผนกที่ใช้สารเคมี
                 const detail = this.getChangeDetails(previousData, result);
 
-                const mailManager = await this.sectionRepo.getMailManagerbyId(
-                    result.AMEC_SDS_ID,
-                );
+                const mailManager = await this.sectionRepo.getMailManagerbyId(result.AMEC_SDS_ID);
+                this.logger.debug(`Mail manager length= ${mailManager.length}`, {
+                    context: 'Safety chemical save master',
+                    logType: 'debug',
+                });
                 if (mailManager.length > 0 && detail) {
-                    const email = mailManager
-                        .map((manager) => manager.EMAIL)
-                        .join(', ');
-                    const operator = await this.amecuserAllService.findEmp(
-                        dto.USER_UPDATE,
-                    );
-                    await this.mailService.sendMail({
+                    const email = mailManager.map((manager) => manager.EMAIL).join(', ');
+                    const operator = await this.amecuserAllService.findEmp(dto.USER_UPDATE);
+                    const mailRes = await this.mailService.sendMail({
                         from: `Safety System<${process.env.MAIL_FROM}>`,
-                        to:
-                            process.env.NODE_ENV != 'production'
-                                ? process.env.MAIL_ADMIN
-                                : email,
+                        to: process.env.NODE_ENV != 'production' ? process.env.MAIL_ADMIN : email,
                         subject: `Chemical information update notification: ${result.CHEMICAL_NAME}`,
                         template: 'safety/chemical/change-master-chemical',
                         context: {
@@ -117,6 +116,10 @@ export class CreateService {
                             detail: detail,
                         },
                         bcc: process.env.MAIL_ADMIN,
+                    });
+                    this.logger.debug(`Mail send result: ${JSON.stringify(mailRes)}`, {
+                        context: 'Safety chemical save master',
+                        logType: 'debug',
                     });
                 }
             }
@@ -186,16 +189,12 @@ export class CreateService {
             },
         ];
 
-        const formatValue = (
-            value: string | number | Date,
-            isDate?: boolean,
-        ) => (isDate ? formatDate(value, 'DD-MMM-YYYY') : String(value ?? '-'));
-        const changedFields = changes.filter(
-            ({ oldValue, newValue, isDate }) =>
-                isDate
-                    ? formatDate(oldValue, 'YYYY-MM-DD') !==
-                      formatDate(newValue, 'YYYY-MM-DD')
-                    : oldValue !== newValue,
+        const formatValue = (value: string | number | Date, isDate?: boolean) =>
+            isDate ? formatDate(value, 'DD-MMM-YYYY') : String(value ?? '-');
+        const changedFields = changes.filter(({ oldValue, newValue, isDate }) =>
+            isDate
+                ? formatDate(oldValue, 'YYYY-MM-DD') !== formatDate(newValue, 'YYYY-MM-DD')
+                : oldValue !== newValue,
         );
 
         return changedFields.length > 0

@@ -90,6 +90,16 @@ export function shouldWriteRedisControlledLog(
     return context !== undefined && matchesRoute(currentConfig.routes, context);
 }
 
+// แนบ endpoint ต้นทางให้ debug log อัตโนมัติ โดยไม่ต้องส่ง method/path ซ้ำในแต่ละ service
+// ใช้ชื่อ endpoint แทน method/url เพื่อไม่ให้ถูกตีความเป็น HTTP Request summary ใน log viewer
+export const addRequestEndpoint = winston.format((info) => {
+    const context = requestContext.getStore();
+    if (context?.method && context.path) {
+        info.endpoint = { method: context.method, path: context.path };
+    }
+    return info;
+});
+
 // Winston จะเขียน log เมื่อ format คืน info และตัด log ทิ้งเมื่อคืน false
 export const redisLoggingFilter = winston.format((info) =>
     shouldWriteRedisControlledLog(info) ? info : false,

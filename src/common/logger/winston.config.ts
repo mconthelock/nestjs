@@ -6,7 +6,7 @@ import stripAnsi from 'strip-ansi'; // npm i strip-ansi
 import chalk from 'chalk';
 import { requestNamespace } from '../../middleware/request-id.middleware';
 import { shouldIgnoreEndpoint } from './logger-ignore.config';
-import { redisLoggingFilter } from './redis-logging.policy';
+import { addRequestEndpoint, redisLoggingFilter } from './redis-logging.policy';
 const DailyRotateFile = require('winston-daily-rotate-file');
 const configuredLogDir = process.env.LOGGER_DIR?.trim();
 const fallbackLogDir = path.resolve(process.cwd(), 'logs');
@@ -241,6 +241,7 @@ export const winstonConfig = {
                 onlyDebug(), // เขียนแค่ debug logs
                 // คุมเฉพาะ debug file จาก Redis; transports อื่นไม่ได้ใช้ filter นี้
                 redisLoggingFilter(),
+                addRequestEndpoint(),
                 stripColors(),
                 ignoreTypeOrmEntities(),
                 addRequestId(),

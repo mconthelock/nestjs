@@ -23,7 +23,8 @@ export class LoanService {
             .leftJoinAndSelect('loan.paid', 'paid')
             .leftJoinAndSelect('loan.form', 'form')
             .leftJoinAndSelect('form.formmst', 'formmst')
-            .leftJoinAndSelect('form.reqtor', 'user');
+            .leftJoinAndSelect('form.reqtor', 'user')
+            .leftJoinAndSelect('form.flow', 'flow');
         await applyDynamicFilters(qb, q, 'loan');
         return qb.getMany();
     }

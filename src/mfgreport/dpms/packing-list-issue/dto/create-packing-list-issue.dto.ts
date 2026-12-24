@@ -5,6 +5,7 @@ import {
     IsNumber,
     IsOptional,
     IsString,
+    ValidateIf,
     ValidateNested,
 } from 'class-validator';
 import { ToBoolean } from 'src/common/utils/transform';
@@ -86,14 +87,17 @@ export class ListPLDto {
 
     @IsNotEmpty()
     @IsString()
+    @Type(() => String)
     VWIDTH: string;
 
     @IsNotEmpty()
     @IsString()
+    @Type(() => String)
     VLENGTH: string;
 
     @IsNotEmpty()
     @IsString()
+    @Type(() => String)
     VHEIGHT: string;
 
     @IsNotEmpty()
@@ -118,6 +122,7 @@ export class CreatePackingListIssueDto {
     @Type(() => Number)
     ISSUETYPE: number;
 
+    @ValidateIf((o) => !o.SKIP_MARK)
     @IsNotEmpty()
     @IsString()
     SHIPPING_MARK: string;
@@ -204,4 +209,9 @@ export class CreatePackingListIssueDto {
     @IsBoolean()
     @ToBoolean()
     NEWLIST: boolean;
+
+    @IsNotEmpty()
+    @IsBoolean()
+    @ToBoolean()
+    SKIP_MARK?: boolean;
 }

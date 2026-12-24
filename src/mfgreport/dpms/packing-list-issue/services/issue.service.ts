@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 
 import { CreatePackingListIssueDto, ListPLDto } from '../dto/create-packing-list-issue.dto';
 
@@ -21,9 +21,13 @@ import { DpmsPlIssueDateService } from 'src/workload/dpms_pl_issue_date/dpms_pl_
 import { DpmsPlDocRevService } from 'src/workload/dpms_pl_doc_rev/dpms_pl_doc_rev.service';
 import { PackingListIssueService } from '../packing-list-issue.service';
 
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
+
 @Injectable()
 export class IssueService extends PackingListIssueService {
     constructor(
+        @Inject(WINSTON_MODULE_PROVIDER) protected readonly logger: Logger,
         protected readonly dpmsPlIssueService: DpmsPlIssueService,
         protected readonly dpmsPlIssueRevService: DpmsPlIssueRevService,
         protected readonly dpmsPlIssueTypeService: DpmsPlIssueTypeService,
@@ -37,6 +41,7 @@ export class IssueService extends PackingListIssueService {
         protected readonly pdfService: GenPdfService,
     ) {
         super(
+            logger,
             dpmsPlIssueService,
             dpmsPlIssueRevService,
             dpmsPlIssueTypeService,
@@ -51,6 +56,10 @@ export class IssueService extends PackingListIssueService {
             filePath: string;
             type: 'pdf' | 'excel';
         }[] = [];
+        const logInfo = {
+            context: 'Issue packing list',
+            logType: 'debug',
+        };
         try {
             const issueDate: string = now('DD/MM/YYYY');
             const finishDate: Date = new Date();
@@ -120,7 +129,7 @@ export class IssueService extends PackingListIssueService {
                     revision = nextRevision.revision;
                     revisionText = nextRevision.revisionText;
                 }
-                console.log('revision', revision, 'revisionText', revisionText);
+                this.logger.debug(`revision: ${revision}, revisionText: ${revisionText}`, logInfo);
 
                 let NDOCTYPE: number = 0;
                 let html: string = dto.HTML;
@@ -209,9 +218,9 @@ export class IssueService extends PackingListIssueService {
                 if (insertIssueRev.status === false) {
                     throw new Error('Failed to insert packing list issue revision record');
                 }
-                console.log('insert Issue rev', insertIssueRev.data);
+                this.logger.debug(`insert Issue rev: ${JSON.stringify(insertIssueRev.data)}`, logInfo);
                 // throw new Error('Test error'); // ลองทดสอบ error handling
-                console.log('docRevData', docRevData);
+                this.logger.debug(`docRevData: ${JSON.stringify(docRevData)}`, logInfo);
                 // 7. insert record to DPMS_PL_DOC_REV for this issue
                 if (r == 1) {
                     issueRevID = insertIssueRev.data.NID;
@@ -297,7 +306,7 @@ export class IssueService extends PackingListIssueService {
         } catch (error) {
             for (const file of listFilePath) {
                 const filePath: string = await joinPaths(file.filePath, file.fileName);
-                console.log('Deleting file:', filePath);
+                this.logger.debug(`Deleting file: ${filePath}`, logInfo);
                 await deleteFile(filePath);
             }
             throw new Error(`Failed to issue packing list: ${error.message}`);

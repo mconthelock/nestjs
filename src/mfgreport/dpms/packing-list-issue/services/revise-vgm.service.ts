@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
 
 import { setListForHtml } from '../builders/list.builder';
 
@@ -30,6 +32,7 @@ import { S049kpService } from 'src/datacenter/s049kp/s049kp.service';
 @Injectable()
 export class ReviseVgmService extends IssueService {
     constructor(
+        @Inject(WINSTON_MODULE_PROVIDER) protected readonly logger: Logger,
         protected readonly dateService: DpmsPlIssueDateService,
         protected readonly fileService: DpmsPlFileService,
         protected readonly caseListDetailService: DpmsPlCaseListDetailService,
@@ -48,6 +51,7 @@ export class ReviseVgmService extends IssueService {
         private readonly s049kpService: S049kpService,
     ) {
         super(
+            logger,
             issueService,
             revService,
             issueTypeService,

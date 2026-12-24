@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
 import { CreatePackingListIssueDto, ListPLDto } from './dto/create-packing-list-issue.dto';
 import { DpmsPlIssueService } from 'src/workload/dpms_pl_issue/dpms_pl_issue.service';
 import { now } from 'src/common/utils/dayjs.utils';
@@ -20,6 +22,7 @@ import { GenPdfService } from './services/pdf.service';
 @Injectable()
 export class PackingListCreateService extends PackingListIssueService {
     constructor(
+        @Inject(WINSTON_MODULE_PROVIDER) protected readonly logger: Logger,
         protected readonly dpmsPlIssueService: DpmsPlIssueService,
         protected readonly dpmsPlIssueRevService: DpmsPlIssueRevService,
         protected readonly dpmsPlIssueTypeService: DpmsPlIssueTypeService,
@@ -33,6 +36,7 @@ export class PackingListCreateService extends PackingListIssueService {
         private readonly pdfService: GenPdfService,
     ) {
         super(
+            logger,
             dpmsPlIssueService,
             dpmsPlIssueRevService,
             dpmsPlIssueTypeService,

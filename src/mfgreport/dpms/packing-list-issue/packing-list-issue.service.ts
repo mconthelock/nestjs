@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 
 import {
     DPMS_PL_ISSUE_PK,
@@ -21,9 +21,13 @@ import { DpmsPlIssueService } from 'src/workload/dpms_pl_issue/dpms_pl_issue.ser
 import { DpmsPlIssueRevService } from 'src/workload/dpms_pl_issue_rev/dpms_pl_issue_rev.service';
 import { DpmsPlIssueTypeService } from 'src/workload/dpms_pl_issue_type/dpms_pl_issue_type.service';
 
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
+
 @Injectable()
 export class PackingListIssueService {
     constructor(
+        @Inject(WINSTON_MODULE_PROVIDER) protected readonly logger: Logger,
         protected readonly dpmsPlIssueService: DpmsPlIssueService,
         protected readonly dpmsPlIssueRevService: DpmsPlIssueRevService,
         protected readonly dpmsPlIssueTypeService: DpmsPlIssueTypeService,
@@ -237,6 +241,10 @@ export class PackingListIssueService {
             VORDERS: docRevData.VORDERS,
             VTYPE: docRevData.VTYPE,
         };
+        const logInfo = {
+            context: 'Save Doc Revision',
+            logType: 'debug',
+        };
         // ถ้า typeCode ไม่ใช่ Draft ให้สร้าง record ใน DPMS_PL_DOC_REV และ update DFINISHALL ของ record ที่ยังไม่ finish ของเอกสารนี้
         if (typeCode !== 'DF') {
             const docData = {
@@ -246,10 +254,10 @@ export class PackingListIssueService {
             await this.dpmsPlDocRevService.create(docData);
             // หากเป็น Partial หรือ Separate และไม่มีการเปลี่ยนแปลงรายการ
             // ให้ update DFINISHALL และ ดึงรายการอื่นนอกจากรายการที่แก้ไขมาด้วย
-            console.log('doc rev data ', docRevData);
-            console.log('revise:', revise);
-            console.log('typeCode:', typeCode);
-            console.log('recreatedIssue:', recreatedIssue);
+            this.logger.debug(`doc rev data: ${JSON.stringify(docRevData)}`, logInfo);
+            this.logger.debug(`revise: ${revise}`, logInfo);
+            this.logger.debug(`typeCode: ${typeCode}`, logInfo);
+            this.logger.debug(`recreatedIssue: ${recreatedIssue}`, logInfo);
             if (revise && ['PT', 'SP', 'BL'].includes(typeCode) && !recreatedIssue) {
                 const previousRevision =
                     await this.dpmsPlDocRevService.findPreviousRevisionExcludingIssueRev({
@@ -257,16 +265,16 @@ export class PackingListIssueService {
                         NREV: docRevData.NREV,
                         NISSUEREV_ID: reviseID,
                     });
-                console.log('previousRevision:', previousRevision);
+                this.logger.debug(`previousRevision: ${JSON.stringify(previousRevision)}`, logInfo);
                 for (const record of previousRevision.data) {
-                    console.log('record:', record);
+                    this.logger.debug(`record: ${JSON.stringify(record)}`, logInfo);
                     await this.dpmsPlDocRevService.create({
                         ...record,
                         NREV: docRevData.NREV,
                         DFINISHALL: docRevData.DFINISHALL ?? null,
                     });
                 }
-                console.log('docRevData.DFINISHALL:', docRevData.DFINISHALL);
+                this.logger.debug(`docRevData.DFINISHALL: ${docRevData.DFINISHALL}`, logInfo);
                 if (docRevData.DFINISHALL) {
                     await this.dpmsPlIssueService.update(plIssueData, {
                         DFINISHALL: docRevData.DFINISHALL,

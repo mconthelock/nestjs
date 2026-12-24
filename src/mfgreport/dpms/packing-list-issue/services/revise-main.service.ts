@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { log_message } from 'src/common/utils/transform';
 import { IReviseParams, IReviseResult } from '../interface/revise.interface';
 
@@ -21,9 +21,13 @@ import { ExcelService } from './excel.service';
 import { GenPdfService } from './pdf.service';
 import { IListFilePath } from '../interface/issue.interface';
 
+import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import { Logger } from 'winston';
+
 @Injectable()
 export class ReviseMainService extends IssueService {
     constructor(
+        @Inject(WINSTON_MODULE_PROVIDER) protected readonly logger: Logger,
         protected readonly issueService: DpmsPlIssueService,
         protected readonly typeService: DpmsPlIssueTypeService,
         protected readonly docRevService: DpmsPlDocRevService,
@@ -39,6 +43,7 @@ export class ReviseMainService extends IssueService {
         private readonly revService: DpmsPlIssueRevService,
     ) {
         super(
+            logger,
             issueService,
             revService,
             typeService,

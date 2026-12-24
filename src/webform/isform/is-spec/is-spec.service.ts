@@ -12,6 +12,7 @@ import { FlowService } from 'src/webform/flow/flow.service';
 import { FormLinkService } from 'src/webform/form-link/form-link.service';
 import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
 import { FormDto } from 'src/webform/form/dto/form.dto';
+import { ProgramService } from 'src/docinv/program/program.service';
 
 import { groupByFormKey, lookupUser, makeFormKey } from '../isform-batch.helper';
 import { IsSpecRepository } from './is-spec.repository';
@@ -29,6 +30,7 @@ export class IsSpecService {
         private readonly flowService: FlowService,
         private readonly formLinkService: FormLinkService,
         private readonly fileService: HandleFileFormService,
+        private readonly programService: ProgramService,
     ) {}
 
     private buildFormUrl(baseUrl: string | null | undefined, k: FormDto): string {
@@ -121,6 +123,22 @@ export class IsSpecService {
             }
         }
 
+        const rawModuleId = this.toNullableString(dto.MODULE_ID);
+        const parsedModuleId =
+            rawModuleId && /^\d+$/.test(rawModuleId) ? Number(rawModuleId) : null;
+
+        // Pre-validate IN_REVIEW block BEFORE creating a Webflow form/running number
+        if (parsedModuleId !== null) {
+            const revState = await this.programService.getModuleRevisions(parsedModuleId);
+            if (revState.IS_BLOCKED && revState.IN_REVIEW_REV) {
+                const blk = revState.IN_REVIEW_REV;
+                const formLabel = blk.FORM_NO ? ` (${blk.FORM_NO})` : '';
+                throw new BadRequestException(
+                    `Module "${revState.module?.MODULE_NAME || parsedModuleId}" มี Revision ${blk.REV_NO}${formLabel} รออนุมัติอยู่ ไม่สามารถเปิด Revision ซ้อนได้จนกว่าใบงานเดิมจะเสร็จสิ้น`,
+                );
+            }
+        }
+
         const createRes: any = await this.formCreateService.create(
             {
                 NFRMNO: mst.NNO,
@@ -167,6 +185,31 @@ export class IsSpecService {
         const hasF3Key = Boolean(dto.F3_NFRMNO && dto.F3_VORGNO && dto.F3_CYEAR && dto.F3_CYEAR2 && dto.F3_NRUNNO);
         const now = new Date();
 
+        let resolvedProgramId = this.toNullableString(dto.PROGRAM_ID);
+        let resolvedProgramName = this.toNullableString(dto.PROGRAM_NAME);
+        let resolvedModuleId = rawModuleId;
+        let resolvedModuleName = this.toNullableString(dto.MODULE_NAME);
+        let resolvedModuleRev = this.toNullableString(dto.MODULE_REV);
+
+        if (parsedModuleId !== null) {
+            const revRes = await this.programService.createRevisionForSpec({
+                moduleId: parsedModuleId,
+                revMessage: dto.REV_MESSAGE,
+                formKey,
+                draft: isDraft,
+                actor: inputBy,
+            });
+            resolvedModuleRev = revRes.revision.REV_NO;
+            resolvedModuleId = String(revRes.module.MODULE_ID);
+            resolvedModuleName = revRes.module.MODULE_NAME;
+            if (revRes.program) {
+                resolvedProgramId = String(revRes.program.PROGRAM_ID);
+                resolvedProgramName = revRes.program.PROGRAM_CODE
+                    ? `${revRes.program.PROGRAM_CODE} : ${revRes.program.PROGRAM_NAME}`
+                    : revRes.program.PROGRAM_NAME;
+            }
+        }
+
         const saved = await this.repo.saveRequest({
             ...formKey,
             REF_NFRMNO: form1Key.NFRMNO,
@@ -185,11 +228,11 @@ export class IsSpecService {
             SPEC_TITLE: specTitle,
             DEV_TYPE: String(dto.DEV_TYPE || '1').trim(),
             DIV_CODE: this.toNullableString(dto.DIV_CODE),
-            PROGRAM_ID: this.toNullableString(dto.PROGRAM_ID),
-            PROGRAM_NAME: this.toNullableString(dto.PROGRAM_NAME),
-            MODULE_ID: this.toNullableString(dto.MODULE_ID),
-            MODULE_NAME: this.toNullableString(dto.MODULE_NAME),
-            MODULE_REV: this.toNullableString(dto.MODULE_REV),
+            PROGRAM_ID: resolvedProgramId,
+            PROGRAM_NAME: resolvedProgramName,
+            MODULE_ID: resolvedModuleId,
+            MODULE_NAME: resolvedModuleName,
+            MODULE_REV: resolvedModuleRev,
             REV_MESSAGE: this.toNullableString(dto.REV_MESSAGE),
             REMARK: this.toNullableString(dto.REMARK),
             CREATED_BY: inputBy,

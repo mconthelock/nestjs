@@ -21,10 +21,10 @@ export class ISDEV_BENEFIT {
     @PrimaryColumn()
     BENEFIT_TYPE: number;
 
-    @Column()
+    @Column({ type: 'decimal', scale: 2 })
     BENEFIT_CURRENT: number;
 
-    @Column()
+    @Column({ type: 'decimal', scale: 2 })
     BENEFIT_AFTER: number;
 
     @ManyToOne(() => ISDEV_REQUEST, (form) => form.benefits)

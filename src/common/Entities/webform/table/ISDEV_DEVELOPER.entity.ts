@@ -46,6 +46,9 @@ export class ISDEV_DEVELOPER {
     @Column()
     DEV_TITLE: string;
 
+    @Column({ nullable: true })
+    CONFIRM_SHEET_NO: string;
+
     @ManyToOne(() => ISDEV_REQUEST, (form) => form.developers)
     @JoinColumn([
         { name: 'NFRMNO', referencedColumnName: 'NFRMNO' },

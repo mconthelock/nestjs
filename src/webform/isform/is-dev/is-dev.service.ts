@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+    BadRequestException,
+    ForbiddenException,
+    Injectable,
+    NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { applyDynamicFilters } from 'src/common/helpers/query.helper';
@@ -22,6 +27,8 @@ import { CreateIsDevDto } from './dto/create-is-dev.dto';
 import { CancelIsDevDto } from './dto/cancel-is-dev.dto';
 import { PostponeIsDevDto } from './dto/postpone-is-dev.dto';
 import { UpdatePlanYearDto } from './dto/update-plan-year.dto';
+import { UpdateItgcDto } from './dto/update-itgc.dto';
+import { CloseDeveloperJobDto } from './dto/close-developer-job.dto';
 
 @Injectable()
 export class IsDevService {
@@ -482,6 +489,92 @@ export class IsDevService {
             status: true,
             message: 'Plan year updated successfully',
             PLANYEAR: planYear,
+        };
+    }
+
+    async updateItgc(dto: UpdateItgcDto) {
+        const formKey: FormDto = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+        const isItgc = String(dto.IS_ITGC).trim() === '1' ? '1' : '0';
+        const result = await this.repo.updateItgc(formKey, isItgc);
+        if (!result.affected) {
+            throw new NotFoundException('IS-DEV request not found');
+        }
+        return {
+            status: true,
+            message: 'ITGC flag updated successfully',
+            IS_ITGC: isItgc,
+        };
+    }
+
+    async closeDeveloperJob(ip: string, dto: CloseDeveloperJobDto) {
+        const formKey: FormDto = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+
+        const actualStart = new Date(dto.DEV_ACTUALSTART);
+        const actualEnd = new Date(dto.DEV_ACTUALEND);
+        if (Number.isNaN(actualStart.getTime()) || Number.isNaN(actualEnd.getTime())) {
+            throw new BadRequestException('Invalid start or end date');
+        }
+        if (actualEnd.getTime() < actualStart.getTime()) {
+            throw new BadRequestException('End date must be on or after start date');
+        }
+
+        const actualTime = Number(dto.DEV_ACTUALTIME);
+        if (!Number.isFinite(actualTime) || actualTime <= 0) {
+            throw new BadRequestException('Actual working hours must be greater than 0');
+        }
+
+        const req = await this.repo.findRequestByKey(formKey);
+        if (!req) {
+            throw new NotFoundException('IS-DEV request not found');
+        }
+
+        const confirmSheetNo = String(dto.CONFIRM_SHEET_NO ?? '').trim();
+        if (String(req.IS_ITGC ?? '').trim() === '1' && !confirmSheetNo) {
+            throw new BadRequestException('Confirm Sheet No. is required when IS_ITGC = 1');
+        }
+
+        const outcome = await this.repo.closeDeveloperJob(
+            formKey,
+            Number(dto.DEV_SEQ),
+            String(dto.DEV_PIC).trim(),
+            ip,
+            {
+                DEV_ACTUALSTART: actualStart,
+                DEV_ACTUALEND: actualEnd,
+                DEV_ACTUALTIME: actualTime,
+                CONFIRM_SHEET_NO: confirmSheetNo || null,
+            },
+        );
+
+        if (!outcome.found) {
+            throw new NotFoundException('Developer assignment not found');
+        }
+        if (outcome.forbidden) {
+            throw new ForbiddenException('Only the assigned developer can close this assignment');
+        }
+
+        const updated = await this.search(formKey);
+        return {
+            status: true,
+            message: outcome.allCompleted
+                ? 'All assigned developers completed; project closed successfully'
+                : 'Developer job closed successfully',
+            allCompleted: outcome.allCompleted,
+            totalDevs: outcome.totalDevs,
+            completedDevs: outcome.completedDevs,
+            data: updated[0] ?? null,
         };
     }
 

@@ -17,6 +17,7 @@ import { FormModule } from 'src/webform/form/form.module';
 import { FlowModule } from 'src/webform/flow/flow.module';
 import { FormLinkModule } from 'src/webform/form-link/form-link.module';
 import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-form.module';
+import { ProgramModule } from 'src/docinv/program/program.module';
 
 @Module({
     imports: [
@@ -37,6 +38,7 @@ import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-f
         FlowModule,
         FormLinkModule,
         HandleFileFormModule,
+        ProgramModule,
     ],
     controllers: [IsSpecController],
     providers: [IsSpecService, IsSpecRepository],

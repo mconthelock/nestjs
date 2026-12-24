@@ -43,6 +43,7 @@ import { InnovatModule } from './innovat/innovat.module';
 import { IedocModule } from './iedoc/iedoc.module';
 import { TakeoutModule } from './takeout/takeout.module';
 import { DtiModule } from './dti/dti.module';
+import { GitlabModule } from './gitlab/gitlab.module';
 
 @Module({
     imports: [
@@ -80,6 +81,7 @@ import { DtiModule } from './dti/dti.module';
         CountriesModule,
         TakeoutModule,
         DtiModule,
+        GitlabModule,
         TakeoutModule,
     ],
     providers: [

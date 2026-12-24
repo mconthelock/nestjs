@@ -11,6 +11,8 @@ import { IsDevGatesService } from './is-dev-gates.service';
 import { CreateDeveloperDto } from './dto/create-developer.dto';
 import { UpdateDeveloperDto } from './dto/update-developer.dto';
 import { UpdatePlanYearDto } from './dto/update-plan-year.dto';
+import { UpdateItgcDto } from './dto/update-itgc.dto';
+import { CloseDeveloperJobDto } from './dto/close-developer-job.dto';
 import { SearchIsDevDto } from './dto/search-is-dev.dto';
 import { CreateIsDevDto } from './dto/create-is-dev.dto';
 import { CancelIsDevDto } from './dto/cancel-is-dev.dto';
@@ -92,6 +94,15 @@ export class IsDevController {
         return this.dev.updatePlanYear(dto);
     }
 
+    @Post('itgc/update')
+    @ApiOperation({
+        summary: 'Update IS_ITGC flag on IS-DEV request (SA)',
+        description: 'Sets IS_ITGC (0 or 1) on an IS-DEV request.',
+    })
+    async updateItgc(@Body() dto: UpdateItgcDto) {
+        return this.dev.updateItgc(dto);
+    }
+
     @Post('assignment/add')
     async addDeveloper(@Body() dto: CreateDeveloperDto) {
         return this.dev.createDev(dto);
@@ -100,6 +111,19 @@ export class IsDevController {
     @Post('assignment/delete')
     async deleteDeveloper(@Body() dto: UpdateDeveloperDto) {
         return this.dev.deleteDev(dto);
+    }
+
+    @Post('assignment/close')
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    @ApiOperation({
+        summary: 'Close assigned developer job (overview-only / type 3)',
+        description:
+            'Records actual start/end date, hours spent, and Confirm Sheet No. (mandatory when IS_ITGC = 1). Automatically marks ISDEV_REQUEST completed and approves the IS-DEV flow when all assigned developers close their jobs.',
+    })
+    async closeDeveloperJob(@Req() req: Request, @Body() dto: CloseDeveloperJobDto) {
+        const ip = getClientIP(req);
+        return this.dev.closeDeveloperJob(ip, dto);
     }
 
     //ISDEV_OBJECTIVE

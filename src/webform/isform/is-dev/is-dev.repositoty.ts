@@ -46,6 +46,102 @@ export class IsDevFormRepository extends BaseRepository {
         return this.getRepository(ISDEV_REQUEST).update(form, { PLANYEAR: planYear });
     }
 
+    async updateItgc(form: FormDto, isItgc: string) {
+        return this.getRepository(ISDEV_REQUEST).update(form, { IS_ITGC: isItgc });
+    }
+
+    async findRequestByKey(form: FormDto) {
+        return this.getRepository(ISDEV_REQUEST).findOne({ where: form });
+    }
+
+    async closeDeveloperJob(
+        form: FormDto,
+        devSeq: number,
+        devPic: string,
+        ip: string,
+        data: {
+            DEV_ACTUALSTART: Date;
+            DEV_ACTUALEND: Date;
+            DEV_ACTUALTIME: number;
+            CONFIRM_SHEET_NO?: string | null;
+        },
+    ) {
+        const devRepo = this.getRepository(ISDEV_DEVELOPER);
+        const target = await devRepo.findOne({
+            where: {
+                ...form,
+                DEV_SEQ: devSeq,
+            },
+        });
+        if (!target) {
+            return { found: false as const, forbidden: false as const };
+        }
+        if (String(target.DEV_PIC ?? '').trim() !== String(devPic ?? '').trim()) {
+            return { found: true as const, forbidden: true as const };
+        }
+
+        await devRepo.update(
+            { ...form, DEV_SEQ: devSeq },
+            {
+                DEV_ACTUALSTART: data.DEV_ACTUALSTART,
+                DEV_ACTUALEND: data.DEV_ACTUALEND,
+                DEV_ACTUALTIME: data.DEV_ACTUALTIME,
+                CONFIRM_SHEET_NO: data.CONFIRM_SHEET_NO ?? null,
+            },
+        );
+
+        const allDevs = await devRepo.find({
+            where: form,
+            order: { DEV_SEQ: 'ASC' },
+        });
+        const completedDevsList = allDevs.filter(
+            (d) =>
+                d.DEV_ACTUALSTART != null &&
+                d.DEV_ACTUALEND != null &&
+                Number(d.DEV_ACTUALTIME) > 0,
+        );
+        const totalDevs = allDevs.length;
+        const completedDevs = completedDevsList.length;
+        const allCompleted = totalDevs > 0 && completedDevs === totalDevs;
+
+        const reqRepo = this.getRepository(ISDEV_REQUEST);
+        if (completedDevsList.length > 0) {
+            const startTimes = completedDevsList
+                .map((d) => new Date(d.DEV_ACTUALSTART).getTime())
+                .filter((t) => Number.isFinite(t));
+            const endTimes = completedDevsList
+                .map((d) => new Date(d.DEV_ACTUALEND).getTime())
+                .filter((t) => Number.isFinite(t));
+
+            const minStart = startTimes.length > 0 ? new Date(Math.min(...startTimes)) : data.DEV_ACTUALSTART;
+            const maxEnd = endTimes.length > 0 ? new Date(Math.max(...endTimes)) : data.DEV_ACTUALEND;
+
+            if (allCompleted) {
+                await reqRepo.update(form, {
+                    STATUS: 8,
+                    DEV_START_ACTUAL: minStart,
+                    DEV_END_ACTUAL: maxEnd,
+                });
+                const remark = data.CONFIRM_SHEET_NO
+                    ? `Job closed by ${devPic} (Confirm Sheet: ${data.CONFIRM_SHEET_NO})`
+                    : `Job closed by ${devPic}`;
+                await this.autoApproveForm(form, devPic, ip, remark);
+            } else {
+                await reqRepo.update(form, {
+                    DEV_START_ACTUAL: minStart,
+                });
+            }
+        }
+
+        return {
+            found: true as const,
+            forbidden: false as const,
+            allCompleted,
+            totalDevs,
+            completedDevs,
+        };
+    }
+
     async createBenefit(dto: CreateBenefitDto) {
         return this.getRepository(ISDEV_BENEFIT).save(dto);
     }

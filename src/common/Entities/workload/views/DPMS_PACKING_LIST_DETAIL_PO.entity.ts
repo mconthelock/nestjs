@@ -3,28 +3,28 @@ import { DPMS_PACKING_LIST_MAIN } from './DPMS_PACKING_LIST_MAIN.entity';
 
 @Entity({ name: 'DPMS_PACKING_LIST_DETAIL_PO', schema: 'WORKLOAD' })
 export class DPMS_PACKING_LIST_DETAIL_PO {
-    @PrimaryColumn()
-    NPOSEQ: number;
+    // @PrimaryColumn()
+    // NPOSEQ: number;
 
-    @Column()
+    @PrimaryColumn()
     VMFGNO: string;
 
-    @Column()
+    @PrimaryColumn()
     VORDER_PACK: string;
 
-    @Column()
+    @PrimaryColumn()
     VCASE: string;
 
-    @Column()
+    @PrimaryColumn()
     VITEM: string;
 
-    @Column()
+    @PrimaryColumn()
     VPART: string;
 
-    @Column()
+    @PrimaryColumn()
     VDRAWING: string;
 
-    @Column()
+    @PrimaryColumn()
     VDRAWING_PACKING: string;
 
     @Column()

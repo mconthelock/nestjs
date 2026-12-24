@@ -58,10 +58,10 @@ class DetailPLDto {
     @Type(() => Number)
     NQTY: number;
 
-    @IsOptional()
-    @IsNumber()
-    @Type(() => Number)
-    NPOSEQ?: number;
+    // @IsOptional()
+    // @IsNumber()
+    // @Type(() => Number)
+    // NPOSEQ?: number;
 
     @IsOptional()
     @IsString()

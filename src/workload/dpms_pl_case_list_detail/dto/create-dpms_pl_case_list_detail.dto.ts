@@ -44,8 +44,8 @@ export class CreateDpmsPlCaseListDetailDto {
     @IsString()
     VDRAWING_PACKING?: string;
 
-    @IsOptional()
-    @IsNumber()
-    @Type(() => Number)
-    NPOSEQ?: number;
+    // @IsOptional()
+    // @IsNumber()
+    // @Type(() => Number)
+    // NPOSEQ?: number;
 }

@@ -37,8 +37,8 @@ export class DPMS_PL_CASE_LIST_DETAIL {
     @Column()
     VDRAWING_PACKING: string;
 
-    @Column()
-    NPOSEQ: number;
+    // @Column()
+    // NPOSEQ: number;
 
     @ManyToOne(() => DPMS_PL_CASE_LIST, (main) => main.DETAILS)
     @JoinColumn([{ name: 'NCASELIST_ID', referencedColumnName: 'NID' }])

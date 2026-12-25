@@ -17,6 +17,7 @@ import { SpecialuserModule } from './specialuser/specialuser.module';
 //ITAdmin[Datacenter]
 import { DatacenterModule } from './datacenter/datacenter.module';
 import { ProgramModule } from './program/program.module';
+import { SpecialProjectModule } from './special-project/special-project.module';
 // import { RevisionModule } from './revision/revision.module';
 // import { SourceModule } from './source/source.module';
 import { TasksModule } from './tasks/tasks.module';
@@ -36,6 +37,7 @@ import { TourModule } from './tour/tour.module';
         SpecialuserModule,
         DatacenterModule,
         ProgramModule,
+        SpecialProjectModule,
         // RevisionModule,
         // SourceModule,
         TasksModule,

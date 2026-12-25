@@ -18,6 +18,8 @@ import { groupByFormKey, lookupUser, makeFormKey } from '../isform-batch.helper'
 import { IsUatRepository, TesterApprover } from './is-uat.repository';
 import { CreateIsUatDto } from './dto/create-is-uat.dto';
 import { SearchIsUatDto } from './dto/search-is-uat.dto';
+import { SubmitUatResultDto } from './dto/submit-checksheet-result.dto';
+import { computeUatSummary, UAT_PASS_THRESHOLD_PCT } from './is-uat-summary.helper';
 
 @Injectable()
 export class IsUatService {
@@ -61,27 +63,37 @@ export class IsUatService {
 
     /**
      * Parse & deduplicate tester employee numbers from JSON string, array, or CSV.
+     * Also flattens mixed multipart payloads where an array contains JSON-encoded arrays.
      */
     private parseTesters(raw?: string | string[]): string[] {
-        let list: any[] = [];
-        if (Array.isArray(raw)) {
-            list = raw;
-        } else if (typeof raw === 'string') {
-            const trimmed = raw.trim();
-            if (trimmed) {
-                try {
-                    const parsed = JSON.parse(trimmed);
-                    list = Array.isArray(parsed) ? parsed : [parsed];
-                } catch {
-                    list = trimmed.split(',');
-                }
+        const flatten = (val: unknown): string[] => {
+            if (val === null || val === undefined) return [];
+            if (Array.isArray(val)) {
+                return val.flatMap((entry) => flatten(entry));
             }
-        }
+            if (typeof val === 'string') {
+                const trimmed = val.trim();
+                if (!trimmed) return [];
+                if (trimmed.startsWith('[')) {
+                    try {
+                        const parsed = JSON.parse(trimmed);
+                        return flatten(parsed);
+                    } catch {
+                        // fall through to CSV split
+                    }
+                }
+                return trimmed
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+            }
+            const str = String(val).trim();
+            return str ? [str] : [];
+        };
 
         const seen = new Set<string>();
         const result: string[] = [];
-        for (const item of list) {
-            const empno = String(item ?? '').trim();
+        for (const empno of flatten(raw)) {
             if (empno && !seen.has(empno)) {
                 seen.add(empno);
                 result.push(empno);
@@ -419,10 +431,11 @@ export class IsUatService {
             NRUNNO: r.NRUNNO,
         }));
 
-        const [flows, files, checksheets] = await Promise.all([
+        const [flows, files, checksheets, checksheetResults] = await Promise.all([
             this.repo.findFlowsByFormKeys(formKeys),
             this.repo.findFilesByFormKeys(formKeys),
             this.repo.findChecksheetsByFormKeys(formKeys),
+            this.repo.findChecksheetResultsByFormKeys(formKeys),
         ]);
 
         const empNos: Array<string | null | undefined> = [];
@@ -437,6 +450,7 @@ export class IsUatService {
         const flowsByKey = groupByFormKey(flows);
         const filesByKey = groupByFormKey(files);
         const checksheetsByKey = groupByFormKey(checksheets);
+        const resultsByKey = groupByFormKey(checksheetResults);
 
         for (const row of rows as any[]) {
             const key = makeFormKey(row);
@@ -447,6 +461,13 @@ export class IsUatService {
             row.checksheets = (checksheetsByKey.get(key) ?? []).sort(
                 (a, b) => Number(a.SEQ) - Number(b.SEQ),
             );
+            row.checksheetResults = resultsByKey.get(key) ?? [];
+            row.uatSummary = computeUatSummary({
+                cst: row.form?.CST,
+                testers: row.testers,
+                checksheets: row.checksheets,
+                checksheetResults: row.checksheetResults,
+            });
             row.devInfo = lookupUser(userMap, row.DEV_PIC);
             if (Array.isArray(row.testers)) {
                 row.testers = row.testers.map((t: any) => ({
@@ -457,6 +478,80 @@ export class IsUatService {
         }
 
         return rows;
+    }
+
+    /**
+     * Save per-tester checksheet results into ISUAT_CHECKSHEET_RESULT,
+     * update ISUAT_TESTER status and ISUAT_CHECKSHEET aggregate, and return
+     * the live 80% UAT summary across all testers.
+     */
+    async submitResult(dto: SubmitUatResultDto) {
+        const formKey: FormDto = {
+            NFRMNO: Number(dto.NFRMNO),
+            VORGNO: String(dto.VORGNO).trim(),
+            CYEAR: String(dto.CYEAR).trim(),
+            CYEAR2: String(dto.CYEAR2).trim(),
+            NRUNNO: Number(dto.NRUNNO),
+        };
+        const testerEmpno = String(dto.TESTER_EMPNO || '').trim();
+        if (!testerEmpno) {
+            throw new BadRequestException('TESTER_EMPNO is required');
+        }
+
+        const existingRows = await this.search(formKey);
+        const uat = existingRows[0] as any;
+        if (!uat) {
+            throw new NotFoundException('IS-UAT record not found');
+        }
+
+        const now = new Date();
+        const normalizedResults = (dto.RESULTS || []).map((item) => {
+            const raw = String(item.TEST_RESULT || 'PENDING').trim().toUpperCase();
+            const testResult = ['PASS', 'FAIL', 'NA', 'PENDING'].includes(raw) ? raw : 'PENDING';
+            return {
+                ...formKey,
+                SEQ: Number(item.SEQ),
+                TESTER_EMPNO: testerEmpno,
+                TEST_RESULT: testResult,
+                ACTUAL_RESULT: this.toNullableString(item.ACTUAL_RESULT),
+                REMARK: this.toNullableString(item.REMARK),
+                TESTED_AT: now,
+            };
+        });
+
+        await this.repo.replaceTesterChecksheetResults(formKey, testerEmpno, normalizedResults);
+
+        // Compute this tester's status (PASS if tester's passRate >= 80% or no FAIL)
+        const testerPass = normalizedResults.filter((r) => r.TEST_RESULT === 'PASS').length;
+        const testerFail = normalizedResults.filter((r) => r.TEST_RESULT === 'FAIL').length;
+        const testerEval = testerPass + testerFail;
+        const testerPct = testerEval > 0 ? (testerPass / testerEval) * 100 : 100;
+        const testerStatus = testerPct >= UAT_PASS_THRESHOLD_PCT ? 'PASS' : 'FAIL';
+
+        await this.repo.updateTesterStatus(formKey, testerEmpno, {
+            TEST_STATUS: testerStatus,
+            CHECKED_AT: now,
+            REMARK: this.toNullableString(dto.REMARK),
+        });
+
+        // Keep ISUAT_CHECKSHEET item-level TEST_RESULT synced for single-tester/legacy views
+        for (const r of normalizedResults) {
+            await this.repo.updateChecksheetItemResult(formKey, r.SEQ, {
+                TEST_RESULT: r.TEST_RESULT,
+                ACTUAL_RESULT: r.ACTUAL_RESULT,
+                TESTED_BY: testerEmpno,
+                TESTED_AT: now,
+            });
+        }
+
+        const refreshed = await this.search(formKey);
+        const updated = refreshed[0] as any;
+        return {
+            status: true,
+            testerStatus,
+            uatSummary: updated?.uatSummary ?? null,
+            data: updated ?? null,
+        };
     }
 
     async findByForm1(q: {

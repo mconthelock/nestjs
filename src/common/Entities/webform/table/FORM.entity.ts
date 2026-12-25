@@ -4,7 +4,6 @@ import { FORMMST } from './FORMMST.entity';
 import { FLOW } from './FLOW.entity';
 import { IsForm3 } from 'src/webform/isform/is-form3/entities/is-form3.entity';
 import { IsForm4 } from 'src/webform/isform/is-form4/entities/is-form4.entity';
-import { IsMo } from 'src/webform/isform/is-mo/entities/is-mo.entity';
 import { GpOt } from 'src/webform/gpform/gp-ot/entities/gp-ot.entity';
 import { QAINS_FORM } from './QAINS_FORM.entity';
 

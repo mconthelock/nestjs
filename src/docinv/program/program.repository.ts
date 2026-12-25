@@ -127,6 +127,26 @@ export class ProgramRepository extends BaseRepository {
         return qb.getOne();
     }
 
+    async findProgramCodesByPrefixAndType(
+        prefix: string,
+        devType: string,
+    ): Promise<string[]> {
+        const rows = await this.getRepository(PROGRAM_MST)
+            .createQueryBuilder('p')
+            .select('p.PROGRAM_CODE', 'PROGRAM_CODE')
+            .where('UPPER(TRIM(p.PROGRAM_CODE)) LIKE :prefixPattern', {
+                prefixPattern: `${prefix.trim().toUpperCase()}-%`,
+            })
+            .andWhere('TRIM(p.DEV_TYPE) = :devType', {
+                devType: devType.trim(),
+            })
+            .andWhere('p.PROGRAM_CODE IS NOT NULL')
+            .getRawMany();
+        return rows
+            .map((r) => String(r.PROGRAM_CODE || '').trim().toUpperCase())
+            .filter(Boolean);
+    }
+
     async findProgramCodesByDivAndType(
         divCode: string,
         devType: string,

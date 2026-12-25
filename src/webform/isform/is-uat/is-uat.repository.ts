@@ -5,6 +5,7 @@ import { BaseRepository } from 'src/common/repositories/base-repository';
 import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
 import { ISUAT_TESTER } from 'src/common/Entities/webform/table/ISUAT_TESTER.entity';
 import { ISUAT_CHECKSHEET } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET.entity';
+import { ISUAT_CHECKSHEET_RESULT } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET_RESULT.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
@@ -220,6 +221,102 @@ export class IsUatRepository extends BaseRepository {
 
     async findChecksheetsByFormKeys(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
         return fetchByFormKeys(this.getRepository(ISUAT_CHECKSHEET), keys);
+    }
+
+    async findChecksheetResultsByFormKeys(
+        keys: Array<Partial<FormCompositeKey> | null | undefined>,
+    ): Promise<ISUAT_CHECKSHEET_RESULT[]> {
+        try {
+            return await fetchByFormKeys(this.getRepository(ISUAT_CHECKSHEET_RESULT), keys);
+        } catch (err: any) {
+            const msg = String(err?.message || '').toLowerCase();
+            if (
+                msg.includes("doesn't exist") ||
+                msg.includes('does not exist') ||
+                msg.includes('ora-00942')
+            ) {
+                return [];
+            }
+            throw err;
+        }
+    }
+
+    async replaceTesterChecksheetResults(
+        formKey: FormDto,
+        testerEmpno: string,
+        items: Partial<ISUAT_CHECKSHEET_RESULT>[],
+    ) {
+        const repo = this.getRepository(ISUAT_CHECKSHEET_RESULT);
+        await repo.delete({
+            NFRMNO: formKey.NFRMNO,
+            VORGNO: formKey.VORGNO,
+            CYEAR: formKey.CYEAR,
+            CYEAR2: formKey.CYEAR2,
+            NRUNNO: formKey.NRUNNO,
+            TESTER_EMPNO: testerEmpno,
+        });
+        if (!items.length) return [];
+        return repo.save(items.map((item) => repo.create(item)));
+    }
+
+    async updateChecksheetItemResult(
+        formKey: FormDto,
+        seq: number,
+        patch: Partial<ISUAT_CHECKSHEET>,
+    ) {
+        return this.getRepository(ISUAT_CHECKSHEET).update(
+            {
+                NFRMNO: formKey.NFRMNO,
+                VORGNO: formKey.VORGNO,
+                CYEAR: formKey.CYEAR,
+                CYEAR2: formKey.CYEAR2,
+                NRUNNO: formKey.NRUNNO,
+                SEQ: seq,
+            },
+            patch,
+        );
+    }
+
+    async updateTesterStatus(
+        formKey: FormDto,
+        testerEmpno: string,
+        patch: Partial<ISUAT_TESTER>,
+    ) {
+        const repo = this.getRepository(ISUAT_TESTER);
+        const existing = await repo.findOne({
+            where: {
+                NFRMNO: formKey.NFRMNO,
+                VORGNO: formKey.VORGNO,
+                CYEAR: formKey.CYEAR,
+                CYEAR2: formKey.CYEAR2,
+                NRUNNO: formKey.NRUNNO,
+                TESTER_EMPNO: testerEmpno,
+            },
+        });
+        if (!existing) {
+            return repo.save(
+                repo.create({
+                    ...formKey,
+                    TESTER_EMPNO: testerEmpno,
+                    TEST_STATUS: patch.TEST_STATUS || 'PENDING',
+                    CHECKED_AT: patch.CHECKED_AT ?? new Date(),
+                    REMARK: patch.REMARK ?? null,
+                    CREATED_AT: new Date(),
+                }),
+            );
+        }
+        await repo.update(
+            {
+                NFRMNO: formKey.NFRMNO,
+                VORGNO: formKey.VORGNO,
+                CYEAR: formKey.CYEAR,
+                CYEAR2: formKey.CYEAR2,
+                NRUNNO: formKey.NRUNNO,
+                TESTER_EMPNO: testerEmpno,
+            },
+            patch,
+        );
+        return { ...existing, ...patch };
     }
 
     async findUsersByEmpNos(empNos: Array<string | null | undefined>) {

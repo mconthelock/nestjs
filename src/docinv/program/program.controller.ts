@@ -37,7 +37,7 @@ export class ProgramController {
     // ------------------------------------------------------------------------
 
     @Get('divisions')
-    @ApiOperation({ summary: 'List division owner codes from DOCINV.DIVISION_MSTLST' })
+    @ApiOperation({ summary: 'List division owner codes (matching formmst FormDept owners)' })
     listDivisions() {
         return this.programService.listDivisions();
     }

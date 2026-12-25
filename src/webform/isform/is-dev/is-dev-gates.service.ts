@@ -4,9 +4,13 @@ import { Repository } from 'typeorm';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISSPEC_REQUEST } from 'src/common/Entities/webform/table/ISSPEC_REQUEST.entity';
 import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
+import { ISUAT_CHECKSHEET } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET.entity';
+import { ISUAT_CHECKSHEET_RESULT } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET_RESULT.entity';
 import { ISRLS_REQUEST } from 'src/common/Entities/webform/table/ISRLS_REQUEST.entity';
 import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
 import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
+import { fetchByFormKeys, groupByFormKey } from '../isform-batch.helper';
+import { computeUatSummary, UatSummary, UAT_PASS_THRESHOLD_PCT } from '../is-uat/is-uat-summary.helper';
 import { CompletionGatesDto } from './dto/completion-gates.dto';
 
 export interface FormKey5 {
@@ -64,6 +68,11 @@ export interface GateFormItem {
     testerCount?: number;
     TESTER_COUNT?: number;
     validTesterCount?: number;
+    uatSummary?: UatSummary;
+    passRate?: number | null;
+    resultStatus?: UatSummary['resultStatus'];
+    isResultPassed?: boolean;
+    needsRedo?: boolean;
     // Release-specific
     RELEASE_TITLE?: string;
     DEVELOPER?: string;
@@ -83,6 +92,10 @@ export interface GateSummary {
     filesCount?: number;
     testerCount?: number;
     TESTER_COUNT?: number;
+    passThreshold?: number;
+    latestPassRate?: number | null;
+    latestResultStatus?: UatSummary['resultStatus'];
+    needsRedo?: boolean;
     forms: GateFormItem[];
 }
 
@@ -176,13 +189,24 @@ function evaluateUatGate(forms: GateFormItem[]): GateSummary {
         }
     }
     const testerCount = uniqueTesters.size;
-    const passed = approvedForms.some((f) => (f.validTesterCount ?? 0) >= 1);
+    // UAT Gate passes only when an approved IS-UAT has >= 1 tester AND combined checksheet summary >= 80%
+    const passed = approvedForms.some(
+        (f) =>
+            (f.testerCount ?? 0) >= 1 &&
+            (f.isResultPassed !== undefined ? f.isResultPassed : (f.validTesterCount ?? 0) >= 1),
+    );
+    const latest = forms[0] || null;
+    const needsRedo = !passed && Boolean(latest?.needsRedo);
     return {
         vaname: 'IS-UAT',
         passed,
         approvedCount: approvedForms.length,
         testerCount,
         TESTER_COUNT: testerCount,
+        passThreshold: UAT_PASS_THRESHOLD_PCT,
+        latestPassRate: latest?.passRate ?? null,
+        latestResultStatus: latest?.resultStatus ?? 'PENDING',
+        needsRedo,
         forms,
     };
 }
@@ -208,6 +232,10 @@ export class IsDevGatesService {
         private readonly specRepo: Repository<ISSPEC_REQUEST>,
         @InjectRepository(ISUAT_REQUEST, 'mitsuConnection')
         private readonly uatRepo: Repository<ISUAT_REQUEST>,
+        @InjectRepository(ISUAT_CHECKSHEET, 'mitsuConnection')
+        private readonly uatChecksheetRepo: Repository<ISUAT_CHECKSHEET>,
+        @InjectRepository(ISUAT_CHECKSHEET_RESULT, 'mitsuConnection')
+        private readonly uatChecksheetResultRepo: Repository<ISUAT_CHECKSHEET_RESULT>,
         @InjectRepository(ISRLS_REQUEST, 'mitsuConnection')
         private readonly rlsRepo: Repository<ISRLS_REQUEST>,
         @InjectRepository(IS_FILE, 'mitsuConnection')
@@ -371,6 +399,26 @@ export class IsDevGatesService {
         ]);
 
         const specFileCounts = await this.countSpecFiles(specRows);
+        const uatFormKeys = uatRows.map((r) => ({
+            NFRMNO: r.NFRMNO,
+            VORGNO: r.VORGNO,
+            CYEAR: r.CYEAR,
+            CYEAR2: r.CYEAR2,
+            NRUNNO: r.NRUNNO,
+        }));
+        const [uatChecksheets, uatChecksheetResults] =
+            uatFormKeys.length > 0
+                ? await Promise.all([
+                      this.safeGateQuery('WEBFORM.ISUAT_CHECKSHEET', () =>
+                          fetchByFormKeys(this.uatChecksheetRepo, uatFormKeys),
+                      ),
+                      this.safeGateQuery('WEBFORM.ISUAT_CHECKSHEET_RESULT', () =>
+                          fetchByFormKeys(this.uatChecksheetResultRepo, uatFormKeys),
+                      ),
+                  ])
+                : [[], []];
+        const checksheetsByUatKey = groupByFormKey(uatChecksheets);
+        const resultsByUatKey = groupByFormKey(uatChecksheetResults);
 
         const specForms: GateFormItem[] = specRows.map((row) => {
             const filesCount = specFileCounts.get(makeFormKey(row)) || 0;
@@ -390,6 +438,8 @@ export class IsDevGatesService {
         });
 
         const uatForms: GateFormItem[] = uatRows.map((row) => {
+            const base = extractBaseFormFields(row, 'IS-UAT');
+            const key = makeFormKey(row);
             const testers: GateTesterItem[] = (row.testers || []).map((t) => {
                 const empno = String(t.TESTER_EMPNO ?? '').trim();
                 const sname = String(t.testerInfo?.SNAME ?? empno).trim();
@@ -403,8 +453,14 @@ export class IsDevGatesService {
                 };
             });
             const validTesterCount = testers.filter((t) => t.status !== 'FAIL').length;
+            const uatSummary = computeUatSummary({
+                cst: base.CST,
+                testers,
+                checksheets: checksheetsByUatKey.get(key) ?? [],
+                checksheetResults: resultsByUatKey.get(key) ?? [],
+            });
             return {
-                ...extractBaseFormFields(row, 'IS-UAT'),
+                ...base,
                 UAT_TITLE: row.UAT_TITLE,
                 TEST_ENV: row.TEST_ENV ?? null,
                 UAT_START_DATE: row.UAT_START_DATE ?? null,
@@ -413,6 +469,11 @@ export class IsDevGatesService {
                 testerCount: testers.length,
                 TESTER_COUNT: testers.length,
                 validTesterCount,
+                uatSummary,
+                passRate: uatSummary.passRate,
+                resultStatus: uatSummary.resultStatus,
+                isResultPassed: uatSummary.isPassed,
+                needsRedo: uatSummary.needsRedo,
             };
         });
 

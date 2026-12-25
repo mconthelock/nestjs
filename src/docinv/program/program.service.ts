@@ -25,15 +25,50 @@ export const DEV_TYPE_CODE_SUFFIX: Record<string, string> = {
     '4': 'A', // AS400 Application
 };
 
+/**
+ * Division / Organization owners matching `form/application/libraries/FormDept.php`
+ * (used by `formmst` in the `form` project).
+ */
+export const FORM_DEPT_OWNERS: ReadonlyArray<{
+    id: number;
+    code: string;
+    name: string;
+    link: ReadonlyArray<string>;
+}> = [
+    { id: 1, code: 'gp', name: 'GA & HR Form', link: ['030101', '020601'] },
+    { id: 2, code: 'mfg', name: 'MFG Form', link: ['060101', '060701'] },
+    { id: 3, code: 'qa', name: 'QA Form', link: ['000101', '050301', '000301', '000501'] },
+    { id: 4, code: 'is', name: 'IS Form', link: ['050601', '050603'] },
+    { id: 5, code: 'fe', name: 'FE Form', link: ['051003', '051001'] },
+    { id: 6, code: 'ie', name: 'IE Form', link: ['051401', '050401'] },
+    { id: 7, code: 'ps', name: 'PS Form', link: ['050501', '050504'] },
+    { id: 8, code: 'de', name: 'DED Form', link: ['070101'] },
+    { id: 9, code: 'epl', name: 'EPL Form', link: ['070202'] },
+    { id: 10, code: 'pur', name: 'PUR Form', link: ['090101', '120101'] },
+    { id: 11, code: 'mar', name: 'MAR Form', link: ['110101', '110201', '090301'] },
+    { id: 12, code: 'fin', name: 'Fin Form', link: ['080101'] },
+];
+
+export function resolveProgramCodePrefix(divCode: string): string {
+    const raw = String(divCode || '').trim().toUpperCase();
+    if (!raw) return '';
+    const owner = FORM_DEPT_OWNERS.find(
+        (o) =>
+            o.code.toUpperCase() === raw ||
+            o.link.some((l) => String(l).trim().toUpperCase() === raw),
+    );
+    return owner ? owner.code.toUpperCase() : raw;
+}
+
 export function generateNextProgramCode(
     divCode: string,
     devType: string,
     existingCodes: string[] = [],
 ): string {
-    const div = String(divCode || '').trim().toUpperCase();
+    const prefix = resolveProgramCodePrefix(divCode);
     const suffix = DEV_TYPE_CODE_SUFFIX[String(devType || '1').trim()] || 'P';
-    const escapedDiv = div.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`^${escapedDiv}-(\\d+)${suffix}$`, 'i');
+    const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`^${escapedPrefix}-(\\d+)${suffix}$`, 'i');
 
     let maxSeq = 0;
     for (const raw of existingCodes) {
@@ -43,7 +78,7 @@ export function generateNextProgramCode(
             if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
         }
     }
-    return `${div}-${String(maxSeq + 1).padStart(3, '0')}${suffix}`;
+    return `${prefix}-${String(maxSeq + 1).padStart(3, '0')}${suffix}`;
 }
 
 export function generateNextModuleCode(existingCodes: string[] = []): string {
@@ -93,36 +128,49 @@ export class ProgramService {
     }
 
     // ========================================================================
-    // DIVISIONS (DOCINV.DIVISION_MSTLST + PROGRAM_MST fallback)
+    // DIVISIONS (FormDept owners matching formmst + PROGRAM_MST fallback)
     // ========================================================================
 
     async listDivisions() {
-        const [mstList, progDivs] = await Promise.all([
-            this.repo.findDivisions().catch(() => []),
-            this.repo.findDistinctProgramDivCodes().catch(() => []),
-        ]);
+        const progDivs = await this.repo
+            .findDistinctProgramDivCodes()
+            .catch(() => []);
 
         const map = new Map<
             string,
-            { DIVCODE: string; DIVNAME: string; SDIVCODE: string | null }
+            {
+                DIVCODE: string;
+                DIVNAME: string;
+                SDIVCODE: string | null;
+                CODE: string | null;
+            }
         >();
-        for (const d of mstList) {
-            const code = String(d.DIVCODE || '').trim().toUpperCase();
-            if (!code) continue;
-            map.set(code, {
-                DIVCODE: code,
-                DIVNAME: String(d.DIVNAME || '').trim() || code,
-                SDIVCODE: d.SDIVCODE ? String(d.SDIVCODE).trim() : null,
-            });
-        }
-        for (const code of progDivs) {
-            if (!map.has(code)) {
-                map.set(code, { DIVCODE: code, DIVNAME: code, SDIVCODE: null });
+
+        for (const owner of FORM_DEPT_OWNERS) {
+            for (const link of owner.link) {
+                const code = String(link).trim().toUpperCase();
+                if (!code || map.has(code)) continue;
+                map.set(code, {
+                    DIVCODE: code,
+                    DIVNAME: owner.name,
+                    SDIVCODE: code,
+                    CODE: owner.code.toUpperCase(),
+                });
             }
         }
-        return Array.from(map.values()).sort((a, b) =>
-            a.DIVCODE.localeCompare(b.DIVCODE),
-        );
+
+        for (const code of progDivs) {
+            if (!map.has(code)) {
+                map.set(code, {
+                    DIVCODE: code,
+                    DIVNAME: code,
+                    SDIVCODE: null,
+                    CODE: null,
+                });
+            }
+        }
+
+        return Array.from(map.values());
     }
 
     // ========================================================================
@@ -162,10 +210,12 @@ export class ProgramService {
         }
 
         if (!code) {
-            const existingCodes = await this.repo.findProgramCodesByDivAndType(
-                divCode,
-                devType,
-            );
+            const prefix = resolveProgramCodePrefix(divCode);
+            const existingCodes =
+                await this.repo.findProgramCodesByPrefixAndType(
+                    prefix,
+                    devType,
+                );
             code = generateNextProgramCode(divCode, devType, existingCodes);
         } else {
             code = code.toUpperCase();

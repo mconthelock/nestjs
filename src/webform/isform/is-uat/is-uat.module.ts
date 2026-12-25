@@ -7,6 +7,7 @@ import { IsUatRepository } from './is-uat.repository';
 import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
 import { ISUAT_TESTER } from 'src/common/Entities/webform/table/ISUAT_TESTER.entity';
 import { ISUAT_CHECKSHEET } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET.entity';
+import { ISUAT_CHECKSHEET_RESULT } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET_RESULT.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
@@ -28,6 +29,7 @@ import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-f
                 ISUAT_REQUEST,
                 ISUAT_TESTER,
                 ISUAT_CHECKSHEET,
+                ISUAT_CHECKSHEET_RESULT,
                 ISDEV_REQUEST,
                 ISDEV_DEVELOPER,
                 FORMMST,

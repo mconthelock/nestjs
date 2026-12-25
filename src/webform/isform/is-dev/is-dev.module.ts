@@ -25,6 +25,8 @@ import { ORGANIZATIONS } from 'src/common/Entities/webform/views/ORGANIZATIONS.e
 import { ISSPEC_REQUEST } from 'src/common/Entities/webform/table/ISSPEC_REQUEST.entity';
 import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
 import { ISUAT_TESTER } from 'src/common/Entities/webform/table/ISUAT_TESTER.entity';
+import { ISUAT_CHECKSHEET } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET.entity';
+import { ISUAT_CHECKSHEET_RESULT } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET_RESULT.entity';
 import { ISRLS_REQUEST } from 'src/common/Entities/webform/table/ISRLS_REQUEST.entity';
 import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
 
@@ -48,6 +50,8 @@ import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
                 ISSPEC_REQUEST,
                 ISUAT_REQUEST,
                 ISUAT_TESTER,
+                ISUAT_CHECKSHEET,
+                ISUAT_CHECKSHEET_RESULT,
                 ISRLS_REQUEST,
                 IS_FILE,
             ],

@@ -8,6 +8,7 @@ import { getClientIP } from 'src/common/utils/ip.utils';
 import { IsUatService } from './is-uat.service';
 import { CreateIsUatDto } from './dto/create-is-uat.dto';
 import { SearchIsUatDto } from './dto/search-is-uat.dto';
+import { SubmitUatResultDto } from './dto/submit-checksheet-result.dto';
 
 @ApiTags('IS-UAT')
 @Controller('form/is/is-uat')
@@ -47,5 +48,15 @@ export class IsUatController {
             REF_CYEAR2: dto.REF_CYEAR2,
             REF_NRUNNO: Number(dto.REF_NRUNNO),
         });
+    }
+
+    @Post('submit-result')
+    @ApiOperation({
+        summary: 'Save per-tester UAT checksheet results and return aggregated >= 80% summary',
+    })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    submitResult(@Body() dto: SubmitUatResultDto) {
+        return this.isUatService.submitResult(dto);
     }
 }

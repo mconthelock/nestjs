@@ -33,10 +33,10 @@ export class SPECIAL_PROJECT_LOG {
     @Column({ type: 'date' })
     WORK_DATE: Date;
 
-    @Column({ type: 'number', precision: 8, scale: 2 })
+    @Column({ type: 'decimal', precision: 8, scale: 2 })
     HOURS_SPENT: number;
 
-    @Column({ type: 'number', precision: 5, scale: 2, nullable: true })
+    @Column({ type: 'decimal', precision: 5, scale: 2, nullable: true })
     PROGRESS_PCT: number;
 
     @Column()

@@ -49,13 +49,13 @@ export class SPECIAL_PROJECT_TASK {
     @Column({ type: 'date', nullable: true })
     ACTUAL_END_DATE: Date;
 
-    @Column({ type: 'number', precision: 10, scale: 2, default: 0 })
+    @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
     PLAN_HOURS: number;
 
-    @Column({ type: 'number', precision: 10, scale: 2, default: 0 })
+    @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
     ACTUAL_HOURS: number;
 
-    @Column({ type: 'number', precision: 5, scale: 2, default: 0 })
+    @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
     PROGRESS_PCT: number;
 
     @Column({ default: 'NOT_STARTED' })

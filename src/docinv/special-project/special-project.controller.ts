@@ -15,13 +15,17 @@ import {
     UseTransaction,
 } from 'src/common/decorator/transaction.decorator';
 import {
+    BulkCreateSpecialProjectTaskItemsDto,
+    BulkCreateSpecialProjectTasksDto,
     CreateSpecialProjectDto,
     CreateSpecialProjectLogDto,
     CreateSpecialProjectTaskDto,
+    CreateSpecialProjectTaskItemDto,
     SearchSpecialProjectDto,
     UpdateSpecialProjectDto,
     UpdateSpecialProjectLogDto,
     UpdateSpecialProjectTaskDto,
+    UpdateSpecialProjectTaskItemDto,
 } from './dto/special-project.dto';
 import { SpecialProjectService } from './special-project.service';
 
@@ -103,6 +107,17 @@ export class SpecialProjectController {
         return this.service.createTask(id, dto);
     }
 
+    @Post(':id/tasks/bulk')
+    @ApiOperation({ summary: 'Bulk import tasks/phases into a special project (e.g. from Excel)' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    bulkCreateTasks(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: BulkCreateSpecialProjectTasksDto,
+    ) {
+        return this.service.bulkCreateTasks(id, dto);
+    }
+
     @Patch('tasks/:taskId')
     @ApiOperation({ summary: 'Update a special project task/phase' })
     @UseTransaction('mitsuConnection')
@@ -120,6 +135,51 @@ export class SpecialProjectController {
     @UseForceTransaction()
     deleteTask(@Param('taskId', ParseIntPipe) taskId: number) {
         return this.service.deleteTask(taskId);
+    }
+
+    // ------------------------------------------------------------------------
+    // TASK SUB-ITEMS (PIC-LEVEL DETAILED PLAN)
+    // ------------------------------------------------------------------------
+
+    @Post('tasks/:taskId/items')
+    @ApiOperation({ summary: 'Add a PIC sub-plan item under a special project task/phase' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    createTaskItem(
+        @Param('taskId', ParseIntPipe) taskId: number,
+        @Body() dto: CreateSpecialProjectTaskItemDto,
+    ) {
+        return this.service.createTaskItem(taskId, dto);
+    }
+
+    @Post('tasks/:taskId/items/bulk')
+    @ApiOperation({ summary: 'Bulk import PIC sub-plan items under a special project task/phase (e.g. from Excel)' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    bulkCreateTaskItems(
+        @Param('taskId', ParseIntPipe) taskId: number,
+        @Body() dto: BulkCreateSpecialProjectTaskItemsDto,
+    ) {
+        return this.service.bulkCreateTaskItems(taskId, dto);
+    }
+
+    @Patch('task-items/:itemId')
+    @ApiOperation({ summary: 'Update a PIC sub-plan item' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    updateTaskItem(
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Body() dto: UpdateSpecialProjectTaskItemDto,
+    ) {
+        return this.service.updateTaskItem(itemId, dto);
+    }
+
+    @Delete('task-items/:itemId')
+    @ApiOperation({ summary: 'Delete a PIC sub-plan item' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    deleteTaskItem(@Param('itemId', ParseIntPipe) itemId: number) {
+        return this.service.deleteTaskItem(itemId);
     }
 
     // ------------------------------------------------------------------------

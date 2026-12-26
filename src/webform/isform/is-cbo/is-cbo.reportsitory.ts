@@ -2,6 +2,7 @@
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { PCDETAIL } from 'src/common/Entities/swrule/table/PCDETAIL.entity';
 
 @Injectable()
 export class IsCboRepository extends BaseRepository {
@@ -26,14 +27,11 @@ export class IsCboRepository extends BaseRepository {
         );
     }
 
-    async getDevice(uid: string) {
-        return this.ds.query(
-            `
-                SELECT * FROM SWRULE.pcdetail pc
-                WHERE pc.UID_ID = :1
-            `,
-            [uid],
-        );
+    async getDevice(uid?: string) {
+        return this.getRepository(PCDETAIL).find({
+            where: uid ? { UID_ID: uid } : {},
+            order: { PC_NAME: 'ASC' },
+        });
     }
 
     async saveLog(comname: string, empno: string) {

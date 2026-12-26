@@ -1,9 +1,7 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Post, Body } from '@nestjs/common';
 import { IsCboService } from './is-cbo.service';
-import { CreateIsCboDto } from './dto/create-is-cbo.dto';
-import { UpdateIsCboDto } from './dto/update-is-cbo.dto';
 
-@Controller('is-cbo')
+@Controller('form/is/is-cbo')
 export class IsCboController {
     constructor(private readonly isCboService: IsCboService) {}
 
@@ -13,7 +11,7 @@ export class IsCboController {
     }
 
     @Post('get-device')
-    getDevice(@Body('uid') uid: string) {
+    getDevice(@Body('uid') uid?: string) {
         return this.isCboService.getDevice(uid);
     }
 

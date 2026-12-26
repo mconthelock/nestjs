@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 import { SPECIAL_PROJECT_TASK } from './SPECIAL_PROJECT_TASK.entity';
 import { SPECIAL_PROJECT_LOG } from './SPECIAL_PROJECT_LOG.entity';
+import { SPECIAL_PROJECT_PIC } from './SPECIAL_PROJECT_PIC.entity';
 
 export type SpecialProjectStatus = 'NOT_STARTED' | 'ONGOING' | 'COMPLETED' | 'HOLD' | 'CANCELED';
 
@@ -89,4 +90,7 @@ export class SPECIAL_PROJECT {
 
     @OneToMany(() => SPECIAL_PROJECT_LOG, (log) => log.project)
     logs: SPECIAL_PROJECT_LOG[];
+
+    @OneToMany(() => SPECIAL_PROJECT_PIC, (pic) => pic.project)
+    pics: SPECIAL_PROJECT_PIC[];
 }

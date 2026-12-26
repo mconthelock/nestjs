@@ -11,7 +11,7 @@ export class IsCboService {
         return this.cbo.getListBringOut(vreqno);
     }
 
-    async getDevice(uid: string) {
+    async getDevice(uid?: string) {
         return this.cbo.getDevice(uid);
     }
 

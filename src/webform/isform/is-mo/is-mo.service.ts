@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { FormCreateService } from 'src/webform/form/create-form.service';
 import { DoactionFlowService } from 'src/webform/flow/doaction.service';
+import { FlowService } from 'src/webform/flow/flow.service';
 import { HandleFileFormService } from 'src/webform/handle-file-form/handle-file-form.service';
 import { FormDto } from 'src/webform/form/dto/form.dto';
 import { ISMO_REQUEST } from 'src/common/Entities/webform/table/ISMO_REQUEST.entity';
@@ -17,6 +18,7 @@ export class IsMoService {
         private readonly repo: IsMoRepository,
         private readonly formCreateService: FormCreateService,
         private readonly doactionFlowService: DoactionFlowService,
+        private readonly flowService: FlowService,
         private readonly fileService: HandleFileFormService,
     ) {}
 
@@ -245,6 +247,14 @@ export class IsMoService {
                 ? String(dto.SUPPORT_UPDATED_BY).trim()
                 : existing.SUPPORT_UPDATED_BY,
             SUPPORT_UPDATED_AT: new Date(),
+        });
+
+        await this.flowService.updateFlow({
+            condition: {
+                ...formKey,
+                CEXTDATA: '02',
+            },
+            VAPVNO: workerPic,
         });
 
         const updated = await this.search(formKey);

@@ -9,14 +9,21 @@ import {
     SpecialProjectStatus,
 } from 'src/common/Entities/docinv/table/SPECIAL_PROJECT.entity';
 import { SPECIAL_PROJECT_TASK } from 'src/common/Entities/docinv/table/SPECIAL_PROJECT_TASK.entity';
+import { SPECIAL_PROJECT_PIC } from 'src/common/Entities/docinv/table/SPECIAL_PROJECT_PIC.entity';
+import { SPECIAL_PROJECT_TASK_ITEM } from 'src/common/Entities/docinv/table/SPECIAL_PROJECT_TASK_ITEM.entity';
 import {
+    BulkCreateSpecialProjectTaskItemsDto,
+    BulkCreateSpecialProjectTasksDto,
     CreateSpecialProjectDto,
     CreateSpecialProjectLogDto,
     CreateSpecialProjectTaskDto,
+    CreateSpecialProjectTaskItemDto,
     SearchSpecialProjectDto,
+    SpecialProjectPicInputDto,
     UpdateSpecialProjectDto,
     UpdateSpecialProjectLogDto,
     UpdateSpecialProjectTaskDto,
+    UpdateSpecialProjectTaskItemDto,
 } from './dto/special-project.dto';
 import { SpecialProjectRepository } from './special-project.repository';
 
@@ -95,13 +102,18 @@ export class SpecialProjectService {
         });
         return projects.map((project) => {
             const tasks = Array.isArray(project.tasks) ? project.tasks : [];
+            const pics = Array.isArray(project.pics) ? project.pics : [];
             const myTasks = tasks.filter(
                 (t) => String(t.PIC_EMPNO || '').trim() === cleanEmp,
             );
             const isOwner = String(project.OWNER_EMPNO || '').trim() === cleanEmp;
+            const isProjectPic = pics.some(
+                (pic) => String(pic.EMPNO || '').trim() === cleanEmp,
+            );
             return {
                 ...project,
                 isOwner,
+                isProjectPic,
                 myTasks,
             };
         });
@@ -139,6 +151,13 @@ export class SpecialProjectService {
             CREATED_BY: actor,
             UPDATED_BY: actor,
         });
+
+        if (Array.isArray(dto.pics) && dto.pics.length > 0) {
+            await this.repo.replaceProjectPics(
+                saved.PROJECT_ID,
+                this.normalizeProjectPics(saved.PROJECT_ID, dto.pics, actor),
+            );
+        }
 
         if (Array.isArray(dto.tasks) && dto.tasks.length > 0) {
             const tasksPayload: Partial<SPECIAL_PROJECT_TASK>[] = dto.tasks.map(
@@ -228,7 +247,36 @@ export class SpecialProjectService {
         project.UPDATED_BY = actor;
 
         await this.repo.saveProject(project);
+        if (dto.pics !== undefined) {
+            await this.repo.replaceProjectPics(
+                projectId,
+                this.normalizeProjectPics(projectId, dto.pics, actor),
+            );
+        }
         return this.getProject(projectId);
+    }
+
+    private normalizeProjectPics(
+        projectId: number,
+        pics: SpecialProjectPicInputDto[] = [],
+        actor = 'SYSTEM',
+    ): Partial<SPECIAL_PROJECT_PIC>[] {
+        const seen = new Set<string>();
+        const result: Partial<SPECIAL_PROJECT_PIC>[] = [];
+        for (const item of pics) {
+            const empno = String(item?.EMPNO || '').trim();
+            if (!empno || seen.has(empno)) continue;
+            seen.add(empno);
+            result.push({
+                PROJECT_ID: projectId,
+                EMPNO: empno,
+                EMP_NAME: item.EMP_NAME?.trim() || null,
+                SEC_CODE: item.SEC_CODE?.trim().toUpperCase() || null,
+                ROLE: item.ROLE || 'MEMBER',
+                CREATED_BY: actor,
+            });
+        }
+        return result;
     }
 
     async deleteProject(projectId: number) {
@@ -279,6 +327,97 @@ export class SpecialProjectService {
 
         await this.recalculateProjectRollup(projectId, actor);
         return saved;
+    }
+
+    async bulkCreateTasks(
+        projectId: number,
+        dto: BulkCreateSpecialProjectTasksDto,
+    ) {
+        const project = await this.repo.findProjectById(projectId);
+        if (!project) {
+            throw new NotFoundException(`Special project #${projectId} not found`);
+        }
+
+        const actor = dto.CREATED_BY?.trim() || 'SYSTEM';
+        const items = Array.isArray(dto.tasks) ? dto.tasks : [];
+        if (!items.length) {
+            throw new BadRequestException('At least one task is required');
+        }
+
+        if (dto.replaceExisting) {
+            await this.repo.deleteTasksByProject(projectId);
+        }
+
+        const startSeq = dto.replaceExisting
+            ? 1
+            : await this.repo.getNextTaskSeq(projectId);
+
+        const payload: Partial<SPECIAL_PROJECT_TASK>[] = items.map((t, idx) => {
+            const pct = clampPct(t.PROGRESS_PCT ?? 0);
+            const status: SpecialProjectStatus =
+                t.STATUS ||
+                (pct >= 100 ? 'COMPLETED' : pct > 0 ? 'ONGOING' : 'NOT_STARTED');
+            return {
+                PROJECT_ID: projectId,
+                TASK_SEQ:
+                    t.TASK_SEQ != null && Number.isFinite(Number(t.TASK_SEQ))
+                        ? Number(t.TASK_SEQ)
+                        : startSeq + idx,
+                TASK_NAME: t.TASK_NAME.trim(),
+                TASK_DETAIL: t.TASK_DETAIL?.trim() || null,
+                PIC_EMPNO: t.PIC_EMPNO?.trim() || project.OWNER_EMPNO || null,
+                PIC_NAME: t.PIC_NAME?.trim() || project.OWNER_NAME || null,
+                SEC_CODE:
+                    t.SEC_CODE?.trim().toUpperCase() || project.SEC_CODE || null,
+                PLAN_START_DATE: parseOptionalDate(t.PLAN_START_DATE),
+                PLAN_END_DATE: parseOptionalDate(t.PLAN_END_DATE),
+                PLAN_HOURS: round2(t.PLAN_HOURS ?? 0),
+                ACTUAL_HOURS: 0,
+                PROGRESS_PCT: status === 'COMPLETED' ? 100 : pct,
+                STATUS: status,
+                ACTUAL_END_DATE: status === 'COMPLETED' ? new Date() : null,
+                CREATED_BY: t.CREATED_BY?.trim() || actor,
+                UPDATED_BY: t.CREATED_BY?.trim() || actor,
+            };
+        });
+
+        const saved = await this.repo.saveTasks(payload);
+
+        const subItemsPayload: Partial<SPECIAL_PROJECT_TASK_ITEM>[] = [];
+        saved.forEach((savedTask, taskIdx) => {
+            const rawItems = items[taskIdx]?.items;
+            if (!Array.isArray(rawItems) || !rawItems.length) return;
+            rawItems.forEach((it, itemIdx) => {
+                if (!it?.ITEM_NAME?.trim()) return;
+                subItemsPayload.push({
+                    TASK_ID: savedTask.TASK_ID,
+                    PROJECT_ID: projectId,
+                    ITEM_SEQ:
+                        it.ITEM_SEQ != null && Number.isFinite(Number(it.ITEM_SEQ))
+                            ? Number(it.ITEM_SEQ)
+                            : itemIdx + 1,
+                    ITEM_NAME: it.ITEM_NAME.trim(),
+                    TARGET_REF: it.TARGET_REF?.trim() || null,
+                    PLAN_DATE: parseOptionalDate(it.PLAN_DATE),
+                    PLAN_HOURS: round2(it.PLAN_HOURS ?? 0),
+                    STATUS: it.STATUS || 'PENDING',
+                    REMARK: it.REMARK?.trim() || null,
+                    CREATED_BY: it.CREATED_BY?.trim() || actor,
+                    UPDATED_BY: it.CREATED_BY?.trim() || actor,
+                });
+            });
+        });
+
+        const savedSubItems = subItemsPayload.length
+            ? await this.repo.saveTaskItems(subItemsPayload)
+            : [];
+
+        await this.recalculateProjectRollup(projectId, actor);
+        return {
+            imported: saved.length,
+            importedItems: savedSubItems.length,
+            tasks: saved,
+        };
     }
 
     async updateTask(taskId: number, dto: UpdateSpecialProjectTaskDto) {
@@ -345,6 +484,159 @@ export class SpecialProjectService {
     }
 
     // ------------------------------------------------------------------------
+    // TASK SUB-ITEMS (PIC-LEVEL DETAILED PLAN)
+    // ------------------------------------------------------------------------
+
+    async createTaskItem(taskId: number, dto: CreateSpecialProjectTaskItemDto) {
+        const task = await this.repo.findTaskById(taskId);
+        if (!task) {
+            throw new NotFoundException(`Task #${taskId} not found`);
+        }
+
+        const actor = dto.CREATED_BY?.trim() || 'SYSTEM';
+        const seq =
+            dto.ITEM_SEQ != null && Number.isFinite(Number(dto.ITEM_SEQ))
+                ? Number(dto.ITEM_SEQ)
+                : await this.repo.getNextTaskItemSeq(taskId);
+
+        const status = dto.STATUS || 'PENDING';
+        const pct =
+            status === 'DONE'
+                ? 100
+                : clampPct(dto.PROGRESS_PCT ?? 0);
+
+        const saved = await this.repo.saveTaskItem({
+            TASK_ID: taskId,
+            PROJECT_ID: task.PROJECT_ID,
+            ITEM_SEQ: seq,
+            ITEM_NAME: dto.ITEM_NAME.trim(),
+            TARGET_REF: dto.TARGET_REF?.trim() || null,
+            PLAN_DATE: parseOptionalDate(dto.PLAN_DATE),
+            PLAN_HOURS: round2(dto.PLAN_HOURS ?? 0),
+            PROGRESS_PCT: pct,
+            STATUS: pct >= 100 ? 'DONE' : status,
+            REMARK: dto.REMARK?.trim() || null,
+            CREATED_BY: actor,
+            UPDATED_BY: actor,
+        });
+
+        await this.recalculateTaskRollup(taskId, undefined, actor);
+        await this.recalculateProjectRollup(task.PROJECT_ID, actor);
+        return saved;
+    }
+
+    async bulkCreateTaskItems(
+        taskId: number,
+        dto: BulkCreateSpecialProjectTaskItemsDto,
+    ) {
+        const task = await this.repo.findTaskById(taskId);
+        if (!task) {
+            throw new NotFoundException(`Task #${taskId} not found`);
+        }
+
+        const actor = dto.CREATED_BY?.trim() || 'SYSTEM';
+        const items = Array.isArray(dto.items) ? dto.items : [];
+        if (!items.length) {
+            throw new BadRequestException('At least one sub-plan item is required');
+        }
+
+        if (dto.replaceExisting) {
+            await this.repo.deleteTaskItemsByTask(taskId);
+        }
+
+        const startSeq = dto.replaceExisting
+            ? 1
+            : await this.repo.getNextTaskItemSeq(taskId);
+
+        const payload: Partial<SPECIAL_PROJECT_TASK_ITEM>[] = items.map(
+            (it, idx) => {
+                const status = it.STATUS || 'PENDING';
+                const pct =
+                    status === 'DONE'
+                        ? 100
+                        : clampPct(it.PROGRESS_PCT ?? 0);
+                return {
+                    TASK_ID: taskId,
+                    PROJECT_ID: task.PROJECT_ID,
+                    ITEM_SEQ:
+                        it.ITEM_SEQ != null && Number.isFinite(Number(it.ITEM_SEQ))
+                            ? Number(it.ITEM_SEQ)
+                            : startSeq + idx,
+                    ITEM_NAME: it.ITEM_NAME.trim(),
+                    TARGET_REF: it.TARGET_REF?.trim() || null,
+                    PLAN_DATE: parseOptionalDate(it.PLAN_DATE),
+                    PLAN_HOURS: round2(it.PLAN_HOURS ?? 0),
+                    PROGRESS_PCT: pct,
+                    STATUS: pct >= 100 ? 'DONE' : status,
+                    REMARK: it.REMARK?.trim() || null,
+                    CREATED_BY: it.CREATED_BY?.trim() || actor,
+                    UPDATED_BY: it.CREATED_BY?.trim() || actor,
+                };
+            },
+        );
+
+        const saved = await this.repo.saveTaskItems(payload);
+        await this.recalculateTaskRollup(taskId, undefined, actor);
+        await this.recalculateProjectRollup(task.PROJECT_ID, actor);
+        return { imported: saved.length, items: saved };
+    }
+
+    async updateTaskItem(itemId: number, dto: UpdateSpecialProjectTaskItemDto) {
+        const item = await this.repo.findTaskItemById(itemId);
+        if (!item) {
+            throw new NotFoundException(`Task item #${itemId} not found`);
+        }
+
+        const actor = dto.UPDATED_BY?.trim() || 'SYSTEM';
+
+        if (dto.ITEM_SEQ !== undefined) item.ITEM_SEQ = Number(dto.ITEM_SEQ);
+        if (dto.ITEM_NAME !== undefined) item.ITEM_NAME = dto.ITEM_NAME.trim();
+        if (dto.TARGET_REF !== undefined)
+            item.TARGET_REF = dto.TARGET_REF?.trim() || null;
+        if (dto.PLAN_DATE !== undefined)
+            item.PLAN_DATE = parseOptionalDate(dto.PLAN_DATE);
+        if (dto.PLAN_HOURS !== undefined) item.PLAN_HOURS = round2(dto.PLAN_HOURS);
+        if (dto.PROGRESS_PCT !== undefined) {
+            item.PROGRESS_PCT = clampPct(dto.PROGRESS_PCT);
+        }
+        if (dto.STATUS !== undefined) {
+            item.STATUS = dto.STATUS;
+            if (dto.STATUS === 'DONE') item.PROGRESS_PCT = 100;
+            else if (dto.STATUS === 'PENDING' && dto.PROGRESS_PCT === undefined) {
+                item.PROGRESS_PCT = 0;
+            }
+        } else if (dto.PROGRESS_PCT !== undefined) {
+            if (item.PROGRESS_PCT >= 100) item.STATUS = 'DONE';
+            else if (item.PROGRESS_PCT > 0 && item.STATUS === 'PENDING') {
+                item.STATUS = 'IN_PROGRESS';
+            }
+        }
+        if (dto.REMARK !== undefined) item.REMARK = dto.REMARK?.trim() || null;
+        item.UPDATED_BY = actor;
+
+        const saved = await this.repo.saveTaskItem(item);
+        await this.recalculateTaskRollup(item.TASK_ID, undefined, actor);
+        await this.recalculateProjectRollup(item.PROJECT_ID, actor);
+        return saved;
+    }
+
+    async deleteTaskItem(itemId: number) {
+        const item = await this.repo.findTaskItemById(itemId);
+        if (!item) {
+            throw new NotFoundException(`Task item #${itemId} not found`);
+        }
+        await this.repo.deleteTaskItem(itemId);
+        await this.recalculateTaskRollup(item.TASK_ID, undefined, 'SYSTEM');
+        await this.recalculateProjectRollup(item.PROJECT_ID, 'SYSTEM');
+        return {
+            deleted: true,
+            ITEM_ID: itemId,
+            TASK_ID: item.TASK_ID,
+            PROJECT_ID: item.PROJECT_ID,
+        };
+    }
+
+    // ------------------------------------------------------------------------
     // WORK LOGS (PROGRESS UPDATES & ACTUAL HOURS)
     // ------------------------------------------------------------------------
 
@@ -356,6 +648,7 @@ export class SpecialProjectService {
 
         const actor = dto.CREATED_BY?.trim() || dto.EMPNO.trim() || 'SYSTEM';
         let taskId: number | null = null;
+        let itemId: number | null = null;
         if (dto.TASK_ID != null) {
             const task = await this.repo.findTaskById(Number(dto.TASK_ID));
             if (!task || task.PROJECT_ID !== projectId) {
@@ -364,6 +657,21 @@ export class SpecialProjectService {
                 );
             }
             taskId = task.TASK_ID;
+        }
+        if (dto.ITEM_ID != null) {
+            const item = await this.repo.findTaskItemById(Number(dto.ITEM_ID));
+            if (!item || item.PROJECT_ID !== projectId) {
+                throw new BadRequestException(
+                    `Task item #${dto.ITEM_ID} does not belong to project #${projectId}`,
+                );
+            }
+            if (taskId != null && item.TASK_ID !== taskId) {
+                throw new BadRequestException(
+                    `Task item #${dto.ITEM_ID} does not belong to task #${taskId}`,
+                );
+            }
+            taskId = item.TASK_ID;
+            itemId = item.ITEM_ID;
         }
 
         const workDate = parseOptionalDate(dto.WORK_DATE);
@@ -374,6 +682,7 @@ export class SpecialProjectService {
         const saved = await this.repo.saveLog({
             PROJECT_ID: projectId,
             TASK_ID: taskId,
+            ITEM_ID: itemId,
             EMPNO: dto.EMPNO.trim(),
             EMP_NAME: dto.EMP_NAME?.trim() || null,
             SEC_CODE: dto.SEC_CODE?.trim().toUpperCase() || project.SEC_CODE || null,
@@ -386,10 +695,20 @@ export class SpecialProjectService {
             UPDATED_BY: actor,
         });
 
+        if (itemId != null && dto.PROGRESS_PCT != null) {
+            await this.updateTaskItemProgressFromLog(
+                itemId,
+                clampPct(dto.PROGRESS_PCT),
+                actor,
+            );
+        }
+
         if (taskId != null) {
             await this.recalculateTaskRollup(
                 taskId,
-                dto.PROGRESS_PCT != null ? clampPct(dto.PROGRESS_PCT) : undefined,
+                itemId == null && dto.PROGRESS_PCT != null
+                    ? clampPct(dto.PROGRESS_PCT)
+                    : undefined,
                 actor,
             );
         }
@@ -416,6 +735,7 @@ export class SpecialProjectService {
         if (dto.TASK_ID !== undefined) {
             if (dto.TASK_ID === null) {
                 log.TASK_ID = null;
+                log.ITEM_ID = null;
             } else {
                 const task = await this.repo.findTaskById(Number(dto.TASK_ID));
                 if (!task || task.PROJECT_ID !== log.PROJECT_ID) {
@@ -423,7 +743,29 @@ export class SpecialProjectService {
                         `Task #${dto.TASK_ID} does not belong to project #${log.PROJECT_ID}`,
                     );
                 }
+                if (log.TASK_ID !== task.TASK_ID) {
+                    log.ITEM_ID = null;
+                }
                 log.TASK_ID = task.TASK_ID;
+            }
+        }
+        if (dto.ITEM_ID !== undefined) {
+            if (dto.ITEM_ID === null) {
+                log.ITEM_ID = null;
+            } else {
+                const item = await this.repo.findTaskItemById(Number(dto.ITEM_ID));
+                if (!item || item.PROJECT_ID !== log.PROJECT_ID) {
+                    throw new BadRequestException(
+                        `Task item #${dto.ITEM_ID} does not belong to project #${log.PROJECT_ID}`,
+                    );
+                }
+                if (log.TASK_ID != null && item.TASK_ID !== log.TASK_ID) {
+                    throw new BadRequestException(
+                        `Task item #${dto.ITEM_ID} does not belong to task #${log.TASK_ID}`,
+                    );
+                }
+                log.TASK_ID = item.TASK_ID;
+                log.ITEM_ID = item.ITEM_ID;
             }
         }
         if (dto.EMPNO !== undefined) log.EMPNO = dto.EMPNO.trim();
@@ -446,13 +788,23 @@ export class SpecialProjectService {
 
         const saved = await this.repo.saveLog(log);
 
+        if (saved.ITEM_ID != null && dto.PROGRESS_PCT != null) {
+            await this.updateTaskItemProgressFromLog(
+                saved.ITEM_ID,
+                clampPct(dto.PROGRESS_PCT),
+                actor,
+            );
+        }
+
         if (prevTaskId && prevTaskId !== saved.TASK_ID) {
             await this.recalculateTaskRollup(prevTaskId, undefined, actor);
         }
         if (saved.TASK_ID != null) {
             await this.recalculateTaskRollup(
                 saved.TASK_ID,
-                dto.PROGRESS_PCT != null ? clampPct(dto.PROGRESS_PCT) : undefined,
+                saved.ITEM_ID == null && dto.PROGRESS_PCT != null
+                    ? clampPct(dto.PROGRESS_PCT)
+                    : undefined,
                 actor,
             );
         }
@@ -497,6 +849,22 @@ export class SpecialProjectService {
         return `SP-${fiscalYear}-${Date.now().toString().slice(-4)}`;
     }
 
+    private async updateTaskItemProgressFromLog(
+        itemId: number,
+        progressPct: number,
+        actor: string,
+    ) {
+        const item = await this.repo.findTaskItemById(itemId);
+        if (!item) return;
+        item.PROGRESS_PCT = clampPct(progressPct);
+        if (item.STATUS !== 'CANCELED') {
+            if (item.PROGRESS_PCT >= 100) item.STATUS = 'DONE';
+            else if (item.PROGRESS_PCT > 0) item.STATUS = 'IN_PROGRESS';
+        }
+        item.UPDATED_BY = actor;
+        await this.repo.saveTaskItem(item);
+    }
+
     private async recalculateTaskRollup(
         taskId: number,
         explicitProgressPct: number | undefined,
@@ -518,6 +886,36 @@ export class SpecialProjectService {
 
         if (explicitProgressPct !== undefined) {
             task.PROGRESS_PCT = clampPct(explicitProgressPct);
+        } else {
+            const items = await this.repo.findTaskItemsByTask(taskId);
+            const activeItems = (Array.isArray(items) ? items : []).filter(
+                (it) => it.STATUS !== 'CANCELED',
+            );
+            if (activeItems.length > 0) {
+                const sumItemPlan = round2(
+                    activeItems.reduce(
+                        (sum, it) => sum + (Number(it.PLAN_HOURS) || 0),
+                        0,
+                    ),
+                );
+                if (sumItemPlan > 0) {
+                    const weighted = activeItems.reduce(
+                        (sum, it) =>
+                            sum +
+                            (Number(it.PLAN_HOURS) || 0) *
+                                (Number(it.PROGRESS_PCT) || 0),
+                        0,
+                    );
+                    task.PROGRESS_PCT = clampPct(weighted / sumItemPlan);
+                } else {
+                    const avg =
+                        activeItems.reduce(
+                            (sum, it) => sum + (Number(it.PROGRESS_PCT) || 0),
+                            0,
+                        ) / activeItems.length;
+                    task.PROGRESS_PCT = clampPct(avg);
+                }
+            }
         }
 
         if (task.STATUS !== 'CANCELED' && task.STATUS !== 'HOLD') {

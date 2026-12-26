@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { SPECIAL_PROJECT, SpecialProjectStatus } from './SPECIAL_PROJECT.entity';
 import { SPECIAL_PROJECT_LOG } from './SPECIAL_PROJECT_LOG.entity';
+import { SPECIAL_PROJECT_TASK_ITEM } from './SPECIAL_PROJECT_TASK_ITEM.entity';
 
 @Entity({ name: 'SPECIAL_PROJECT_TASK', schema: 'DOCINV', database: 'docinv' })
 export class SPECIAL_PROJECT_TASK {
@@ -81,4 +82,7 @@ export class SPECIAL_PROJECT_TASK {
 
     @OneToMany(() => SPECIAL_PROJECT_LOG, (log) => log.task)
     logs: SPECIAL_PROJECT_LOG[];
+
+    @OneToMany(() => SPECIAL_PROJECT_TASK_ITEM, (item) => item.task)
+    items: SPECIAL_PROJECT_TASK_ITEM[];
 }

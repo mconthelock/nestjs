@@ -13,6 +13,7 @@ import { PERFORMANCE_LOGGER } from 'src/common/logger/performance-logger.provide
 import { Logger } from 'winston';
 import { transactionContext } from 'src/common/interceptors/transaction-context';
 import { IsDevGatesService } from '../isform/is-dev/is-dev-gates.service';
+import { PurPrFlowHookService } from 'src/pursys/purchase-requisitions/pur-pr-flow-hook.service';
 
 @Injectable()
 export class DoactionFlowService extends FlowService {
@@ -26,6 +27,8 @@ export class DoactionFlowService extends FlowService {
         @Inject(PERFORMANCE_LOGGER) private readonly perfLogger: Logger,
         @Optional()
         private readonly isDevGatesService?: IsDevGatesService,
+        @Optional()
+        private readonly purPrFlowHookService?: PurPrFlowHookService,
     ) {
         super(repService, repo);
     }
@@ -213,6 +216,20 @@ export class DoactionFlowService extends FlowService {
             }
 
             await this.updateFromStatus(form);
+            if (this.purPrFlowHookService) {
+                await this.purPrFlowHookService.onFlowAction({
+                    form: {
+                        NFRMNO: Number(form.NFRMNO),
+                        VORGNO: String(form.VORGNO ?? '').trim(),
+                        CYEAR: String(form.CYEAR ?? '').trim(),
+                        CYEAR2: String(form.CYEAR2 ?? '').trim(),
+                        NRUNNO: Number(form.NRUNNO),
+                    },
+                    action: ACTION,
+                    actorEmpno: EMPNO,
+                    remark: REMARK,
+                });
+            }
             if (mailStepNo) {
                 const targetStepNo = mailStepNo;
                 transactionContext.exit(() => {

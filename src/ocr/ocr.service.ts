@@ -14,6 +14,8 @@ export interface ExtractTemplateOptions {
     mode?: 'document' | 'photo';
     includeRaw?: boolean;
     useGemini?: boolean;
+    /** Optional context appended to the template's Gemini prompt (e.g. candidate product catalog). */
+    promptAppendix?: string;
 }
 
 @Injectable()
@@ -86,7 +88,10 @@ export class OcrService {
         formData.append('output_json', 'true');
         formData.append('include_raw', String(includeRaw));
         if (useGemini) {
-            formData.append('gemini_prompt', template.prompt);
+            const finalPrompt = options.promptAppendix?.trim()
+                ? `${template.prompt}\n\n${options.promptAppendix.trim()}`
+                : template.prompt;
+            formData.append('gemini_prompt', finalPrompt);
             formData.append('response_schema', JSON.stringify(template.schema));
             if (template.model) {
                 formData.append('gemini_model', template.model);

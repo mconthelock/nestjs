@@ -7,6 +7,10 @@ import { BudgetPlan } from 'src/common/Entities/pursys/table/BUDGET_PLANS.entity
 import { BudgetLine } from 'src/common/Entities/pursys/table/BUDGET_LINES.entity';
 import { BudgetPaymentPlan } from 'src/common/Entities/pursys/table/BUDGET_PAYMENT_PLANS.entity';
 import { BudgetTransaction } from 'src/common/Entities/pursys/table/BUDGET_TRANSACTIONS.entity';
+import { BudgetApprovalRule } from 'src/common/Entities/pursys/table/BUDGET_APPROVAL_RULES.entity';
+import { BudgetApprovalRulesRepository } from './approval-rules/budget-approval-rules.repository';
+import { BudgetApprovalRulesService } from './approval-rules/budget-approval-rules.service';
+import { BudgetApprovalRulesController } from './approval-rules/budget-approval-rules.controller';
 import { BudgetRolesGuard } from './common/budget-rbac';
 import { BudgetCategoryRepository } from './categories/budget-category.repository';
 import { BudgetCategoriesService } from './categories/budget-categories.service';
@@ -41,6 +45,7 @@ export const BUDGET_ENTITIES = [
     BudgetLine,
     BudgetPaymentPlan,
     BudgetTransaction,
+    BudgetApprovalRule,
 ];
 
 const ConfiguredReportsModule = ReportsModule.withInReviewProvider(
@@ -60,6 +65,7 @@ const ConfiguredReportsModule = ReportsModule.withInReviewProvider(
         BudgetControlController,
         BudgetTransactionsController,
         BudgetSharedPoolsController,
+        BudgetApprovalRulesController,
     ],
     providers: [
         BudgetRolesGuard,
@@ -78,6 +84,8 @@ const ConfiguredReportsModule = ReportsModule.withInReviewProvider(
         BudgetTransactionsService,
         BudgetSharedPoolRepository,
         BudgetSharedPoolsService,
+        BudgetApprovalRulesRepository,
+        BudgetApprovalRulesService,
     ],
     exports: [
         TypeOrmModule,
@@ -96,6 +104,8 @@ const ConfiguredReportsModule = ReportsModule.withInReviewProvider(
         BudgetTransactionsService,
         BudgetSharedPoolRepository,
         BudgetSharedPoolsService,
+        BudgetApprovalRulesRepository,
+        BudgetApprovalRulesService,
         ConfiguredReportsModule,
     ],
 })

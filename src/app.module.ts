@@ -44,6 +44,7 @@ import { IedocModule } from './iedoc/iedoc.module';
 import { TakeoutModule } from './takeout/takeout.module';
 import { DtiModule } from './dti/dti.module';
 import { GitlabModule } from './gitlab/gitlab.module';
+import { OcrModule } from './ocr/ocr.module';
 
 @Module({
     imports: [
@@ -82,7 +83,7 @@ import { GitlabModule } from './gitlab/gitlab.module';
         TakeoutModule,
         DtiModule,
         GitlabModule,
-        TakeoutModule,
+        OcrModule,
     ],
     providers: [
         HttpLoggingInterceptor,

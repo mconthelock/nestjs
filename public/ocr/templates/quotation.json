@@ -1,0 +1,60 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt": [
+    "Extract the Vendor Quotation header and line items from the OCR text into JSON matching the schema.",
+    "Rules:",
+    "1) Format all dates (quotation_date, valid_from, valid_to) as YYYY-MM-DD. Convert Buddhist Era (พ.ศ.) years to Gregorian (subtract 543).",
+    "2) If valid_from is not explicitly stated, set valid_from equal to quotation_date. If validity is given as a duration (e.g. '30 days' or 'Valid 30 days'), compute valid_to from quotation_date.",
+    "3) Normalize currency_code to match AMEC system codes: 'Bt.' for THB/Baht/บาท/฿, 'USD' for US$/USD, 'JPY' for JPY/¥, 'EUR' for EUR/€, 'SGD' for SGD.",
+    "4) Convert unit_price, min_quantity, and lead_time_days to plain numbers without commas or currency symbols. If lead time is in weeks, convert to days (1 week = 7 days).",
+    "5) Exclude subtotal, VAT, grand total, discount summary, or shipping-only summary rows from `items` unless they are actual quoted line items.",
+    "6) Use null for missing fields; never fabricate values.",
+    "7) PRODUCT MAPPING: If an 'EXISTING SYSTEM PRODUCTS CATALOG' section is provided below, compare each extracted line item against those existing products (by SKU, part number, model, dimensions, Thai/English synonyms, and unit) to prevent creating duplicate items.",
+    "   - Set `matched_product_id` to the exact integer ID from the catalog ONLY if it is genuinely the same product; otherwise set null.",
+    "   - Set `match_confidence` (0-100 integer): 85-100 for exact/near-exact match, 50-84 for likely same product needing human review, 0-49 if uncertain or new item.",
+    "   - Set `match_reason` to a brief Thai or English explanation (e.g. 'SKU/Part No. ตรงกัน' or 'สเปคและขนาดตรงกันต่างแค่คำอธิบาย').",
+    "   - Set `alternative_product_ids` to up to 3 other close candidate integer IDs from the catalog (empty array if none)."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "quotation_no": { "type": ["string", "null"], "description": "Quotation number / QT No. / Ref No." },
+      "vendor_name": { "type": ["string", "null"], "description": "Supplier / Vendor company name" },
+      "vendor_tax_id": { "type": ["string", "null"], "description": "Vendor Tax ID (13 digits if Thai)" },
+      "quotation_date": { "type": ["string", "null"], "description": "Quotation issue date in YYYY-MM-DD" },
+      "valid_from": { "type": ["string", "null"], "description": "Price validity start date in YYYY-MM-DD" },
+      "valid_to": { "type": ["string", "null"], "description": "Price validity end / expiration date in YYYY-MM-DD" },
+      "currency_code": { "type": ["string", "null"], "description": "Normalized currency code: Bt., USD, JPY, EUR, SGD" },
+      "payment_term": { "type": ["string", "null"], "description": "Payment terms (e.g. Credit 30 days)" },
+      "delivery_term": { "type": ["string", "null"], "description": "Delivery / lead time terms" },
+      "remarks": { "type": ["string", "null"], "description": "Important conditions, payment/delivery notes" },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "line_no": { "type": ["string", "null"], "description": "Line / Item number" },
+            "raw_sku": { "type": ["string", "null"], "description": "Product code / SKU / Part No. / Model from the quotation" },
+            "raw_name": { "type": ["string", "null"], "description": "Product name / item description from the quotation" },
+            "unit_code": { "type": ["string", "null"], "description": "Unit of measure (e.g. Pce, PCS, Set, Box, M, Kg)" },
+            "unit_price": { "type": ["number", "null"], "description": "Unit price per UOM (numeric)" },
+            "currency_code": { "type": ["string", "null"], "description": "Line currency code if different from header" },
+            "min_quantity": { "type": ["number", "null"], "description": "Quoted quantity or MOQ (default 1)" },
+            "lead_time_days": { "type": ["number", "null"], "description": "Lead time in days if specified per item" },
+            "remarks": { "type": ["string", "null"], "description": "Line-level remarks or specification notes" },
+            "matched_product_id": { "type": ["integer", "null"], "description": "Matched existing product ID from catalog, or null" },
+            "match_confidence": { "type": ["integer", "null"], "description": "Confidence 0-100 for matched_product_id" },
+            "match_reason": { "type": ["string", "null"], "description": "Short reason for the match or why no match" },
+            "alternative_product_ids": {
+              "type": "array",
+              "items": { "type": "integer" },
+              "description": "Up to 3 alternative close product IDs from catalog"
+            }
+          },
+          "required": ["raw_name", "unit_price"]
+        }
+      }
+    },
+    "required": ["items"]
+  }
+}

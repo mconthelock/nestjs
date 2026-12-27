@@ -24,6 +24,7 @@ import { OrgTreeModule } from '../org-tree/org-tree.module';
 import { FlowmstModule } from '../flowmst/flowmst.module';
 import { PerformanceLoggerProvider } from 'src/common/logger/performance-logger.provider';
 import { IsDevGatesModule } from '../isform/is-dev/is-dev-gates.module';
+import { PurPrFlowHookModule } from 'src/pursys/purchase-requisitions/pur-pr-flow-hook.module';
 
 @Module({
     imports: [
@@ -40,6 +41,7 @@ import { IsDevGatesModule } from '../isform/is-dev/is-dev-gates.module';
         OrgposModule,
         OrgTreeModule,
         IsDevGatesModule,
+        PurPrFlowHookModule,
     ],
     controllers: [FlowController],
     providers: [

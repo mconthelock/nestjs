@@ -12,6 +12,7 @@ import { VendorsModule } from './vendors/vendors.module';
 import { StocksModule } from './stocks/stocks.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 import { BudgetModule } from './budget/budget.module';
+import { PurchaseRequisitionsModule } from './purchase-requisitions/purchase-requisitions.module';
 
 @Module({
     imports: [
@@ -28,6 +29,7 @@ import { BudgetModule } from './budget/budget.module';
         StocksModule,
         WarehousesModule,
         BudgetModule,
+        PurchaseRequisitionsModule,
     ],
 })
 export class PursysModule {}

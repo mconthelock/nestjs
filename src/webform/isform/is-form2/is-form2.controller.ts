@@ -65,7 +65,7 @@ export class IsForm2Controller {
 
     @Post('confirm-spec')
     @ApiOperation({
-        summary: 'Dual Sign-Off (USER / IS) or Return; auto-creates Draft IS-FORM3 when both confirm',
+        summary: 'Confirm Spec (USER sign-off) or Return; auto-creates Draft IS-FORM3 immediately when USER confirms',
     })
     @UseTransaction('mitsuConnection')
     @UseForceTransaction()

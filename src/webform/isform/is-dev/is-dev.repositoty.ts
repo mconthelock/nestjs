@@ -24,6 +24,12 @@ import { ISDEV_INVESTMENT } from 'src/common/Entities/webform/table/ISDEV_INVEST
 import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
 import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
+import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
+import { ISSPEC_REQUEST } from 'src/common/Entities/webform/table/ISSPEC_REQUEST.entity';
+import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
+import { ISUAT_CHECKSHEET } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET.entity';
+import { ISUAT_CHECKSHEET_RESULT } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET_RESULT.entity';
+import { ISRLS_REQUEST } from 'src/common/Entities/webform/table/ISRLS_REQUEST.entity';
 import { User } from 'src/common/Entities/amec/views/user.entity';
 import { now as formatNow } from 'src/common/utils/dayjs.utils';
 import {
@@ -209,6 +215,245 @@ export class IsDevFormRepository extends BaseRepository {
 
     async findUsersByEmpNos(empNos: Array<string | null | undefined>) {
         return fetchUsersByEmpNos(this.getRepository(User), empNos);
+    }
+
+    async findGateDevelopers(
+        form1Key: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        filterDevPic?: string,
+    ) {
+        const qb = this.getRepository(ISDEV_DEVELOPER)
+            .createQueryBuilder('dev')
+            .leftJoinAndSelect('dev.info', 'info')
+            .where('dev.NFRMNO = :NFRMNO', { NFRMNO: form1Key.NFRMNO })
+            .andWhere('dev.VORGNO = :VORGNO', { VORGNO: form1Key.VORGNO })
+            .andWhere('dev.CYEAR = :CYEAR', { CYEAR: form1Key.CYEAR })
+            .andWhere('dev.CYEAR2 = :CYEAR2', { CYEAR2: form1Key.CYEAR2 })
+            .andWhere('dev.NRUNNO = :NRUNNO', { NRUNNO: form1Key.NRUNNO })
+            .orderBy('dev.DEV_SEQ', 'ASC');
+        if (filterDevPic) {
+            qb.andWhere('dev.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
+        }
+        return qb.getMany();
+    }
+
+    async findGateSpecs(
+        refWhere: {
+            REF_NFRMNO: number;
+            REF_VORGNO: string;
+            REF_CYEAR: string;
+            REF_CYEAR2: string;
+            REF_NRUNNO: number;
+        },
+        filterDevPic?: string,
+    ) {
+        const qb = this.getRepository(ISSPEC_REQUEST)
+            .createQueryBuilder('spec')
+            .leftJoinAndSelect('spec.form', 'form')
+            .leftJoinAndSelect('form.formmst', 'formmst')
+            .where('spec.REF_NFRMNO = :REF_NFRMNO', refWhere)
+            .andWhere('spec.REF_VORGNO = :REF_VORGNO', refWhere)
+            .andWhere('spec.REF_CYEAR = :REF_CYEAR', refWhere)
+            .andWhere('spec.REF_CYEAR2 = :REF_CYEAR2', refWhere)
+            .andWhere('spec.REF_NRUNNO = :REF_NRUNNO', refWhere)
+            .orderBy('spec.NRUNNO', 'DESC');
+        if (filterDevPic) {
+            qb.andWhere('spec.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
+        }
+        return qb.getMany();
+    }
+
+    async findGateUats(
+        refWhere: {
+            REF_NFRMNO: number;
+            REF_VORGNO: string;
+            REF_CYEAR: string;
+            REF_CYEAR2: string;
+            REF_NRUNNO: number;
+        },
+        filterDevPic?: string,
+    ) {
+        const qb = this.getRepository(ISUAT_REQUEST)
+            .createQueryBuilder('uat')
+            .leftJoinAndSelect('uat.form', 'form')
+            .leftJoinAndSelect('form.formmst', 'formmst')
+            .leftJoinAndSelect('uat.testers', 'testers')
+            .leftJoinAndSelect('testers.testerInfo', 'testerInfo')
+            .where('uat.REF_NFRMNO = :REF_NFRMNO', refWhere)
+            .andWhere('uat.REF_VORGNO = :REF_VORGNO', refWhere)
+            .andWhere('uat.REF_CYEAR = :REF_CYEAR', refWhere)
+            .andWhere('uat.REF_CYEAR2 = :REF_CYEAR2', refWhere)
+            .andWhere('uat.REF_NRUNNO = :REF_NRUNNO', refWhere)
+            .orderBy('uat.NRUNNO', 'DESC');
+        if (filterDevPic) {
+            qb.andWhere('uat.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
+        }
+        return qb.getMany();
+    }
+
+    async findGateReleases(
+        refWhere: {
+            REF_NFRMNO: number;
+            REF_VORGNO: string;
+            REF_CYEAR: string;
+            REF_CYEAR2: string;
+            REF_NRUNNO: number;
+        },
+        filterDevPic?: string,
+    ) {
+        const qb = this.getRepository(ISRLS_REQUEST)
+            .createQueryBuilder('rls')
+            .leftJoinAndSelect('rls.form', 'form')
+            .leftJoinAndSelect('form.formmst', 'formmst')
+            .where('rls.REF_NFRMNO = :REF_NFRMNO', refWhere)
+            .andWhere('rls.REF_VORGNO = :REF_VORGNO', refWhere)
+            .andWhere('rls.REF_CYEAR = :REF_CYEAR', refWhere)
+            .andWhere('rls.REF_CYEAR2 = :REF_CYEAR2', refWhere)
+            .andWhere('rls.REF_NRUNNO = :REF_NRUNNO', refWhere)
+            .orderBy('rls.NRUNNO', 'DESC');
+        if (filterDevPic) {
+            qb.andWhere('rls.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
+        }
+        return qb.getMany();
+    }
+
+    async findGateUatChecksheets(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISUAT_CHECKSHEET), keys);
+    }
+
+    async findGateUatChecksheetResults(keys: Array<Partial<FormCompositeKey> | null | undefined>) {
+        return fetchByFormKeys(this.getRepository(ISUAT_CHECKSHEET_RESULT), keys);
+    }
+
+    async findGateFiles(nfrmnos: number[], nrunnos: number[]) {
+        if (nfrmnos.length === 0 || nrunnos.length === 0) return [];
+        return this.getRepository(IS_FILE)
+            .createQueryBuilder('file')
+            .where('file.NFRMNO IN (:...nfrmnos)', { nfrmnos })
+            .andWhere('file.NRUNNO IN (:...nrunnos)', { nrunnos })
+            .getMany();
+    }
+
+    async findGateParentForm1Key(formKey: {
+        NFRMNO: number;
+        VORGNO: string;
+        CYEAR: string;
+        CYEAR2: string;
+        NRUNNO: number;
+    }): Promise<{
+        NFRMNO: number;
+        VORGNO: string;
+        CYEAR: string;
+        CYEAR2: string;
+        NRUNNO: number;
+    } | null> {
+        const mst = await this.getRepository(FORMMST).findOne({
+            where: {
+                NNO: Number(formKey.NFRMNO),
+                VORGNO: String(formKey.VORGNO ?? '').trim(),
+                CYEAR: String(formKey.CYEAR ?? '').trim(),
+            },
+        });
+        const vaname = String(mst?.VANAME ?? '').trim().toUpperCase();
+
+        let refRow: {
+            REF_NFRMNO?: number;
+            REF_VORGNO?: string;
+            REF_CYEAR?: string;
+            REF_CYEAR2?: string;
+            REF_NRUNNO?: number;
+        } | null = null;
+
+        const whereKey = {
+            NFRMNO: Number(formKey.NFRMNO),
+            VORGNO: String(formKey.VORGNO ?? '').trim(),
+            CYEAR: String(formKey.CYEAR ?? '').trim(),
+            CYEAR2: String(formKey.CYEAR2 ?? '').trim(),
+            NRUNNO: Number(formKey.NRUNNO),
+        };
+
+        if (vaname === 'IS-SPEC') {
+            refRow = await this.getRepository(ISSPEC_REQUEST).findOne({ where: whereKey });
+        } else if (vaname === 'IS-UAT') {
+            refRow = await this.getRepository(ISUAT_REQUEST).findOne({ where: whereKey });
+        } else if (vaname === 'IS-RLS') {
+            refRow = await this.getRepository(ISRLS_REQUEST).findOne({ where: whereKey });
+        } else {
+            return null;
+        }
+
+        if (
+            !refRow ||
+            refRow.REF_NFRMNO == null ||
+            refRow.REF_NRUNNO == null ||
+            !refRow.REF_VORGNO ||
+            !refRow.REF_CYEAR ||
+            !refRow.REF_CYEAR2
+        ) {
+            return null;
+        }
+
+        return {
+            NFRMNO: Number(refRow.REF_NFRMNO),
+            VORGNO: String(refRow.REF_VORGNO).trim(),
+            CYEAR: String(refRow.REF_CYEAR).trim(),
+            CYEAR2: String(refRow.REF_CYEAR2).trim(),
+            NRUNNO: Number(refRow.REF_NRUNNO),
+        };
+    }
+
+    async markCompletedFromGates(
+        formKey: {
+            NFRMNO: number;
+            VORGNO: string;
+            CYEAR: string;
+            CYEAR2: string;
+            NRUNNO: number;
+        },
+        dates: {
+            devStartActual?: Date | null;
+            devEndActual: Date;
+        },
+    ): Promise<{ updated: boolean; alreadyCompleted: boolean }> {
+        const reqRepo = this.getRepository(ISDEV_REQUEST);
+        const existing = await reqRepo.findOne({
+            where: formKey,
+            relations: ['form', 'status'],
+        });
+        if (!existing) {
+            return { updated: false, alreadyCompleted: false };
+        }
+
+        const cst = String(existing.form?.CST ?? '').trim();
+        const statusText = `${existing.status?.STATUS_ACTION ?? ''} ${existing.status?.STATUS_DESC ?? ''}`;
+        if (cst === '3' || cst === '9' || /cancel|postpone/i.test(statusText)) {
+            return { updated: false, alreadyCompleted: false };
+        }
+
+        const isStatusCompleted = Number(existing.STATUS) === 8;
+        const hasEndActual = existing.DEV_END_ACTUAL != null;
+        if (isStatusCompleted && hasEndActual) {
+            return { updated: false, alreadyCompleted: true };
+        }
+
+        const patch: Partial<ISDEV_REQUEST> = {};
+        if (!isStatusCompleted) {
+            patch.STATUS = 8;
+        }
+        if (!hasEndActual) {
+            patch.DEV_END_ACTUAL = dates.devEndActual;
+        }
+        if (existing.DEV_START_ACTUAL == null && dates.devStartActual != null) {
+            patch.DEV_START_ACTUAL = dates.devStartActual;
+        }
+
+        await reqRepo.update(formKey, patch);
+        return { updated: true, alreadyCompleted: false };
     }
 
     async autoApproveForm(

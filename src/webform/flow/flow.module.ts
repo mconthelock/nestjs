@@ -23,6 +23,7 @@ import { OrgposModule } from '../orgpos/orgpos.module';
 import { OrgTreeModule } from '../org-tree/org-tree.module';
 import { FlowmstModule } from '../flowmst/flowmst.module';
 import { PerformanceLoggerProvider } from 'src/common/logger/performance-logger.provider';
+import { IsDevModule } from '../isform/is-dev/is-dev.module';
 
 @Module({
     imports: [
@@ -38,6 +39,7 @@ import { PerformanceLoggerProvider } from 'src/common/logger/performance-logger.
         UsersModule,
         OrgposModule,
         OrgTreeModule,
+        forwardRef(() => IsDevModule),
     ],
     controllers: [FlowController],
     providers: [

@@ -182,10 +182,11 @@ export class IsDevController {
 
     // Developer Completion Gates (IS-SPEC, IS-UAT, IS-RLS)
     @Post('completion-gates')
+    @UseTransaction('mitsuConnection')
     @ApiOperation({
         summary: 'Get Developer Completion Gates (IS-SPEC, IS-UAT, IS-RLS)',
         description:
-            'Evaluates per-developer and project-level completion gate status across IS-SPEC, IS-UAT (with requester/user testers), and IS-RLS for a FORM-1 project.',
+            'Evaluates per-developer and project-level completion gate status across IS-SPEC, IS-UAT (with requester/user testers), and IS-RLS for a FORM-1 project. Automatically marks ISDEV_REQUEST completed when all assigned developers pass all 3 gates.',
     })
     getCompletionGates(@Body() dto: CompletionGatesDto) {
         return this.gatesService.getCompletionGates(dto);

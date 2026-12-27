@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+    BadRequestException,
+    Inject,
+    Injectable,
+    NotFoundException,
+    Optional,
+    forwardRef,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { applyDynamicFilters } from 'src/common/helpers/query.helper';
@@ -20,6 +27,7 @@ import { CreateIsUatDto } from './dto/create-is-uat.dto';
 import { SearchIsUatDto } from './dto/search-is-uat.dto';
 import { SubmitUatResultDto } from './dto/submit-checksheet-result.dto';
 import { computeUatSummary, UAT_PASS_THRESHOLD_PCT } from './is-uat-summary.helper';
+import { IsDevGatesService } from '../is-dev/is-dev-gates.service';
 
 @Injectable()
 export class IsUatService {
@@ -32,6 +40,9 @@ export class IsUatService {
         private readonly repService: RepService,
         private readonly formLinkService: FormLinkService,
         private readonly fileService: HandleFileFormService,
+        @Optional()
+        @Inject(forwardRef(() => IsDevGatesService))
+        private readonly isDevGatesService?: IsDevGatesService,
     ) {}
 
     private buildFormUrl(baseUrl: string | null | undefined, k: FormDto): string {
@@ -546,6 +557,21 @@ export class IsUatService {
 
         const refreshed = await this.search(formKey);
         const updated = refreshed[0] as any;
+        if (
+            this.isDevGatesService &&
+            updated?.REF_NFRMNO != null &&
+            updated?.REF_NRUNNO != null &&
+            String(updated?.form?.CST ?? '').trim() === '2' &&
+            updated?.uatSummary?.isPassed
+        ) {
+            await this.isDevGatesService.syncCompletionByForm1({
+                NFRMNO: Number(updated.REF_NFRMNO),
+                VORGNO: String(updated.REF_VORGNO ?? '').trim(),
+                CYEAR: String(updated.REF_CYEAR ?? '').trim(),
+                CYEAR2: String(updated.REF_CYEAR2 ?? '').trim(),
+                NRUNNO: Number(updated.REF_NRUNNO),
+            });
+        }
         return {
             status: true,
             testerStatus,

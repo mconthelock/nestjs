@@ -156,7 +156,7 @@ function evaluateSpecConfirm(
     const f2Status = Number(form2.STATUS ?? 0);
     const userConfirmed = Boolean(form2.USER_SIGN_EMPNO) || f2Status === 2;
     const isConfirmed = Boolean(form2.IS_SIGN_EMPNO) || f2Status === 2;
-    const fullyConfirmed = f2Status === 2 || Boolean(form2.SPEC_CONFIRMED_DATE) || (userConfirmed && isConfirmed);
+    const fullyConfirmed = f2Status === 2 || Boolean(form2.SPEC_CONFIRMED_DATE) || userConfirmed;
 
     let state: SpecConfirmState;
     let stateLabel: string;

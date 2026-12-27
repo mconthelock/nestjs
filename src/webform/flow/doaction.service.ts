@@ -8,10 +8,11 @@ import { MailService } from 'src/common/services/mail/mail.service';
 import { FormmstService } from '../formmst/formmst.service';
 import { FormService } from '../form/form.service';
 import { UsersService } from 'src/amec/users/users.service';
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { PERFORMANCE_LOGGER } from 'src/common/logger/performance-logger.provider';
 import { Logger } from 'winston';
 import { transactionContext } from 'src/common/interceptors/transaction-context';
+import { IsDevGatesService } from '../isform/is-dev/is-dev-gates.service';
 
 @Injectable()
 export class DoactionFlowService extends FlowService {
@@ -23,6 +24,9 @@ export class DoactionFlowService extends FlowService {
         private readonly mailService: MailService,
         private readonly formService: FormService,
         @Inject(PERFORMANCE_LOGGER) private readonly perfLogger: Logger,
+        @Optional()
+        @Inject(forwardRef(() => IsDevGatesService))
+        private readonly isDevGatesService?: IsDevGatesService,
     ) {
         super(repService, repo);
     }
@@ -322,6 +326,22 @@ export class DoactionFlowService extends FlowService {
                 condition: form,
                 CST: flowStatus,
             });
+            if (flowStatus === this.FLOW_APPROVE && this.isDevGatesService) {
+                try {
+                    await this.isDevGatesService.syncCompletionByGateForm({
+                        NFRMNO: Number(form.NFRMNO),
+                        VORGNO: String(form.VORGNO ?? '').trim(),
+                        CYEAR: String(form.CYEAR ?? '').trim(),
+                        CYEAR2: String(form.CYEAR2 ?? '').trim(),
+                        NRUNNO: Number(form.NRUNNO),
+                    });
+                } catch (err) {
+                    this.perfLogger.error('Sync IS-DEV completion gates error', {
+                        form,
+                        error: err instanceof Error ? err.message : err,
+                    });
+                }
+            }
         }
     }
 

@@ -456,8 +456,8 @@ export class IsForm2Service {
     }
 
     /**
-     * Dual Sign-Off Gate (User + IS Technical) or Return to Draft.
-     * When both USER and IS have signed off:
+     * Spec Confirmation Gate (User Sign-Off as primary trigger) or Return to Draft.
+     * When USER has signed off:
      *   1. Marks IS-FORM2 as Spec Confirmed (STATUS = 2, SPEC_CONFIRMED_DATE = now)
      *   2. Syncs ISDEV_REQUEST.SPEC_CONFIRM_ACTUAL = now on FORM-1
      *   3. Auto-creates Draft IS-FORM3 for every assigned developer on FORM-1
@@ -515,9 +515,7 @@ export class IsForm2Service {
             };
         }
 
-        if (!dto.SIDE) {
-            throw new BadRequestException('SIDE (USER or IS) is required when confirming spec');
-        }
+        const side = dto.SIDE || 'USER';
 
         if (!this.isReadinessComplete(existing)) {
             throw new BadRequestException(
@@ -527,7 +525,7 @@ export class IsForm2Service {
 
         const nextData: Partial<ISFORM2_REQUEST> = {
             ...existing,
-            ...(dto.SIDE === 'USER'
+            ...(side === 'USER'
                 ? { USER_SIGN_EMPNO: dto.EMPNO, USER_SIGN_AT: now }
                 : { IS_SIGN_EMPNO: dto.EMPNO, IS_SIGN_AT: now }),
             ...(dto.REMARK !== undefined && { REMARK: dto.REMARK }),
@@ -535,8 +533,8 @@ export class IsForm2Service {
             UPDATED_AT: now,
         };
 
-        const bothSigned = Boolean(nextData.USER_SIGN_EMPNO && nextData.IS_SIGN_EMPNO);
-        if (bothSigned) {
+        const specConfirmed = Boolean(nextData.USER_SIGN_EMPNO);
+        if (specConfirmed) {
             nextData.STATUS = 2;
             nextData.SPEC_CONFIRMED_DATE = now;
         } else {
@@ -557,11 +555,11 @@ export class IsForm2Service {
                 ip,
             );
         } catch {
-            // Dual sign-off state is already persisted on ISFORM2_REQUEST
+            // Sign-off state is already persisted on ISFORM2_REQUEST
         }
 
         let form3Result: any = null;
-        if (bothSigned) {
+        if (specConfirmed) {
             await this.repo.updateFormStatus(formKey, '2');
 
             // 1. Sync SPEC_CONFIRM_ACTUAL back to FORM-1
@@ -584,7 +582,11 @@ export class IsForm2Service {
                     REF_CYEAR: existing.REF_CYEAR,
                     REF_CYEAR2: existing.REF_CYEAR2,
                     REF_NRUNNO: existing.REF_NRUNNO,
-                    APPROVER_EMPNO: existing.APPROVER_EMPNO || existing.IS_SIGN_EMPNO || dto.EMPNO,
+                    APPROVER_EMPNO:
+                        existing.APPROVER_EMPNO ||
+                        existing.IS_SIGN_EMPNO ||
+                        existing.UPDATED_BY ||
+                        dto.EMPNO,
                     CREATED_BY: dto.EMPNO,
                 },
                 ip,
@@ -594,7 +596,7 @@ export class IsForm2Service {
         const rows = await this.search(formKey);
         return {
             status: true,
-            specConfirmed: bothSigned,
+            specConfirmed,
             form2: rows[0] || null,
             form3Result,
         };

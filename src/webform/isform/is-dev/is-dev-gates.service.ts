@@ -1,17 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISSPEC_REQUEST } from 'src/common/Entities/webform/table/ISSPEC_REQUEST.entity';
-import { ISUAT_REQUEST } from 'src/common/Entities/webform/table/ISUAT_REQUEST.entity';
-import { ISUAT_CHECKSHEET } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET.entity';
-import { ISUAT_CHECKSHEET_RESULT } from 'src/common/Entities/webform/table/ISUAT_CHECKSHEET_RESULT.entity';
-import { ISRLS_REQUEST } from 'src/common/Entities/webform/table/ISRLS_REQUEST.entity';
-import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
 import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
-import { fetchByFormKeys, groupByFormKey } from '../isform-batch.helper';
+import { groupByFormKey } from '../isform-batch.helper';
 import { computeUatSummary, UatSummary, UAT_PASS_THRESHOLD_PCT } from '../is-uat/is-uat-summary.helper';
 import { CompletionGatesDto } from './dto/completion-gates.dto';
+import { IsDevFormRepository } from './is-dev.repositoty';
 
 export interface FormKey5 {
     NFRMNO: number;
@@ -225,22 +218,7 @@ function evaluateReleaseGate(forms: GateFormItem[]): GateSummary {
 export class IsDevGatesService {
     private readonly logger = new Logger(IsDevGatesService.name);
 
-    constructor(
-        @InjectRepository(ISDEV_DEVELOPER, 'mitsuConnection')
-        private readonly devRepo: Repository<ISDEV_DEVELOPER>,
-        @InjectRepository(ISSPEC_REQUEST, 'mitsuConnection')
-        private readonly specRepo: Repository<ISSPEC_REQUEST>,
-        @InjectRepository(ISUAT_REQUEST, 'mitsuConnection')
-        private readonly uatRepo: Repository<ISUAT_REQUEST>,
-        @InjectRepository(ISUAT_CHECKSHEET, 'mitsuConnection')
-        private readonly uatChecksheetRepo: Repository<ISUAT_CHECKSHEET>,
-        @InjectRepository(ISUAT_CHECKSHEET_RESULT, 'mitsuConnection')
-        private readonly uatChecksheetResultRepo: Repository<ISUAT_CHECKSHEET_RESULT>,
-        @InjectRepository(ISRLS_REQUEST, 'mitsuConnection')
-        private readonly rlsRepo: Repository<ISRLS_REQUEST>,
-        @InjectRepository(IS_FILE, 'mitsuConnection')
-        private readonly fileRepo: Repository<IS_FILE>,
-    ) {}
+    constructor(private readonly repo: IsDevFormRepository) {}
 
     private resolveForm1Key(dto: CompletionGatesDto): FormKey5 {
         const nfrmno = dto.REF_NFRMNO ?? dto.NFRMNO;
@@ -312,11 +290,7 @@ export class IsDevGatesService {
         const nfrmnos = Array.from(new Set(specRows.map((s) => Number(s.NFRMNO))));
         const nrunnos = Array.from(new Set(specRows.map((s) => Number(s.NRUNNO))));
 
-        const files = await this.fileRepo
-            .createQueryBuilder('file')
-            .where('file.NFRMNO IN (:...nfrmnos)', { nfrmnos })
-            .andWhere('file.NRUNNO IN (:...nrunnos)', { nrunnos })
-            .getMany();
+        const files = await this.repo.findGateFiles(nfrmnos, nrunnos);
 
         for (const f of files) {
             const k = makeFormKey(f);
@@ -339,63 +313,17 @@ export class IsDevGatesService {
             REF_NRUNNO: form1Key.NRUNNO,
         };
 
-        const devQb = this.devRepo
-            .createQueryBuilder('dev')
-            .leftJoinAndSelect('dev.info', 'info')
-            .where('dev.NFRMNO = :NFRMNO', { NFRMNO: form1Key.NFRMNO })
-            .andWhere('dev.VORGNO = :VORGNO', { VORGNO: form1Key.VORGNO })
-            .andWhere('dev.CYEAR = :CYEAR', { CYEAR: form1Key.CYEAR })
-            .andWhere('dev.CYEAR2 = :CYEAR2', { CYEAR2: form1Key.CYEAR2 })
-            .andWhere('dev.NRUNNO = :NRUNNO', { NRUNNO: form1Key.NRUNNO })
-            .orderBy('dev.DEV_SEQ', 'ASC');
-
-        const specQb = this.specRepo
-            .createQueryBuilder('spec')
-            .leftJoinAndSelect('spec.form', 'form')
-            .leftJoinAndSelect('form.formmst', 'formmst')
-            .where('spec.REF_NFRMNO = :REF_NFRMNO', refWhere)
-            .andWhere('spec.REF_VORGNO = :REF_VORGNO', refWhere)
-            .andWhere('spec.REF_CYEAR = :REF_CYEAR', refWhere)
-            .andWhere('spec.REF_CYEAR2 = :REF_CYEAR2', refWhere)
-            .andWhere('spec.REF_NRUNNO = :REF_NRUNNO', refWhere)
-            .orderBy('spec.NRUNNO', 'DESC');
-
-        const uatQb = this.uatRepo
-            .createQueryBuilder('uat')
-            .leftJoinAndSelect('uat.form', 'form')
-            .leftJoinAndSelect('form.formmst', 'formmst')
-            .leftJoinAndSelect('uat.testers', 'testers')
-            .leftJoinAndSelect('testers.testerInfo', 'testerInfo')
-            .where('uat.REF_NFRMNO = :REF_NFRMNO', refWhere)
-            .andWhere('uat.REF_VORGNO = :REF_VORGNO', refWhere)
-            .andWhere('uat.REF_CYEAR = :REF_CYEAR', refWhere)
-            .andWhere('uat.REF_CYEAR2 = :REF_CYEAR2', refWhere)
-            .andWhere('uat.REF_NRUNNO = :REF_NRUNNO', refWhere)
-            .orderBy('uat.NRUNNO', 'DESC');
-
-        const rlsQb = this.rlsRepo
-            .createQueryBuilder('rls')
-            .leftJoinAndSelect('rls.form', 'form')
-            .leftJoinAndSelect('form.formmst', 'formmst')
-            .where('rls.REF_NFRMNO = :REF_NFRMNO', refWhere)
-            .andWhere('rls.REF_VORGNO = :REF_VORGNO', refWhere)
-            .andWhere('rls.REF_CYEAR = :REF_CYEAR', refWhere)
-            .andWhere('rls.REF_CYEAR2 = :REF_CYEAR2', refWhere)
-            .andWhere('rls.REF_NRUNNO = :REF_NRUNNO', refWhere)
-            .orderBy('rls.NRUNNO', 'DESC');
-
-        if (filterDevPic) {
-            devQb.andWhere('dev.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
-            specQb.andWhere('spec.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
-            uatQb.andWhere('uat.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
-            rlsQb.andWhere('rls.DEV_PIC = :DEV_PIC', { DEV_PIC: filterDevPic });
-        }
-
         const [devRows, specRows, uatRows, rlsRows] = await Promise.all([
-            devQb.getMany(),
-            this.safeGateQuery('WEBFORM.ISSPEC_REQUEST', () => specQb.getMany()),
-            this.safeGateQuery('WEBFORM.ISUAT_REQUEST', () => uatQb.getMany()),
-            this.safeGateQuery('WEBFORM.ISRLS_REQUEST', () => rlsQb.getMany()),
+            this.repo.findGateDevelopers(form1Key, filterDevPic || undefined),
+            this.safeGateQuery('WEBFORM.ISSPEC_REQUEST', () =>
+                this.repo.findGateSpecs(refWhere, filterDevPic || undefined),
+            ),
+            this.safeGateQuery('WEBFORM.ISUAT_REQUEST', () =>
+                this.repo.findGateUats(refWhere, filterDevPic || undefined),
+            ),
+            this.safeGateQuery('WEBFORM.ISRLS_REQUEST', () =>
+                this.repo.findGateReleases(refWhere, filterDevPic || undefined),
+            ),
         ]);
 
         const specFileCounts = await this.countSpecFiles(specRows);
@@ -410,10 +338,10 @@ export class IsDevGatesService {
             uatFormKeys.length > 0
                 ? await Promise.all([
                       this.safeGateQuery('WEBFORM.ISUAT_CHECKSHEET', () =>
-                          fetchByFormKeys(this.uatChecksheetRepo, uatFormKeys),
+                          this.repo.findGateUatChecksheets(uatFormKeys),
                       ),
                       this.safeGateQuery('WEBFORM.ISUAT_CHECKSHEET_RESULT', () =>
-                          fetchByFormKeys(this.uatChecksheetResultRepo, uatFormKeys),
+                          this.repo.findGateUatChecksheetResults(uatFormKeys),
                       ),
                   ])
                 : [[], []];
@@ -562,6 +490,13 @@ export class IsDevGatesService {
 
         const totalDevs = developers.length;
         const totalGatesTotal = totalDevs * 3;
+        const isCompleted = totalDevs > 0 && completedDevs === totalDevs;
+
+        let autoCompleted = false;
+        if (!filterDevPic && isCompleted) {
+            const syncRes = await this.markProjectCompletedFromReleases(form1Key, rlsForms);
+            autoCompleted = syncRes.updated;
+        }
 
         return {
             form1Key,
@@ -569,7 +504,8 @@ export class IsDevGatesService {
             completedDevs,
             passedGatesTotal,
             totalGatesTotal,
-            isCompleted: totalDevs > 0 && completedDevs === totalDevs,
+            isCompleted,
+            autoCompleted,
             developers,
             byDev,
             gates: {
@@ -577,6 +513,79 @@ export class IsDevGatesService {
                 uat: evaluateUatGate(uatForms),
                 release: evaluateReleaseGate(rlsForms),
             },
+        };
+    }
+
+    private toValidDate(val: unknown): Date | null {
+        if (!val) return null;
+        const d = val instanceof Date ? val : new Date(val as string | number);
+        return Number.isFinite(d.getTime()) ? d : null;
+    }
+
+    private async markProjectCompletedFromReleases(
+        form1Key: FormKey5,
+        rlsForms: GateFormItem[],
+    ): Promise<{ updated: boolean; alreadyCompleted: boolean }> {
+        const approvedRls = rlsForms.filter((f) => f.CST === '2');
+
+        const endTimes = approvedRls
+            .map((f) =>
+                this.toValidDate(
+                    f.ACTUAL_FINISH_DATE ?? f.RELEASE_DATE ?? f.APPROVED_AT ?? f.UPDATED_AT,
+                ),
+            )
+            .filter((d): d is Date => d !== null)
+            .map((d) => d.getTime());
+
+        const startTimes = approvedRls
+            .map((f) => this.toValidDate(f.ACTUAL_START_DATE))
+            .filter((d): d is Date => d !== null)
+            .map((d) => d.getTime());
+
+        const devEndActual = endTimes.length > 0 ? new Date(Math.max(...endTimes)) : new Date();
+        const devStartActual = startTimes.length > 0 ? new Date(Math.min(...startTimes)) : null;
+
+        return this.repo.markCompletedFromGates(form1Key, {
+            devStartActual,
+            devEndActual,
+        });
+    }
+
+    /**
+     * Re-evaluate all completion gates for a FORM-1 project and automatically mark
+     * ISDEV_REQUEST completed (STATUS = 8, DEV_END_ACTUAL) when every assigned
+     * developer has passed all 3 gates.
+     */
+    async syncCompletionByForm1(form1Key: FormKey5): Promise<{
+        isCompleted: boolean;
+        autoCompleted: boolean;
+    }> {
+        const res = await this.getCompletionGates(form1Key);
+        return {
+            isCompleted: res.isCompleted,
+            autoCompleted: Boolean(res.autoCompleted),
+        };
+    }
+
+    /**
+     * Given any newly approved Webflow form key, check if it is an IS-SPEC, IS-UAT,
+     * or IS-RLS gate form; if so, re-evaluate its parent FORM-1 project and auto-complete
+     * ISDEV_REQUEST when all assigned developers have passed all 3 gates.
+     */
+    async syncCompletionByGateForm(formKey: FormKey5): Promise<{
+        matched: boolean;
+        isCompleted: boolean;
+        autoCompleted: boolean;
+    }> {
+        const parentForm1Key = await this.repo.findGateParentForm1Key(formKey);
+        if (!parentForm1Key) {
+            return { matched: false, isCompleted: false, autoCompleted: false };
+        }
+        const res = await this.syncCompletionByForm1(parentForm1Key);
+        return {
+            matched: true,
+            isCompleted: res.isCompleted,
+            autoCompleted: res.autoCompleted,
         };
     }
 }

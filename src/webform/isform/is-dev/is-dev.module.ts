@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IsDevService } from './is-dev.service';
 import { IsDevReportService } from './is-dev-report.service';
@@ -59,10 +59,11 @@ import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
         ),
         FormModule,
         HandleFileFormModule,
-        FlowModule,
+        forwardRef(() => FlowModule),
         UsersModule,
     ],
     controllers: [IsDevController],
     providers: [IsDevService, IsDevReportService, IsDevGatesService, IsDevFormRepository],
+    exports: [IsDevGatesService],
 })
 export class IsDevModule {}

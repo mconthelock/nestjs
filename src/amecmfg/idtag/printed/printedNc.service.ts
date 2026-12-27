@@ -8,7 +8,7 @@ import { exportExcel } from 'src/common/helpers/file-excel.helper';
 import { MailService } from 'src/common/services/mail/mail.service';
 import { IdTagRepository } from './idtag.repository';
 import { filesData, PrintedService } from './printed.service';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { writeLineBox } from 'src/common/helpers/file-pdf.helper';
 import { PrintedMergeService } from './printedMerge.service';
 import { buildNcDetailEmailTemplate } from './templates/nc-detail-email.template';
@@ -98,60 +98,68 @@ export class PrintedNcService {
                     FILE_PRINTEDPAGE: item[0].FILE_PRINTEDPAGE + item.length,
                 });
 
-                const splitFilesData: {
-                    fileName: string;
-                    filePath: string;
-                    pageNumber: number;
-                }[] = [];
-
                 const pdfContext = await this.printed.setPdfPath({
                     ...dbData,
                     schd_p: item[0].SCHDP,
                     filedir: item[0].FILE_FOLDER,
                     filename: item[0].FILE_ONAME,
                 });
+
+                const parentPdfPath = path.join(pdfContext.pdfDirectory, item[0].FILE_ONAME);
+                const parentPdfBytes = await fs.readFile(parentPdfPath);
+                const parentPdfDoc = await PDFDocument.load(parentPdfBytes);
+                const childPdfDoc = await PDFDocument.create();
+                const helveticaFont = await childPdfDoc.embedFont(StandardFonts.Helvetica);
+
+                const processedPageNums: number[] = [];
                 for (const row of item) {
-                    const pdfPath = path.join(pdfContext.pdfDirectory, `${row.PAGE_TAG}.pdf`);
-
-                    await this.printed.writeLog(
-                        `Processing NC Detail for ${dbData.originalfilename}, PAGE_TAG ${row.PAGE_TAG}`,
-                    );
-
+                    const pageIndex = Number(row.PAGE_NUM) - 1;
                     try {
-                        await this.embedNCToPdf(pdfPath, row.TAGMARK);
-                        await this.printed.writeLog(`Put NC No. ${row.TAGMARK} to ${row.PAGE_TAG}`);
-
-                        splitFilesData.push({
-                            fileName: row.PAGE_TAG,
-                            filePath: pdfPath,
-                            pageNumber: row.PAGE_NUM,
+                        const [copiedPage] = await childPdfDoc.copyPages(parentPdfDoc, [pageIndex]);
+                        childPdfDoc.addPage(copiedPage);
+                        await writeLineBox({
+                            pdfpage: copiedPage,
+                            fontstyle: helveticaFont,
+                            fontsize: 14,
+                            boxHeight: 15,
+                            text: `${row.TAGMARK ?? ''}`,
+                            align: 'right',
+                            boxX: 260,
+                            boxY: 790,
+                            boxWidth: 300,
                         });
+                        processedPageNums.push(Number(row.PAGE_NUM));
                     } catch (error) {
                         await this.printed.writeLog(
-                            `Error processing CN Data for tag ${row.PAGE_TAG}`,
+                            `Error processing NC Data for tag ${row.PAGE_TAG} (page ${row.PAGE_NUM})`,
                             error instanceof Error ? error.message : String(error),
+                            pdfContext.logFileName,
                         );
                     }
                 }
 
-                await this.repo.updatePages(
-                    splitFilesData.map((file) => ({
-                        FILES_ID: filesId,
-                        PAGE_NUM: file.pageNumber,
-                        NEXT_FILES_ID: tagData.FILES,
-                        PAGE_NC: '1',
-                    })),
-                );
+                await this.repo.bulkUpdatePagesByPageNums(filesId, processedPageNums, {
+                    FILES_ID: tagData.FILES,
+                    PAGE_NC: '1',
+                });
                 await this.repo.updateFiles({
                     FILES: tagData.FILES,
                     FILE_STATUS: 2,
                 });
 
-                const outputPath = path.join(pdfContext.pdfDirectory, dbData.filename);
-                const filnalFilePath = path.join(pdfContext.pdfDirectory, dbData.originalfilename);
-                await this.merge.mergePdfsFast(splitFilesData, outputPath);
-                await fs.rename(outputPath, filnalFilePath);
-                await this.printed.writeLog(`Merged NC Detail PDF for ${dbData.originalfilename}`);
+                const finalFilePath = path.join(pdfContext.pdfDirectory, dbData.originalfilename);
+                const tempFilePath = path.join(
+                    pdfContext.pdfDirectory,
+                    `.tmp-nc-${Date.now()}-${dbData.originalfilename}`,
+                );
+                const childBytes = await childPdfDoc.save({ useObjectStreams: true });
+                await fs.writeFile(tempFilePath, childBytes);
+                await fs.rename(tempFilePath, finalFilePath);
+                await this.printed.writeLog(
+                    `Created NC Detail PDF (${processedPageNums.length} pages) for ${dbData.originalfilename}`,
+                    undefined,
+                    pdfContext.logFileName,
+                );
             }
         } catch (error) {
             throw new Error(

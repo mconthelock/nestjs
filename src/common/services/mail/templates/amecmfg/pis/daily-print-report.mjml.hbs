@@ -1,0 +1,113 @@
+{{#> layouts/amec-base
+  title="AMEC PIS — Daily Print Report"
+  preview="รายงานสรุปการปริ้นเอกสาร PIS ประจำวัน"
+  systemName="AMEC MFG — PIS Print System"
+  badgeText="DAILY REPORT"
+}}
+  <!-- Title & Intro -->
+  <mj-section background-color="#ffffff" padding="28px 32px 20px 32px" border-left="1px solid #e6e6e6" border-right="1px solid #e6e6e6">
+    <mj-column padding="0">
+      <mj-text font-size="24px" font-weight="700" color="#000000" line-height="135%" padding="0 0 6px 0">
+        รายงานสรุปการปริ้น PIS ประจำวัน (Daily PIS Print Report)
+      </mj-text>
+      <mj-text font-size="18px" color="#636363" line-height="150%" padding="0">
+        ประจำวันที่ <strong style="color: #000000;">{{reportDate}}</strong> &nbsp;|&nbsp; สร้างรายงานเมื่อ {{generatedAt}}
+      </mj-text>
+    </mj-column>
+  </mj-section>
+
+  <!-- Summary KPI Bar -->
+  <mj-section background-color="#f4f5f7" padding="20px 32px" border-left="1px solid #e6e6e6" border-right="1px solid #e6e6e6" border-top="1px solid #e6e6e6">
+    <mj-column width="33%" padding="8px 6px">
+      <mj-text padding="14px 16px" container-background-color="#ffffff">
+        <div style="font-size: 14px; color: #636363; text-transform: uppercase;">จำนวนที่ปริ้นวันนี้</div>
+        <div style="font-size: 28px; font-weight: 700; color: #000000; margin-top: 4px;">{{totalPrintedPages}} ใบ</div>
+        <div style="font-size: 14px; color: #636363; margin-top: 2px;">รวมทั้งหมด {{printedFilesCount}} ไฟล์</div>
+      </mj-text>
+    </mj-column>
+    <mj-column width="33%" padding="8px 6px">
+      <mj-text padding="14px 16px" container-background-color="#ffffff">
+        <div style="font-size: 14px; color: #636363; text-transform: uppercase;">Urgent Order</div>
+        <div style="font-size: 28px; font-weight: 700; color: {{#if hasUrgentOrders}}#c40001{{else}}#15803d{{/if}}; margin-top: 4px;">{{totalUrgentPages}} หน้า</div>
+        <div style="font-size: 14px; color: #636363; margin-top: 2px;">พบใน {{urgentFilesCount}} ไฟล์</div>
+      </mj-text>
+    </mj-column>
+    <mj-column width="34%" padding="8px 6px">
+      <mj-text padding="14px 16px" container-background-color="#ffffff">
+        <div style="font-size: 14px; color: #636363; text-transform: uppercase;">วันที่รายงาน</div>
+        <div style="font-size: 24px; font-weight: 700; color: #000000; margin-top: 6px;">{{reportDate}}</div>
+        <div style="font-size: 14px; color: #636363; margin-top: 2px;">สถานะ: ปริ้นแล้ว (Printed)</div>
+      </mj-text>
+    </mj-column>
+  </mj-section>
+
+  <!-- Urgent Order Section -->
+  <mj-section background-color="#ffffff" padding="24px 32px 12px 32px" border-left="1px solid #e6e6e6" border-right="1px solid #e6e6e6" border-top="1px solid #e6e6e6">
+    <mj-column padding="0">
+      <mj-text font-size="20px" font-weight="700" color="{{#if hasUrgentOrders}}#c40001{{else}}#15803d{{/if}}" padding="0 0 12px 0">
+        {{#if hasUrgentOrders}}รายการ Urgent Order ({{totalUrgentPages}} หน้า){{else}}ไม่พบรายการ Urgent Order ในวันนี้{{/if}}
+      </mj-text>
+
+      {{#if hasUrgentOrders}}
+      <mj-table cellpadding="8" cellspacing="0" width="100%" font-size="16px" line-height="140%">
+        <tr style="background-color: #c40001; color: #ffffff; text-align: left;">
+          <th style="padding: 8px 10px; border: 1px solid #c40001;">ชื่อไฟล์ (File Name)</th>
+          <th style="padding: 8px 10px; border: 1px solid #c40001; width: 90px;">Schedule</th>
+          <th style="padding: 8px 10px; border: 1px solid #c40001; width: 80px; text-align: center;">หน้าที่</th>
+          <th style="padding: 8px 10px; border: 1px solid #c40001; width: 130px;">MFG No.</th>
+          <th style="padding: 8px 10px; border: 1px solid #c40001; width: 100px;">Packing</th>
+        </tr>
+        {{#each urgentOrders}}
+        <tr style="border-bottom: 1px solid #e6e6e6;">
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6; color: #000000; font-weight: 700;">{{this.fileName}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6;">{{this.schedule}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6; text-align: center; font-weight: 700; color: #c40001;">{{this.pageNum}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6;">{{this.mfgNo}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6;">{{this.packingNo}}</td>
+        </tr>
+        {{/each}}
+      </mj-table>
+      {{/if}}
+    </mj-column>
+  </mj-section>
+
+  <!-- Printed Files Summary Table -->
+  <mj-section background-color="#ffffff" padding="16px 32px 28px 32px" border-left="1px solid #e6e6e6" border-right="1px solid #e6e6e6" border-bottom="1px solid #e6e6e6">
+    <mj-column padding="0">
+      <mj-text font-size="20px" font-weight="700" color="#000000" padding="0 0 12px 0">
+        รายการไฟล์ที่ปริ้นวันนี้ ({{printedFilesCount}} ไฟล์ / {{totalPrintedPages}} ใบ)
+      </mj-text>
+
+      {{#if hasPrintedFiles}}
+      <mj-table cellpadding="8" cellspacing="0" width="100%" font-size="16px" line-height="140%">
+        <tr style="background-color: #1f2937; color: #ffffff; text-align: left;">
+          <th style="padding: 8px 10px; border: 1px solid #1f2937;">ชื่อไฟล์ (File Name)</th>
+          <th style="padding: 8px 10px; border: 1px solid #1f2937; width: 90px;">Schedule</th>
+          <th style="padding: 8px 10px; border: 1px solid #1f2937; width: 85px; text-align: center;">เวลาปริ้น</th>
+          <th style="padding: 8px 10px; border: 1px solid #1f2937; width: 90px; text-align: right;">จำนวน (ใบ)</th>
+          <th style="padding: 8px 10px; border: 1px solid #1f2937; width: 150px;">Urgent (หน้าที่)</th>
+        </tr>
+        {{#each files}}
+        <tr style="border-bottom: 1px solid #e6e6e6;">
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6; color: #000000;">{{this.fileName}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6;">{{this.schedule}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6; text-align: center;">{{this.printedTime}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6; text-align: right; font-weight: 700;">{{this.printedPages}}</td>
+          <td style="padding: 8px 10px; border: 1px solid #e6e6e6; {{#if this.urgentCount}}color: #c40001; font-weight: 700;{{/if}}">{{this.urgentPagesText}}</td>
+        </tr>
+        {{/each}}
+      </mj-table>
+      {{else}}
+      <mj-text font-size="18px" color="#636363" padding="8px 0">
+        ไม่มีรายการปริ้นเอกสาร PIS ในวันที่ {{reportDate}}
+      </mj-text>
+      {{/if}}
+
+      {{#if attachmentFileName}}
+      <mj-text font-size="16px" color="#4d4d4d" padding="16px 0 0 0">
+        <strong>ไฟล์แนบ:</strong> {{attachmentFileName}} (รายละเอียดครบทุกหน้า, รายการไฟล์ที่ปริ้น และรายการ Urgent Order)
+      </mj-text>
+      {{/if}}
+    </mj-column>
+  </mj-section>
+{{/layouts/amec-base}}

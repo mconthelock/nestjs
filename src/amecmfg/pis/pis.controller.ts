@@ -1,13 +1,34 @@
-﻿import { UseInterceptors, UploadedFiles, Controller, Post, Body, Get, Param } from '@nestjs/common';
+﻿import {
+    UseInterceptors,
+    UploadedFiles,
+    Controller,
+    Post,
+    Body,
+    Get,
+    Param,
+    HttpCode,
+    HttpStatus,
+} from '@nestjs/common';
 
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
 import { PrintedService } from './printed/printed.service';
+import { PisDailyReportService } from './printed/pis-daily-report.service';
 import { UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { SearchPisFilesDto } from './printed/dto/search-pis-file.dto';
+import { DailyPisReportDto } from './printed/dto/daily-pis-report.dto';
 
 @Controller('pis')
 export class PisController {
-    constructor(private readonly printed: PrintedService) {}
+    constructor(
+        private readonly printed: PrintedService,
+        private readonly dailyReport: PisDailyReportService,
+    ) {}
+
+    @Post('daily-report')
+    @HttpCode(HttpStatus.OK)
+    async sendDailyReport(@Body() body: DailyPisReportDto = {}) {
+        return this.dailyReport.sendDailyReport(body);
+    }
 
     @Post('print-list')
     @UseTransaction('mitsuConnection')
@@ -16,6 +37,16 @@ export class PisController {
         body: SearchPisFilesDto,
     ) {
         return this.printed.findAllFiles(body);
+    }
+
+    @Get('print-stats')
+    async getPrintStatsCurrent() {
+        return this.printed.getMonthlyStats();
+    }
+
+    @Get('print-stats/:month')
+    async getPrintStatsByMonth(@Param('month') month: string) {
+        return this.printed.getMonthlyStats(month);
     }
 
     @Post('process-pdf')

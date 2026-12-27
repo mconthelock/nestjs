@@ -12,6 +12,7 @@ import { FileLoggerModule } from 'src/common/services/file-logger/file-logger.mo
 import { R027mp1Module } from 'src/as400/rtnlibf/r027mp1/r027mp1.module';
 import { T002kpModule } from 'src/as400/rtnlibf/t002kp/t002kp.module';
 import { MailModule } from 'src/common/services/mail/mail.module';
+import { RedisModule } from 'src/common/redis/redis.module';
 import { ConectionModule } from 'src/as400/conection/conection.module';
 
 import { IdTagRepository } from './printed/idtag.repository';
@@ -29,6 +30,7 @@ import { PrintedMergeService } from './printed/printedMerge.service';
 import { PrintedNcService } from './printed/printedNc.service';
 import { PrintedTopLabelService } from './printed/printedTopLabel.service';
 import { PrintedExtractService } from './printed/printedExtract.service';
+import { IdtagDailyReportService } from './printed/idtag-daily-report.service';
 
 @Module({
     imports: [
@@ -36,6 +38,7 @@ import { PrintedExtractService } from './printed/printedExtract.service';
         R027mp1Module,
         T002kpModule,
         MailModule,
+        RedisModule,
         ConectionModule,
         TypeOrmModule.forFeature(
             [M008KP, F110KP, F001KP, F002KP, F003KP, Q90010P2],
@@ -58,6 +61,7 @@ import { PrintedExtractService } from './printed/printedExtract.service';
         PrintedNcService,
         PrintedTopLabelService,
         PrintedExtractService,
+        IdtagDailyReportService,
     ],
 })
 export class IdtagModule {}

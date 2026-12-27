@@ -135,11 +135,20 @@
   - อ่านจาก `normalizedLines[4]` (บรรทัดที่ 5)
   - Regex: `/\b(?![A-Z]+\b)[A-Z0-9]{5,9}(?:\s?[G\-]\d+)?(?:\sL\d+)?\b/i`
 
-### 4.2 แนวทางที่กำหนดสำหรับการปรับปรุง (Target: Coordinate-Based Extraction ด้วย `pdfjs-dist`)
+### 4.2 แนวทางที่กำหนดสำหรับการปรับปรุง (Implemented: Calibrated Bounding Box Extraction ด้วย `pdfjs-dist`)
 
-- เปลี่ยนจากการ split PDF ทีละหน้า + `pdf-parse` + อ้างอิงเลขบรรทัดตายตัว (`normalizedLines[3]`, `normalizedLines[4]`) มาใช้ **`pdfjs-dist`** อ่าน PDF ต้นฉบับในรอบเดียวด้วย `page.getTextContent()`
-- ใช้พิกัด `(x, y)` จาก `item.transform` (`x = transform[4]`, `y = transform[5]`) เพื่อกำหนด **Bounding Box (`xMin..xMax, yMin..yMax`)** สำหรับแต่ละฟิลด์ (`Tag No`, `Drawing No`, `Item`, `Packing`, `Order/Qty`, `Process`)
-- **ข้อดี:** แม่นยำ 100% แม้บรรทัดอื่นว่างหรือเพิ่มจำนวนบรรทัด (ไม่เกิดปัญหาบรรทัดเลื่อน), ไม่มี OCR typo บนรหัส Alphanumeric และอ่านทุกหน้าได้เร็วกว่าเดิมหลายเท่าโดยไม่ต้องแตกไฟล์ PDF ก่อน
+- ใช้ `pdfjs-dist` (`PDFParse.load()` → `page.getTextContent()`) อ่านไฟล์ต้นฉบับในรอบเดียวและดึงค่าจากพิกัด `(x, y)` ที่ calibrate จากไฟล์จริง `TAGASSY.pdf` (ขนาดหน้า `576 × 864 pt`, ทดสอบครบ 495 หน้า แกะได้ **100% ทุกฟิลด์ทั้งก่อนและหลัง Ghostscript**):
+
+| Field | Bounding Box (`x`, `y`) | Rule / Example |
+| :--- | :---: | :--- |
+| **`PAGE_TAG`** | `x: 70..175`, `y: 825..835` | ตัดช่องว่างออก (เช่น `C61224 001EP` → `C61224001EP`) |
+| **`PAGE_ITEM`** | `x: 275..315`, `y: 780..788` | เช่น `115` |
+| **`PAGE_ITEMPACKING`** | `x: 315..420`, `y: 780..788` | token แรกก่อนช่องว่าง (เช่น `11501 G8AS01` → `11501`) |
+| **`PAGE_DRAWING`** | `x: 175..310`, `y: 762..770` | เช่น `BA018D051 G01`, `YA157B802 -02` |
+| **`PAGE_PROCESS`** | `x: 10..560`, `y: 573..581` | เช่น `A1MK A1BD01 G8AS01` |
+| **`IDTAGS_ORDERS`** | `x: 10..560`, `y: 585..672` | Regex `([A-Z0-9]{9})\s+(\d+)` เฉพาะในกรอบตาราง Order |
+
+- มี fallback อัตโนมัติเป็น coordinate-grouped lines + regex สำหรับ PDF นอกรูปแบบมาตรฐาน `576 × 864`
 
 ---
 
@@ -374,7 +383,18 @@ flowchart TD
 
 ---
 
-### 9.9 แผนการดำเนินการแบ่งตาม Phase (Rollout Plan)
+### 9.9 แนวทางจัดการไฟล์ข้อมูลซ้ำ (`subcon` vs `vpc` — Delta Deduplication)
+
+- **ปัญหา:** ไฟล์ `vpc` มักมีหน้าซ้ำกับ `subcon` ใน schedule เดียวกันจำนวนมาก (เช่น `subcon` 4,000 แผ่น, `vpc` 4,020 แผ่น โดย 4,000 แผ่นแรกซ้ำกัน 100%)
+- **แนวทางแก้ไข (แบบ A: Delta Only — ตัดหน้าซ้ำออก เหลือเฉพาะหน้าใหม่ + End Cover Page):**
+  1. **Queue Priority (Deadlock-Free):** ใน `PrintedService` จัดลำดับให้ job ที่เป็น `subcon` (`/subcon/i`) ของ schedule เดียวกันรันเสร็จก่อน `vpc` (`/vpc/i`) เสมอ (หากอัปโหลดพร้อมกัน `vpc` จะรออยู่ในคิวจนกว่า `subcon` จะจบโดยไม่กิน worker slot)
+  2. **Schedule Tag Lookup:** ก่อนแกะไฟล์ `vpc` ให้ query `DISTINCT PAGE_TAG` ของไฟล์ใน schedule เดียวกัน (`SCHDNUMBER`, `SCHDCHAR`, `SCHDP`, `FILE_STATUS IN (2, 3)`) มาสร้าง `Set<string>` (`findExistingTagsBySchedule`)
+  3. **Fast Duplicate Skip:** ใน `extractPagesFromPdfBuffer()` อ่านเฉพาะ `tagNo` บรรทัดบนสุดก่อน หากพบใน `existingTags` ให้ข้ามทันทีโดยไม่ต้องรัน regex และ renumber หน้าที่เหลือใหม่เป็น `PAGE_NUM = 1..K`
+  4. **Delta PDF Output:** สร้าง `PDFDocument.create()` และ `copyPages()` เฉพาะหน้าที่ไม่ซ้ำ (`sourcePdfPageIndex`) + หน้า End Cover Page ท้ายไฟล์ → วาด Overlay และ save เฉพาะหน้าใหม่ (เช่น 20 แผ่น + 1 หน้าปิดท้าย = 21 แผ่น แทน 4,021 แผ่น)
+
+---
+
+### 9.10 แผนการดำเนินการแบ่งตาม Phase (Rollout Plan)
 
 | Phase | Scope | ผลลัพธ์ที่คาดหวัง |
 | :--- | :--- | :--- |

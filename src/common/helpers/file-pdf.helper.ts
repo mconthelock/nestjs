@@ -5,6 +5,55 @@ import * as os from 'os';
 import { randomUUID } from 'crypto';
 import { spawn } from 'child_process';
 
+let cachedGsCommand: string | null = null;
+
+export async function resolveGhostscriptCommand(): Promise<string> {
+    if (process.env.GS_BIN_PATH) {
+        return process.env.GS_BIN_PATH;
+    }
+
+    if (cachedGsCommand) {
+        return cachedGsCommand;
+    }
+
+    const candidates: string[] = [];
+
+    if (process.platform === 'win32') {
+        candidates.push(
+            path.resolve(process.cwd(), 'public', 'gs', 'gs10.07.1', 'bin', 'gswin64c.exe'),
+            'C:\\Program Files\\gs\\gs10.07.1\\bin\\gswin64c.exe',
+        );
+        const pathEntries = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+        for (const dir of pathEntries) {
+            candidates.push(path.join(dir, 'gswin64c.exe'), path.join(dir, 'gswin32c.exe'));
+        }
+    } else {
+        candidates.push('/opt/homebrew/bin/gs', '/usr/local/bin/gs', '/usr/bin/gs');
+        const pathEntries = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+        for (const dir of pathEntries) {
+            candidates.push(path.join(dir, 'gs'));
+        }
+    }
+
+    const seen = new Set<string>();
+    for (const candidate of candidates) {
+        if (!candidate || seen.has(candidate)) continue;
+        seen.add(candidate);
+        try {
+            await fs.access(candidate, fs.constants.X_OK);
+            cachedGsCommand = candidate;
+            return candidate;
+        } catch {
+            // Try next candidate
+        }
+    }
+
+    // Return platform default so downstream error logging reports an actionable path
+    return process.platform === 'win32'
+        ? path.resolve(process.cwd(), 'public', 'gs', 'gs10.07.1', 'bin', 'gswin64c.exe')
+        : 'gs';
+}
+
 export async function writeLineBox(opt) {
     const fontstyle = opt.fontstyle || (await opt.pdfpage.doc.embedFont(StandardFonts.Helvetica));
     const { height } = opt.pdfpage.getSize();
@@ -57,7 +106,7 @@ export async function protectedFile(opt) {
     const localInput = path.join(os.tmpdir(), `${randomUUID()}_${opt.input}`);
     const localOutput = path.join(os.tmpdir(), `${randomUUID()}_${opt.output}`);
     await fs.copyFile(networkInput, localInput);
-    const command = path.resolve(process.cwd(), 'public', 'gs', 'gs10.07.1', 'bin', 'gswin64c.exe');
+    const command = await resolveGhostscriptCommand();
     await new Promise<void>((resolve, reject) => {
         const stderrChunks: Buffer[] = [];
         const stdoutChunks: Buffer[] = [];

@@ -1,4 +1,14 @@
-﻿import { Body, Controller, Get, Param, Post, UploadedFiles, UseInterceptors } from '@nestjs/common';
+﻿import {
+    Body,
+    Controller,
+    Get,
+    HttpCode,
+    HttpStatus,
+    Param,
+    Post,
+    UploadedFiles,
+    UseInterceptors,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UseTransaction } from 'src/common/decorator/transaction.decorator';
 import { getFileUploadInterceptor } from 'src/common/helpers/file-upload.helper';
@@ -9,8 +19,10 @@ import { PrintedNcService } from './printed/printedNc.service';
 import { PrintedTopLabelService } from './printed/printedTopLabel.service';
 import { PrintedMergeService } from './printed/printedMerge.service';
 import { PrintedCnService } from './printed/printedCn.service';
+import { IdtagDailyReportService } from './printed/idtag-daily-report.service';
 
 import { SearchIdtagFilesDto } from './printed/dto/search-idtag-file.dto';
+import { DailyIdtagReportDto } from './printed/dto/daily-idtag-report.dto';
 
 @ApiTags('AS400 - ID Tag')
 @Controller('idtag')
@@ -22,7 +34,17 @@ export class IdtagController {
         private readonly label: PrintedTopLabelService,
         private readonly merge: PrintedMergeService,
         private readonly cn: PrintedCnService,
+        private readonly dailyReport: IdtagDailyReportService,
     ) {}
+
+    @Post('daily-report')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary: 'Send daily ID Tag print report email with Excel attachment',
+    })
+    async sendDailyReport(@Body() body: DailyIdtagReportDto = {}) {
+        return this.dailyReport.sendDailyReport(body);
+    }
 
     @Post('schd')
     findBySchd(@Body() body: { schd: string; schdp?: string }) {
@@ -89,6 +111,16 @@ export class IdtagController {
         body: SearchIdtagFilesDto,
     ) {
         return this.printed.findAllFiles(body);
+    }
+
+    @Get('print-stats')
+    async getPrintStatsCurrent() {
+        return this.printed.getMonthlyStats();
+    }
+
+    @Get('print-stats/:month')
+    async getPrintStatsByMonth(@Param('month') month: string) {
+        return this.printed.getMonthlyStats(month);
     }
 
     @Post('process-pdf')

@@ -1,21 +1,36 @@
 import * as fs from 'fs/promises';
+import { createReadStream, createWriteStream } from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import * as zlib from 'zlib';
+import { randomUUID } from 'crypto';
+import { pipeline } from 'stream/promises';
 import { spawn } from 'child_process';
 
 import { PDFParse } from 'pdf-parse';
-import { PDFDocument, PageSizes, rgb } from 'pdf-lib';
+import { PDFDocument, PageSizes, StandardFonts, rgb } from 'pdf-lib';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { AsyncLocalStorage } from 'async_hooks';
 import { FileLoggerService } from 'src/common/services/file-logger/file-logger.service';
 import { moveFileFromMulter } from 'src/common/utils/files.utils';
-import { writeLineBox } from 'src/common/helpers/file-pdf.helper';
+import { resolveGhostscriptCommand, writeLineBox } from 'src/common/helpers/file-pdf.helper';
 import { PisRepository } from './pis.repository';
 import { SearchPisFilesDto } from './dto/search-pis-file.dto';
 
 export interface PdfProcessContext {
     logFileName: string;
     pdfDirectory: string;
+    logBuffer?: string[];
+    localWorkDir?: string;
+}
+
+export interface PisExtractedPage {
+    fileName: string;
+    filePath: string;
+    pageNumber: number;
+    mfgno: string;
+    packno: string;
 }
 
 export interface filesData {
@@ -29,14 +44,9 @@ export interface filesData {
     schdp: string;
     fileid?: number;
     inputPath?: string;
+    localWorkDir?: string;
     parentFileId?: number;
-    splitFilesData?: {
-        fileName: string;
-        filePath: string;
-        pageNumber: number;
-        mfgno: string;
-        packno: string;
-    }[];
+    splitFilesData?: PisExtractedPage[];
 }
 
 export interface PdfJobStatus {
@@ -53,12 +63,17 @@ export interface PdfJobStatus {
 }
 
 @Injectable()
-export class PrintedService {
+export class PrintedService implements OnModuleInit {
+    private readonly logger = new Logger(PrintedService.name);
     private readonly pdfContext = new AsyncLocalStorage<PdfProcessContext>();
     public readonly pdfJobStatusMap = new Map<string, PdfJobStatus>();
     private readonly maxParallelPdfJobs = this.resolveMaxParallelPdfJobs(
         process.env.IDTAG_PDF_MAX_CONCURRENT_JOBS,
     );
+    private readonly preCompressMinBytes = this.resolvePreCompressMinBytes(
+        process.env.IDTAG_PRE_COMPRESS_MIN_MB,
+    );
+    private readonly jobStatusTtlMs = 2 * 60 * 60 * 1000;
     private activePdfJobs = 0;
     private readonly pendingPdfJobs: Array<() => Promise<void>> = [];
 
@@ -67,8 +82,29 @@ export class PrintedService {
         private readonly repo: PisRepository,
     ) {}
 
+    async onModuleInit() {
+        try {
+            const recovered = await this.repo.markStuckPendingFilesAsError();
+            if (recovered > 0) {
+                this.logger.warn(
+                    `Recovered ${recovered} orphaned PIS PDF job(s) stuck in FILE_STATUS=0 -> FILE_STATUS=4`,
+                );
+            }
+        } catch (error) {
+            this.logger.warn(
+                `Skip orphaned PIS PDF recovery on startup: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+
+    private resolvePreCompressMinBytes(raw?: string): number {
+        const parsed = Number(raw);
+        const mb = Number.isFinite(parsed) && parsed > 0 ? parsed : 20;
+        return mb * 1024 * 1024;
+    }
+
     async setPdfPath(data): Promise<PdfProcessContext> {
-        const file = data.filename.replace('.pdf', '');
+        const file = String(data.filename ?? '').replace(/\.pdf$/i, '');
         const pdfDirectory = path.join(
             process.env.IDTAG_FILE_PATH,
             `PRINTPIS/`,
@@ -85,6 +121,15 @@ export class PrintedService {
 
     async writeLog(message: string, error?: unknown, logFileName?: string) {
         const context = this.pdfContext.getStore();
+        if (!logFileName && context?.logBuffer) {
+            const errSuffix =
+                error !== undefined && error !== null && error !== ''
+                    ? ` | error=${error instanceof Error ? error.message : String(error)}`
+                    : '';
+            context.logBuffer.push(`[${new Date().toISOString()}] ${message}${errSuffix}`);
+            return;
+        }
+
         const targetLogFileName = logFileName ?? context?.logFileName;
         if (!targetLogFileName) {
             return;
@@ -93,6 +138,30 @@ export class PrintedService {
             fileName: targetLogFileName,
             error,
         });
+    }
+
+    async flushLogs(logFileName?: string) {
+        const context = this.pdfContext.getStore();
+        const targetLogFileName = logFileName ?? context?.logFileName;
+        if (!targetLogFileName || !context?.logBuffer?.length) {
+            return;
+        }
+        const combined = context.logBuffer.splice(0, context.logBuffer.length).join('\n');
+        await this.fileLogger.log(combined, {
+            fileName: targetLogFileName,
+        });
+    }
+
+    private pruneExpiredJobStatuses() {
+        const cutoff = Date.now() - this.jobStatusTtlMs;
+        for (const [jobId, info] of this.pdfJobStatusMap.entries()) {
+            if (info.status === 'completed' || info.status === 'failed') {
+                const finishedMs = info.finishedAt ? Date.parse(info.finishedAt) : 0;
+                if (finishedMs > 0 && finishedMs < cutoff) {
+                    this.pdfJobStatusMap.delete(jobId);
+                }
+            }
+        }
     }
 
     formatElapsedTime(startTime: number) {
@@ -144,6 +213,68 @@ export class PrintedService {
         return this.pdfContext.run(context, callback);
     }
 
+    private isGzipUpload(file: Express.Multer.File): boolean {
+        return (
+            file.originalname.toLowerCase().endsWith('.gz') ||
+            file.mimetype === 'application/gzip' ||
+            file.mimetype === 'application/x-gzip'
+        );
+    }
+
+    private async prepareLocalPdfFromMulter(
+        file: Express.Multer.File,
+        localWorkDir: string,
+        storedPdfName: string,
+    ): Promise<string> {
+        await fs.mkdir(localWorkDir, { recursive: true });
+        const targetPath = path.join(localWorkDir, storedPdfName);
+
+        if (this.isGzipUpload(file)) {
+            try {
+                await pipeline(
+                    createReadStream(file.path),
+                    zlib.createGunzip(),
+                    createWriteStream(targetPath),
+                );
+            } finally {
+                await fs.rm(file.path, { force: true }).catch(() => undefined);
+            }
+            return targetPath;
+        }
+
+        const moved = await moveFileFromMulter({
+            file,
+            destination: localWorkDir,
+            newName: storedPdfName,
+        });
+        return moved.path;
+    }
+
+    private async markPdfJobFailed(fileId?: number) {
+        if (!fileId) return;
+        const maxAttempts = 3;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                await this.repo.updateFiles({
+                    FILES: fileId,
+                    FILE_STATUS: 4,
+                    PRINTED_DATE: null,
+                    FILE_PRINTEDPAGE: 0,
+                });
+                return;
+            } catch (error) {
+                if (attempt === maxAttempts) {
+                    await this.writeLog(
+                        `Failed to mark PIS FILES_ID=${fileId} as FILE_STATUS=4 after ${maxAttempts} attempts`,
+                        error instanceof Error ? error.message : String(error),
+                    );
+                    return;
+                }
+                await new Promise((r) => setTimeout(r, 500 * attempt));
+            }
+        }
+    }
+
     async processPdfDocument(
         body: {
             schd_number: string;
@@ -153,39 +284,44 @@ export class PrintedService {
         },
         files: Express.Multer.File[],
     ) {
+        this.pruneExpiredJobStatuses();
         const queuedJobs: {
             jobId: string;
             data?: any;
         }[] = [];
 
         for (const file of files) {
+            const isGzip = this.isGzipUpload(file);
+            const originalPdfName = isGzip
+                ? file.originalname.replace(/\.gz$/i, '')
+                : file.originalname;
+            const storedPdfName = `${Date.now()}-${Math.round(Math.random() * 1e9)}.pdf`;
+
             const pdfContext = await this.setPdfPath({
                 ...body,
-                filename: file.originalname,
+                filename: originalPdfName,
             });
-            const moved = await moveFileFromMulter({
+            const localWorkDir = path.join(os.tmpdir(), 'pis-jobs', `${Date.now()}-${randomUUID()}`);
+            const localInputPath = await this.prepareLocalPdfFromMulter(
                 file,
-                destination: pdfContext.pdfDirectory,
-            });
+                localWorkDir,
+                storedPdfName,
+            );
 
-            const pdfBytes = await fs.readFile(moved.path);
-            const pdfDoc = await PDFDocument.load(pdfBytes);
-            const pageCount = pdfDoc.getPageCount();
-            if (pageCount < 2) continue;
-
+            // Defer PDFDocument.load() to background job so HTTP upload returns immediately
             const dbData: filesData = {
                 bmdate: new Date(body.bmdate),
                 folder: null,
-                originalfilename: moved.originalName,
-                filename: moved.newName,
-                pageCount: pageCount - 1,
+                originalfilename: originalPdfName,
+                filename: storedPdfName,
+                pageCount: 0,
                 schd_number: body.schd_number,
                 schd_txt: body.schd_txt,
                 schdp: body.schd_p,
             };
             const pisFiles = await this.saveTagsData(dbData);
-            //Register PDF processing job in memory
-            const jobId = `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+            const jobId = `pis_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
             this.pdfJobStatusMap.set(jobId, {
                 jobId,
                 data: pisFiles,
@@ -195,23 +331,18 @@ export class PrintedService {
             });
             queuedJobs.push({ jobId, data: pisFiles });
 
-            // Process PDF jobs concurrently with a bounded worker pool.
-            await this.enqueuePdfProcessJob(async () => {
+            this.enqueuePdfProcessJob(async () => {
                 try {
                     await this.runPdfProcessJob(
                         {
                             ...dbData,
                             fileid: pisFiles.FILES,
-                            inputPath: moved.path,
+                            inputPath: localInputPath,
+                            localWorkDir,
                             pdfDirectory: pdfContext.pdfDirectory,
                             logFileName: pdfContext.logFileName,
                         },
                         jobId,
-                    );
-                    await this.writeLog(
-                        `[${jobId}] Background queue registered successfully`,
-                        null,
-                        pdfContext.logFileName,
                     );
                 } catch (error) {
                     this.pdfJobStatusMap.set(jobId, {
@@ -224,6 +355,7 @@ export class PrintedService {
                         finishedAt: new Date().toISOString(),
                         error: error instanceof Error ? error.message : String(error),
                     });
+                    await this.markPdfJobFailed(pisFiles?.FILES);
                     await this.writeLog(
                         `[${jobId}] Background queue error`,
                         error instanceof Error ? error.message : String(error),
@@ -239,94 +371,359 @@ export class PrintedService {
         };
     }
 
+    private groupTextItemsByCoordinates(items: any[], yTolerance = 3): string[] {
+        const coordItems: Array<{ str: string; x: number; y: number; width: number }> = [];
+        for (const raw of items ?? []) {
+            if (!raw || typeof raw.str !== 'string') continue;
+            const cleaned = raw.str.replace(/\u00a0/g, ' ');
+            if (!cleaned.trim()) continue;
+            const transform = Array.isArray(raw.transform) ? raw.transform : [1, 0, 0, 1, 0, 0];
+            coordItems.push({
+                str: cleaned,
+                x: Number(transform[4] ?? 0),
+                y: Number(transform[5] ?? 0),
+                width: Number(raw.width ?? 0),
+            });
+        }
+
+        coordItems.sort((a, b) =>
+            Math.abs(b.y - a.y) > yTolerance ? b.y - a.y : a.x - b.x,
+        );
+
+        const lines: Array<{ y: number; items: typeof coordItems }> = [];
+        for (const item of coordItems) {
+            const last = lines[lines.length - 1];
+            if (last && Math.abs(last.y - item.y) <= yTolerance) {
+                last.items.push(item);
+            } else {
+                lines.push({ y: item.y, items: [item] });
+            }
+        }
+
+        return lines
+            .map((line) =>
+                line.items
+                    .sort((a, b) => a.x - b.x)
+                    .map((it) => it.str.trim())
+                    .filter(Boolean)
+                    .join(' '),
+            )
+            .filter(Boolean);
+    }
+
+    async extractPisPagesSinglePass(
+        pdfBytes: Uint8Array | Buffer,
+        concurrency = 10,
+    ): Promise<{ totalPages: number; pages: PisExtractedPage[] }> {
+        const data = Uint8Array.from(pdfBytes);
+        const parser = new PDFParse({ data });
+        try {
+            const pdfDoc = await (parser as any).load();
+            const totalPages: number = pdfDoc.numPages;
+            const pdfPageNumbers: number[] = [];
+            // PIS skips cover page 0 (pdfPageNo=1) and processes pages 2..totalPages
+            for (let pdfPageNo = 2; pdfPageNo <= totalPages; pdfPageNo++) {
+                pdfPageNumbers.push(pdfPageNo);
+            }
+
+            const results: PisExtractedPage[] = new Array(pdfPageNumbers.length);
+            const batchSize = Math.max(1, concurrency);
+
+            for (let start = 0; start < pdfPageNumbers.length; start += batchSize) {
+                const slice = pdfPageNumbers.slice(start, start + batchSize);
+                await Promise.all(
+                    slice.map(async (pdfPageNo, offset) => {
+                        const page = await pdfDoc.getPage(pdfPageNo);
+                        try {
+                            const tc = await page.getTextContent();
+                            const lines = this.groupTextItemsByCoordinates(tc.items);
+                            const pageorder = lines[3] ?? '';
+                            const pageorderData = pageorder.replace(/\s+/g, '');
+                            const mfgno = pageorderData.substring(0, 11).replace(/-/g, '');
+                            const packno = pageorderData.substring(11, 17).replace(/-/g, '');
+                            const pageNumber = pdfPageNo - 1;
+                            const newFileName = `${mfgno}-${packno}-${pageNumber}.pdf`;
+
+                            results[start + offset] = {
+                                fileName: newFileName,
+                                filePath: '',
+                                pageNumber,
+                                mfgno,
+                                packno,
+                            };
+                        } finally {
+                            page.cleanup?.();
+                        }
+                    }),
+                );
+            }
+
+            return { totalPages, pages: results };
+        } finally {
+            await parser.destroy();
+        }
+    }
+
     async runPdfProcessJob(body: filesData & PdfProcessContext, jobId: string) {
+        const localWorkDir =
+            body.localWorkDir ||
+            path.join(os.tmpdir(), 'pis-jobs', `${Date.now()}-${randomUUID()}`);
+
         return this.runWithPdfContext(
             {
                 logFileName: body.logFileName,
                 pdfDirectory: body.pdfDirectory,
+                logBuffer: [],
+                localWorkDir,
             },
             async () => {
                 const totalStartTime = Date.now();
-                await this.writeLog(`[${jobId}] Background processing started`);
-                await this.writeLog(`Start read source PDF in ${body.inputPath}`);
-
-                const outputDirectory = body.pdfDirectory;
-                const readStartTime = Date.now();
-                const pdfBytes = await fs.readFile(body.inputPath);
-                await this.writeLog(`Read source PDF in ${this.formatElapsedTime(readStartTime)}`);
-
-                // ขั้นตอนที่ 1: โหลด PDF ด้วย pdf-lib
-                const loadStartTime = Date.now();
-                const pdfDoc = await PDFDocument.load(pdfBytes);
-                const pageCount = pdfDoc.getPageCount();
-                await this.writeLog(
-                    `Loaded PDF (${pageCount} pages) in ${this.formatElapsedTime(loadStartTime)}`,
-                );
-
-                const splitFilesData: {
-                    fileName: string;
-                    filePath: string;
-                    pageNumber: number;
-                    mfgno: string;
-                    packno: string;
-                }[] = [];
-
-                // ขั้นตอนที่ 2: แบ่งหน้า, อ่านข้อความ และตั้งชื่อไฟล์
-                await this.splitFiles(pdfDoc, outputDirectory, pageCount, splitFilesData);
-
-                // ขั้นตอนที่ 3: บันทึกข้อมูลลง Database
-                const saveStartTime = Date.now();
-                const dbdata: filesData = {
-                    ...body,
-                    splitFilesData,
-                };
-                const fileData = await this.saveTagsData(dbdata);
-                const fileID = fileData.FILES;
-                await this.writeLog(`Saved PDF data in ${this.formatElapsedTime(saveStartTime)}`);
-
-                // ขั้นตอนที่ 4: ใส่ข้อมูล Label ลงในแต่ละหน้า PDF ตามเงื่อนไข
-                await this.processLabelDetail(fileID);
-
-                // ขั้นตอนที่ 4.1: ใส่ข้อมูล Label ลงในแต่ละหน้า PDF ตามเงื่อนไข
-                // await this.processLableSpecial(fileID);
-
-                // ขั้นตอนที่ 5: รวมไฟล์ PDF กลับเป็นไฟล์เดียว
-                const outFilePath = path.join(outputDirectory, `${dbdata.filename}`);
-                const mergeStartTime = Date.now();
-                await this.mergePdfsFast(splitFilesData, outFilePath);
-                await this.writeLog(`Merged PDF in ${this.formatElapsedTime(mergeStartTime)}`);
-
-                // ขั้นตอนที่ 6: ลดขนาด PDF ด้วย Ghostscript
-                const compressStartTime = Date.now();
-                await this.compressPdfWithGhostscript(outFilePath);
-                await this.writeLog(
-                    `Compressed PDF in ${this.formatElapsedTime(compressStartTime)}`,
-                );
-
-                // ขั้นตอนที่ 7: Rename ไฟล์ PDF เป็นชื่อตาม originalfilename
-                const finalPath = path.join(outputDirectory, dbdata.originalfilename);
-                await fs.rename(outFilePath, finalPath);
-
-                // อัปเดตสถานะงานเป็น 'completed'
-                this.repo.updateFiles({
-                    FILES: fileID,
-                    FILE_STATUS: 2,
-                });
-                await this.writeLog(
-                    `Total processing time ${this.formatElapsedTime(totalStartTime)}`,
-                );
                 this.pdfJobStatusMap.set(jobId, {
                     ...(this.pdfJobStatusMap.get(jobId) || {
                         jobId,
+                        queuedAt: new Date().toISOString(),
                     }),
-                    status: 'completed',
-                    message: 'Background processing completed',
-                    finishedAt: new Date().toISOString(),
-                    totalPages: pageCount - 1,
-                    fileId: fileID,
+                    status: 'running',
+                    message: 'Background processing is running',
+                    startedAt: new Date().toISOString(),
                 });
-                await this.writeLog(`[${jobId}] Background processing completed`);
-                return;
+
+                try {
+                    await fs.mkdir(localWorkDir, { recursive: true });
+                    await this.writeLog(
+                        `[${jobId}] Single-pass PIS processing started (input=${body.inputPath})`,
+                    );
+
+                    // Step 1: Pre-compress on Local SSD if source PDF is large
+                    let workingInputPath = body.inputPath;
+                    let wasPreCompressed = false;
+                    const inputStat = await fs.stat(body.inputPath);
+                    if (inputStat.size >= this.preCompressMinBytes) {
+                        const preGsStart = Date.now();
+                        await this.writeLog(
+                            `[${jobId}] Step 1: Pre-compressing large PIS PDF (${(inputStat.size / 1024 / 1024).toFixed(2)} MB) on local SSD`,
+                        );
+                        try {
+                            workingInputPath = await this.compressPdfWithGhostscript(
+                                body.inputPath,
+                                localWorkDir,
+                            );
+                            wasPreCompressed = true;
+                            await this.writeLog(
+                                `[${jobId}] Step 1: Pre-compressed in ${this.formatElapsedTime(preGsStart)}`,
+                            );
+                        } catch (preGsError) {
+                            await this.writeLog(
+                                `[${jobId}] Step 1: Pre-compress failed, continuing with original PDF`,
+                                preGsError instanceof Error ? preGsError.message : String(preGsError),
+                            );
+                        }
+                    }
+
+                    // Step 2: Single-pass text extraction
+                    const extractStart = Date.now();
+                    const pdfBytes = await fs.readFile(workingInputPath);
+                    const extracted = await this.extractPisPagesSinglePass(pdfBytes);
+                    const pageCount = extracted.totalPages;
+                    if (pageCount < 2) {
+                        throw new Error(`PIS PDF has fewer than 2 pages (${pageCount})`);
+                    }
+                    const finalPageCount = pageCount - 1;
+                    await this.writeLog(
+                        `[${jobId}] Step 2: Extracted ${extracted.pages.length} PIS pages (source=${pageCount}) in ${this.formatElapsedTime(extractStart)}`,
+                    );
+
+                    // Step 3: Save header + pages in a single transaction
+                    const saveStart = Date.now();
+                    const dbdata: filesData = {
+                        ...body,
+                        pageCount: finalPageCount,
+                        splitFilesData: extracted.pages,
+                    };
+                    const fileData = await this.saveTagsData(dbdata);
+                    const fileID = fileData.FILES;
+                    await this.writeLog(
+                        `[${jobId}] Step 3: Saved PIS DB records (FILES=${fileID}) in ${this.formatElapsedTime(saveStart)}`,
+                    );
+
+                    // Step 4: Query label view once and build Map keyed by Number(PAGE_NUM)
+                    const labelRows = await this.repo.findAllLabel({
+                        filters: [{ field: 'FILES_ID', op: 'eq', value: fileID }],
+                    });
+                    const labelByPage = new Map<number, (typeof labelRows)[number]>();
+                    for (const row of labelRows) {
+                        const pageNum = Number(row.PAGE_NUM);
+                        if (!labelByPage.has(pageNum)) {
+                            labelByPage.set(pageNum, { ...row, PAGE_NUM: pageNum });
+                        }
+                    }
+
+                    // Step 5: Single-pass A4 scaling + Label overlays in memory
+                    const renderStart = Date.now();
+                    const sourceDoc = await PDFDocument.load(pdfBytes);
+                    const outputDoc = await PDFDocument.create();
+                    const helveticaFont = await outputDoc.embedFont(StandardFonts.Helvetica);
+                    const [a4Width, a4Height] = PageSizes.A4;
+
+                    const sourcePagesToEmbed = [];
+                    for (let i = 1; i < sourceDoc.getPageCount(); i++) {
+                        sourcePagesToEmbed.push(sourceDoc.getPage(i));
+                    }
+                    const embeddedPages = await outputDoc.embedPages(sourcePagesToEmbed);
+
+                    let urgentCount = 0;
+                    let labelCount = 0;
+                    for (let idx = 0; idx < embeddedPages.length; idx++) {
+                        const embeddedPage = embeddedPages[idx];
+                        const page = outputDoc.addPage([a4Width, a4Height]);
+                        const scale = Math.min(
+                            a4Width / embeddedPage.width,
+                            a4Height / embeddedPage.height,
+                        );
+                        const targetWidth = embeddedPage.width * scale;
+                        const targetHeight = embeddedPage.height * scale;
+
+                        page.drawPage(embeddedPage, {
+                            x: (a4Width - targetWidth) / 2,
+                            y: (a4Height - targetHeight) / 2,
+                            width: targetWidth,
+                            height: targetHeight,
+                        });
+
+                        const pageNum = idx + 1;
+                        const labelRow = labelByPage.get(pageNum);
+                        if (!labelRow) continue;
+
+                        if ((labelRow.URGETNT ?? 0) > 0) {
+                            await writeLineBox({
+                                pdfpage: page,
+                                fontstyle: helveticaFont,
+                                fontsize: 24,
+                                boxHeight: 25,
+                                fontColor: rgb(1, 0, 0),
+                                textOpacity: 0.5,
+                                text: 'URGENT',
+                                align: 'center',
+                                boxX: 400,
+                                boxY: 225,
+                                boxWidth: 115,
+                                drawBorder: {
+                                    color: rgb(1, 0, 0),
+                                    width: 2,
+                                    borderOpacity: 0.5,
+                                },
+                            });
+                            urgentCount++;
+                        }
+
+                        let text = '';
+                        if ((labelRow.JAPAN ?? 0) > 0) text += 'JAPAN ';
+                        if ((labelRow.EARTHQ ?? 0) > 0) text += 'MET EARTHQUAKE ';
+                        const trimmed = text.trim();
+                        if (trimmed) {
+                            const opt = {
+                                pdfpage: page,
+                                fontstyle: helveticaFont,
+                                fontsize: 12,
+                                boxHeight: 15,
+                                fontColor: rgb(1, 0, 0),
+                            };
+                            await writeLineBox({
+                                ...opt,
+                                text: trimmed,
+                                align: 'right',
+                                boxX: 275,
+                                boxY: 3,
+                                boxWidth: 300,
+                            });
+                            await writeLineBox({
+                                ...opt,
+                                text: trimmed,
+                                align: 'right',
+                                boxX: 275,
+                                boxY: 810,
+                                boxWidth: 300,
+                            });
+                            labelCount++;
+                        }
+                    }
+
+                    await this.writeLog(
+                        `[${jobId}] Step 5: Scaled ${embeddedPages.length} pages to A4 & applied overlays (urgent=${urgentCount}, label=${labelCount}) in ${this.formatElapsedTime(renderStart)}`,
+                    );
+
+                    // Step 6: Save once to Local SSD
+                    const savePdfStart = Date.now();
+                    const localOutPath = path.join(localWorkDir, dbdata.filename);
+                    const savedBytes = await outputDoc.save({ useObjectStreams: true });
+                    await fs.writeFile(localOutPath, savedBytes);
+                    await this.writeLog(
+                        `[${jobId}] Step 6: Saved PIS PDF (${(savedBytes.length / 1024 / 1024).toFixed(2)} MB) to local SSD in ${this.formatElapsedTime(savePdfStart)}`,
+                    );
+
+                    // Optional Ghostscript compress on Local SSD if not pre-compressed & still large
+                    let finalLocalPath = localOutPath;
+                    if (!wasPreCompressed && savedBytes.length >= this.preCompressMinBytes) {
+                        const gsStart = Date.now();
+                        finalLocalPath = await this.compressPdfWithGhostscript(
+                            localOutPath,
+                            localWorkDir,
+                        );
+                        await this.writeLog(
+                            `[${jobId}] Step 6b: Post-compressed PIS PDF on local SSD in ${this.formatElapsedTime(gsStart)}`,
+                        );
+                    }
+
+                    // Step 7: Atomic copy to NAS as output.pdf (matches itadmin PIS download storedName='output.pdf')
+                    const nasStart = Date.now();
+                    await fs.mkdir(body.pdfDirectory, { recursive: true });
+                    const finalOutputPath = path.join(body.pdfDirectory, 'output.pdf');
+                    const tempOutputPath = path.join(
+                        body.pdfDirectory,
+                        `.tmp-${jobId}-output.pdf`,
+                    );
+                    await fs.copyFile(finalLocalPath, tempOutputPath);
+                    await fs.rename(tempOutputPath, finalOutputPath);
+                    await this.writeLog(
+                        `[${jobId}] Step 7: Uploaded final PIS PDF to NAS (${finalOutputPath}) in ${this.formatElapsedTime(nasStart)}`,
+                    );
+
+                    // Step 8: Mark completed in DB (awaited!)
+                    await this.repo.updateFiles({
+                        FILES: fileID,
+                        FILE_STATUS: 2,
+                    });
+
+                    await this.writeLog(
+                        `[${jobId}] Total processing time ${this.formatElapsedTime(totalStartTime)}`,
+                    );
+                    this.pdfJobStatusMap.set(jobId, {
+                        ...(this.pdfJobStatusMap.get(jobId) || { jobId }),
+                        status: 'completed',
+                        message: 'Background processing completed',
+                        finishedAt: new Date().toISOString(),
+                        totalPages: finalPageCount,
+                        fileId: fileID,
+                    });
+                    return;
+                } catch (error) {
+                    this.pdfJobStatusMap.set(jobId, {
+                        ...(this.pdfJobStatusMap.get(jobId) || { jobId }),
+                        status: 'failed',
+                        message: 'Background processing failed',
+                        finishedAt: new Date().toISOString(),
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                    await this.markPdfJobFailed(body.fileid);
+                    await this.writeLog(
+                        `[${jobId}] Background processing failed`,
+                        error instanceof Error ? error.message : String(error),
+                    );
+                    return;
+                } finally {
+                    await this.flushLogs(body.logFileName).catch(() => undefined);
+                    await fs.rm(localWorkDir, { recursive: true, force: true }).catch(() => undefined);
+                }
             },
         );
     }
@@ -359,261 +756,24 @@ export class PrintedService {
         );
     }
 
-    async splitFiles(
-        pdfDoc: PDFDocument,
-        outputDirectory: string,
-        pageCount: number,
-        splitFilesData: {
-            fileName: string;
-            filePath: string;
-            pageNumber: number;
-            mfgno: string;
-            packno: string;
-        }[],
-    ) {
-        const splitStartTime = Date.now();
-        const [a4Width, a4Height] = PageSizes.A4;
-        for (let i = 1; i < pageCount; i++) {
-            const singlePageDoc = await PDFDocument.create();
-            const sourcePage = pdfDoc.getPage(i);
-            const [embeddedPage] = await singlePageDoc.embedPages([sourcePage]);
-            const page = singlePageDoc.addPage([a4Width, a4Height]);
-            const scale = Math.min(a4Width / embeddedPage.width, a4Height / embeddedPage.height);
-            const targetWidth = embeddedPage.width * scale;
-            const targetHeight = embeddedPage.height * scale;
-
-            page.drawPage(embeddedPage, {
-                x: (a4Width - targetWidth) / 2,
-                y: (a4Height - targetHeight) / 2,
-                width: targetWidth,
-                height: targetHeight,
-            });
-            const singlePageBytes = await singlePageDoc.save();
-            const parser = new PDFParse({
-                data: Buffer.from(singlePageBytes),
-            });
-            let parsedData;
-            try {
-                parsedData = await parser.getText();
-                const textContent = parsedData.text;
-                const pisData = textContent.split('\n');
-                const pageorder = pisData[3];
-                const pageorderData = pageorder.replaceAll(' ', '');
-                const mfgno = pageorderData.substring(0, 11).replace(/-/g, '');
-                const packno = pageorderData.substring(11, 17).replace(/-/g, '');
-
-                const newFileName = `${mfgno}-${packno}-${i}.pdf`;
-                const outputPath = path.join(outputDirectory, newFileName);
-                await fs.writeFile(outputPath, singlePageBytes);
-                splitFilesData.push({
-                    fileName: newFileName,
-                    filePath: outputPath,
-                    pageNumber: i,
-                    mfgno,
-                    packno,
-                });
-            } finally {
-                await parser.destroy();
-            }
-        }
-        await this.writeLog(
-            `Split ${splitFilesData.length} pages in ${this.formatElapsedTime(splitStartTime)}`,
-        );
-        return splitFilesData;
-    }
-
-    async processLabelDetail(fileID: number) {
-        const data = await this.repo.findAllLabel({
-            filters: [{ field: 'FILES_ID', op: 'eq', value: fileID }],
-        });
-        try {
-            if (!data.length) return;
-
-            for (const row of data) {
-                const pdfContext = await this.setPdfPath({
-                    schd_txt: row.SCHDCHAR,
-                    schd_p: row.SCHDP,
-                    filedir: row.FILE_FOLDER,
-                    filename: row.FILE_ONAME,
-                });
-
-                const pdfPath = path.join(
-                    pdfContext.pdfDirectory,
-                    `${row.PAGE_MFGNO}-${row.PAGE_PACKING}-${row.PAGE_NUM}.pdf`,
-                );
-
-                //console.log(pdfPath);
-                if (row.URGETNT > 0) {
-                    await this.embedUrgentToPdf(pdfPath);
-                    await this.writeLog(
-                        `Put Label Urgent to ${row.PAGE_MFGNO}-${row.PAGE_PACKING}-${row.PAGE_NUM}.pdf`,
-                        null,
-                        pdfContext.logFileName,
-                    );
-                }
-
-                let text = '';
-                if (row.JAPAN > 0) {
-                    text += 'JAPAN ';
-                }
-
-                // if (row.URGETNT > 0) {
-                //     text += 'URGENT ';
-                // }
-
-                if (row.EARTHQ > 0) {
-                    text += 'MET EARTHQUAKE ';
-                }
-                if (text === '') {
-                    continue;
-                }
-
-                try {
-                    await this.embedLabelToPdf(pdfPath, text.trim());
-                    await this.writeLog(
-                        `Put Label to ${row.PAGE_MFGNO}-${row.PAGE_PACKING}-${row.PAGE_NUM}.pdf`,
-                    );
-                } catch (error) {
-                    await this.writeLog(
-                        `Error processing Label for tag ${row.PAGE_MFGNO}-${row.PAGE_PACKING}-${row.PAGE_NUM}.pdf`,
-                        error instanceof Error ? error.message : String(error),
-                    );
-                }
-            }
-        } catch (error) {
-            throw new Error(
-                `Error processing label detail: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
-    }
-
-    async processLableSpecial(id: number) {
-        const data = await this.repo.Special(id);
-        try {
-            for (const row of data) {
-                const pdfContext = await this.setPdfPath({
-                    schd_txt: row.SCHDCHAR,
-                    schd_p: row.SCHDP,
-                    filedir: row.FILE_FOLDER,
-                    filename: row.FILE_ONAME,
-                });
-
-                const pdfPath = path.join(
-                    pdfContext.pdfDirectory,
-                    `${row.PAGE_MFGNO}-${row.PAGE_PACKING}-${row.PAGE_NUM}.pdf`,
-                );
-                await this.embedLabelToPdf(pdfPath, `URGENT 202610B P1`);
-            }
-        } catch (error) {
-            throw new Error(
-                `Error processing label detail: ${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
-    }
-
-    private async embedLabelToPdf(pdfPath: string, labelData: string) {
-        const pdfBytes = await fs.readFile(pdfPath);
-        const pdfDoc = await PDFDocument.load(pdfBytes);
-        const [page] = pdfDoc.getPages();
-        const opt = {
-            pdfpage: page,
-            fontsize: 12,
-            boxHeight: 15,
-            fontColor: rgb(1, 0, 0),
-        };
-
-        await writeLineBox({
-            ...opt,
-            text: `${labelData}`,
-            align: 'right',
-            boxX: 275,
-            boxY: 3,
-            boxWidth: 300,
-            // drawBorder: {
-            //     color: rgb(1, 0, 0),
-            //     width: 0.5,
-            //     bgColor: rgb(1, 1, 1),
-            // },
-        });
-
-        await writeLineBox({
-            ...opt,
-            text: `${labelData}`,
-            align: 'right',
-            boxX: 275,
-            boxY: 810,
-            boxWidth: 300,
-        });
-        await fs.writeFile(pdfPath, await pdfDoc.save());
-    }
-
-    private async embedUrgentToPdf(pdfPath: string) {
-        const pdfBytes = await fs.readFile(pdfPath);
-        const pdfDoc = await PDFDocument.load(pdfBytes);
-        const [page] = pdfDoc.getPages();
-        //await drawGrid(page);
-        const opt = {
-            pdfpage: page,
-            fontsize: 24,
-            boxHeight: 25,
-            fontColor: rgb(1, 0, 0),
-            textOpacity: 0.5,
-        };
-        await writeLineBox({
-            ...opt,
-            text: `URGENT`,
-            align: 'center',
-            boxX: 400,
-            boxY: 225,
-            boxWidth: 115,
-            drawBorder: {
-                color: rgb(1, 0, 0),
-                width: 2,
-                borderOpacity: 0.5,
-                //bgColor: rgb(0.9, 0.9, 0.9),
-            },
-        });
-        await fs.writeFile(pdfPath, await pdfDoc.save());
-    }
-
-    async mergePdfsFast(filesData: { filePath: string }[], outputPath: string) {
-        const mergedPdf = await PDFDocument.create();
-        const BATCH_SIZE = 100;
-        for (let i = 0; i < filesData.length; i += BATCH_SIZE) {
-            const batchStartTime = Date.now();
-            const batch = filesData.slice(i, i + BATCH_SIZE);
-            const buffers = await Promise.all(batch.map((file) => fs.readFile(file.filePath)));
-            for (const buffer of buffers) {
-                const tempDoc = await PDFDocument.load(buffer);
-                const [copiedPage] = await mergedPdf.copyPages(tempDoc, [0]);
-                mergedPdf.addPage(copiedPage);
-            }
-        }
-
-        const mergedPdfBytes = await mergedPdf.save({ useObjectStreams: true });
-        await fs.writeFile(outputPath, mergedPdfBytes);
-    }
-
-    async compressPdfWithGhostscript(inputPath: string) {
-        const command = path.resolve(
-            process.cwd(),
-            'public',
-            'gs',
-            'gs10.07.1',
-            'bin',
-            'gswin64c.exe',
-        );
+    async compressPdfWithGhostscript(inputPath: string, outputDir?: string): Promise<string> {
+        const command = await resolveGhostscriptCommand();
         const parsedPath = path.parse(inputPath);
-        // const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        // const compressedPath = path.join(
-        //     parsedPath.dir,
-        //     `${parsedPath.name}.compressed-${uniqueSuffix}${parsedPath.ext}`,
-        // );
-        const compressedPath = path.join(parsedPath.dir, `output.pdf`);
+        const targetDir = outputDir || parsedPath.dir;
+        const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const compressedPath = path.join(
+            targetDir,
+            `${parsedPath.name}.compressed-${uniqueSuffix}${parsedPath.ext}`,
+        );
+
+        const parsedTimeout = Number(process.env.IDTAG_GS_TIMEOUT_MS);
+        const gsTimeoutMs =
+            Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 10 * 60 * 1000;
+
         await new Promise<void>((resolve, reject) => {
+            let settled = false;
             const stderrChunks: Buffer[] = [];
             const child = spawn(command, [
-                ...[],
                 '-sDEVICE=pdfwrite',
                 '-dCompatibilityLevel=1.7',
                 '-dNOPAUSE',
@@ -624,14 +784,34 @@ export class PrintedService {
                 inputPath,
             ]);
 
-            child.stderr.on('data', (chunk) => stderrChunks.push(chunk));
-            child.on('error', (error) => reject(error));
+            const timer = setTimeout(async () => {
+                if (settled) return;
+                settled = true;
+                try {
+                    child.kill('SIGKILL');
+                } catch {
+                    // ignore
+                }
+                const timeoutMsg = `Ghostscript timed out after ${gsTimeoutMs} ms for ${inputPath}`;
+                await this.writeLog('[Ghostscript] timeout', timeoutMsg);
+                reject(new Error(timeoutMsg));
+            }, gsTimeoutMs);
+
+            child.stderr?.on('data', (chunk) => stderrChunks.push(Buffer.from(chunk)));
+            child.on('error', (error) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                reject(error);
+            });
             child.on('close', (code) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
                 if (code === 0) {
                     resolve();
                     return;
                 }
-
                 reject(
                     new Error(
                         `Ghostscript exited with code ${code}: ${Buffer.concat(stderrChunks).toString().trim()}`,
@@ -639,11 +819,13 @@ export class PrintedService {
                 );
             });
         });
+
+        return compressedPath;
     }
 
     async downloadFile(id: number) {
         const fileData = await this.repo.findAllFiles({ FILES: id });
-        if (!fileData) {
+        if (!fileData || fileData.length === 0) {
             throw new Error('File not found');
         }
 
@@ -653,31 +835,223 @@ export class PrintedService {
             schd_p: fileData[0].SCHDP,
             filename: fileData[0].FILE_ONAME,
         });
-        try {
-            return {
-                filePath: pdfContext.pdfDirectory,
-                fileName: fileData[0].FILE_ONAME,
-            };
-        } catch {
-            throw new Error('File not found');
-        }
+        return {
+            filePath: pdfContext.pdfDirectory,
+            fileName: fileData[0].FILE_ONAME,
+        };
     }
 
     async findAllFiles(dto: SearchPisFilesDto) {
         return this.repo.findAllFiles(dto);
     }
 
+    parseElapsedTimeMs(logContent?: string | null): number | null {
+        if (!logContent) return null;
+        const regex =
+            /Total processing time\s+(?:(\d+)\s*min\s*)?(?:(\d+)\s*sec\s*)?(\d+)\s*ms/gi;
+        let lastMatch: RegExpExecArray | null = null;
+        let match: RegExpExecArray | null;
+        while ((match = regex.exec(logContent)) !== null) {
+            lastMatch = match;
+        }
+        if (!lastMatch) return null;
+        const minutes = Number(lastMatch[1] ?? 0);
+        const seconds = Number(lastMatch[2] ?? 0);
+        const ms = Number(lastMatch[3] ?? 0);
+        return minutes * 60000 + seconds * 1000 + ms;
+    }
+
+    async getMonthlyStats(month?: string) {
+        const now = new Date();
+        const normalizedMonth =
+            month && /^\d{4}-\d{2}$/.test(month)
+                ? month
+                : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const [yearStr, monthStr] = normalizedMonth.split('-');
+        const year = Number(yearStr);
+        const monthIndex = Number(monthStr) - 1;
+        const monthStart = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+        const monthEndExclusive = new Date(year, monthIndex + 1, 1, 0, 0, 0, 0);
+
+        const files = await this.repo.findFilesByMonth(monthStart, monthEndExclusive);
+
+        const processTimes = new Map<number, number | null>();
+        const CONCURRENCY = 10;
+        for (let i = 0; i < files.length; i += CONCURRENCY) {
+            const batch = files.slice(i, i + CONCURRENCY);
+            await Promise.all(
+                batch.map(async (f) => {
+                    try {
+                        const fileBase = String(f.FILE_ONAME ?? '').replace(/\.pdf$/i, '');
+                        const logFileName = `PIS/${f.SCHDCHAR}${f.SCHDP}/${fileBase}.log`;
+                        const content = await this.fileLogger.readLog({ fileName: logFileName });
+                        processTimes.set(f.FILES, this.parseElapsedTimeMs(content));
+                    } catch {
+                        processTimes.set(f.FILES, null);
+                    }
+                }),
+            );
+        }
+
+        let printedFiles = 0;
+        let readyFiles = 0;
+        let processingFiles = 0;
+        let holdFiles = 0;
+        let errorFiles = 0;
+        let totalPagesGenerated = 0;
+        let totalPaperPrinted = 0;
+        let totalProcessTimeMs = 0;
+        let measuredJobsCount = 0;
+        let measuredPagesTotal = 0;
+        let minProcessTimeMs: number | null = null;
+        let maxProcessTimeMs: number | null = null;
+
+        const dayMap = new Map<
+            string,
+            {
+                date: string;
+                totalFiles: number;
+                printedFiles: number;
+                totalPages: number;
+                printedPages: number;
+                totalTimeMs: number;
+                measuredCount: number;
+            }
+        >();
+
+        const detailedFiles = files.map((f) => {
+            const status = Number(f.FILE_STATUS ?? 0);
+            const totalPages = Number(f.FILE_TOTALPAGE ?? 0);
+            const printedPages = Number(f.FILE_PRINTEDPAGE ?? 0);
+            const processTimeMs = processTimes.get(f.FILES) ?? null;
+
+            if (status === 3) printedFiles++;
+            else if (status === 2) readyFiles++;
+            else if (status === 0) processingFiles++;
+            else if (status === 1) holdFiles++;
+            else if (status === 4) errorFiles++;
+
+            totalPagesGenerated += totalPages;
+            totalPaperPrinted += printedPages;
+
+            if (processTimeMs != null) {
+                totalProcessTimeMs += processTimeMs;
+                measuredJobsCount++;
+                measuredPagesTotal += totalPages;
+                minProcessTimeMs =
+                    minProcessTimeMs == null ? processTimeMs : Math.min(minProcessTimeMs, processTimeMs);
+                maxProcessTimeMs =
+                    maxProcessTimeMs == null ? processTimeMs : Math.max(maxProcessTimeMs, processTimeMs);
+            }
+
+            const createDate = f.CREATE_DATE ? new Date(f.CREATE_DATE) : monthStart;
+            const dateKey = `${createDate.getFullYear()}-${String(createDate.getMonth() + 1).padStart(2, '0')}-${String(createDate.getDate()).padStart(2, '0')}`;
+            const dayEntry = dayMap.get(dateKey) || {
+                date: dateKey,
+                totalFiles: 0,
+                printedFiles: 0,
+                totalPages: 0,
+                printedPages: 0,
+                totalTimeMs: 0,
+                measuredCount: 0,
+            };
+            dayEntry.totalFiles++;
+            if (status === 3) dayEntry.printedFiles++;
+            dayEntry.totalPages += totalPages;
+            dayEntry.printedPages += printedPages;
+            if (processTimeMs != null) {
+                dayEntry.totalTimeMs += processTimeMs;
+                dayEntry.measuredCount++;
+            }
+            dayMap.set(dateKey, dayEntry);
+
+            return {
+                FILES: f.FILES,
+                CREATE_DATE: f.CREATE_DATE,
+                PRINTED_DATE: f.PRINTED_DATE,
+                SCHDNUMBER: f.SCHDNUMBER,
+                SCHDCHAR: f.SCHDCHAR,
+                SCHDP: f.SCHDP,
+                FILE_FOLDER: String(f.FILE_FOLDER ?? 'PIS').trim() || 'PIS',
+                FILE_ONAME: f.FILE_ONAME,
+                FILE_TOTALPAGE: totalPages,
+                FILE_PRINTEDPAGE: printedPages,
+                FILE_STATUS: status,
+                processTimeMs,
+                source: 'PIS',
+            };
+        });
+
+        const byDay = Array.from(dayMap.values())
+            .map((entry) => ({
+                date: entry.date,
+                totalFiles: entry.totalFiles,
+                printedFiles: entry.printedFiles,
+                totalPages: entry.totalPages,
+                printedPages: entry.printedPages,
+                avgProcessTimeMs:
+                    entry.measuredCount > 0
+                        ? Math.round(entry.totalTimeMs / entry.measuredCount)
+                        : null,
+            }))
+            .sort((a, b) => a.date.localeCompare(b.date));
+
+        const byFolder = files.length
+            ? [
+                  {
+                      folder: 'PIS',
+                      totalFiles: files.length,
+                      printedFiles,
+                      totalPages: totalPagesGenerated,
+                      printedPages: totalPaperPrinted,
+                      avgProcessTimeMs:
+                          measuredJobsCount > 0
+                              ? Math.round(totalProcessTimeMs / measuredJobsCount)
+                              : null,
+                  },
+              ]
+            : [];
+
+        return {
+            month: normalizedMonth,
+            summary: {
+                totalFiles: files.length,
+                printedFiles,
+                readyFiles,
+                processingFiles,
+                holdFiles,
+                errorFiles,
+                totalPagesGenerated,
+                totalPaperPrinted,
+                avgProcessTimeMs:
+                    measuredJobsCount > 0
+                        ? Math.round(totalProcessTimeMs / measuredJobsCount)
+                        : null,
+                minProcessTimeMs,
+                maxProcessTimeMs,
+                totalProcessTimeMs,
+                measuredJobsCount,
+                avgMsPerPage:
+                    measuredPagesTotal > 0
+                        ? Math.round(totalProcessTimeMs / measuredPagesTotal)
+                        : null,
+            },
+            byFolder,
+            byDay,
+            files: detailedFiles,
+        };
+    }
+
     async updatePrint(filesId: number, status: number) {
         try {
             const file = await this.repo.findAllFiles({ FILES: filesId });
-            this.repo.updatePages(
-                Array.from({ length: file[0].FILE_TOTALPAGE }, (_, i) => ({
-                    FILES_ID: filesId,
-                    PAGE_NUM: i + 1,
-                    PAGE_STATUS: status.toString(),
-                })),
-            );
-            return this.repo.updateFiles({
+            if (!file || file.length === 0) {
+                throw new Error(`File not found for FILES_ID ${filesId}`);
+            }
+            await this.repo.bulkUpdateAllPages(filesId, {
+                PAGE_STATUS: status.toString(),
+            });
+            return await this.repo.updateFiles({
                 FILES: filesId,
                 FILE_STATUS: status,
                 PRINTED_DATE: status == 3 ? new Date() : null,
@@ -690,6 +1064,9 @@ export class PrintedService {
 
     async deletePdf(filesId: number) {
         const fileData = await this.repo.findAllFiles({ FILES: filesId });
+        if (!fileData || fileData.length === 0) {
+            throw new Error(`File not found for FILES_ID ${filesId}`);
+        }
         const pdfContext = await this.setPdfPath({
             schd_number: fileData[0].SCHDNUMBER,
             schd_txt: fileData[0].SCHDCHAR,
@@ -701,7 +1078,7 @@ export class PrintedService {
                 recursive: true,
                 force: true,
             });
-            return this.repo.deleteFiles(filesId);
+            return await this.repo.deleteFiles(filesId);
         } catch (error) {
             throw new Error(`Error deleting PDF directory for FILES_ID ${filesId}`);
         }

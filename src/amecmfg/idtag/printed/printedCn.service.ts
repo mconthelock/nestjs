@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as dayjsModule from 'dayjs';
 const dayjs = (dayjsModule as any).default ?? (dayjsModule as any);
-import { rgb, PDFDocument } from 'pdf-lib';
+import { rgb, PDFDocument, PDFPage, PDFFont } from 'pdf-lib';
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { writeLineBox } from 'src/common/helpers/file-pdf.helper';
 import { IdTagRepository } from './idtag.repository';
@@ -45,6 +45,88 @@ export class PrintedCnService {
         }
     }
 
+    async getFirstLotMap(bmdate: Date | string): Promise<Map<string, string>> {
+        const bmdateStr = dayjs(bmdate).format('YYYYMMDD');
+        const map = new Map<string, string>();
+        try {
+            const firstData = await this.r027.findAll({
+                filters: [
+                    { field: 'R27M13', op: 'eq', value: bmdateStr },
+                    { field: 'R27M09', op: 'ne', value: '' },
+                ],
+            });
+            for (const row of firstData ?? []) {
+                const tag = String(row.R27M11 ?? '').trim();
+                const lot = String(row.R27M09 ?? '').trim();
+                if (tag && lot) {
+                    map.set(tag, lot);
+                }
+            }
+        } catch (error) {
+            await this.printed.writeLog(
+                `Skip First Lot lookup due to query error for BMDate ${bmdateStr}`,
+                error instanceof Error ? error.message : String(error),
+            );
+        }
+        return map;
+    }
+
+    async drawCnOnPage(
+        page: PDFPage,
+        text: { cnno?: string; sendto?: string; senddate?: string | Date },
+        font?: PDFFont,
+    ): Promise<void> {
+        const opt = {
+            pdfpage: page,
+            fontstyle: font,
+            fontsize: 14,
+            boxHeight: 15,
+        };
+        await writeLineBox({
+            ...opt,
+            text: `${text.cnno == null ? '' : text.cnno}`,
+            align: 'center',
+            boxX: 345,
+            boxY: 164,
+            boxWidth: 129,
+            drawBorder: {
+                color: rgb(0.9, 0.9, 0.9),
+                width: 0,
+            },
+        });
+
+        if (text.sendto) {
+            await writeLineBox({
+                ...opt,
+                text: `PLEASE SEND TO ${text.sendto} ${text.senddate == null ? '' : `ON ${dayjs(text.senddate).format('DD/MM/YYYY')}`}`,
+                align: 'left',
+                fontsize: 12,
+                boxX: 15,
+                boxY: 790,
+                boxWidth: 300,
+                drawBorder: {
+                    color: rgb(1, 1, 1),
+                    width: 0,
+                    bgColor: rgb(1, 1, 1),
+                },
+            });
+        }
+    }
+
+    async drawFirstLotOnPage(page: PDFPage, text: string, font?: PDFFont): Promise<void> {
+        await writeLineBox({
+            pdfpage: page,
+            fontstyle: font,
+            fontsize: 12,
+            boxHeight: 15,
+            boxWidth: 170,
+            text: `${text == null ? '' : text}`,
+            align: 'left',
+            boxX: 15,
+            boxY: 810,
+        });
+    }
+
     async putCNNo(filesId: number) {
         const cnStartTime = Date.now();
         const runtimeContext = await this.resolvePdfRuntimeContext(filesId);
@@ -64,8 +146,8 @@ export class PrintedCnService {
             return;
         }
 
+        const updatedPageNums: number[] = [];
         for (const data of cnData) {
-            // console.log(pdfPath);
             try {
                 const pdfPath = path.join(runtimeContext.pdfDirectory, `${data.PAGE_TAG}.pdf`);
                 if (data.DOCNO != null) {
@@ -74,11 +156,7 @@ export class PrintedCnService {
                         sendto: data.SENTTO,
                         senddate: data.PRDCTNAME,
                     });
-                    await this.printed.writeLog(
-                        `Put CN No. ${data.DOCNO} to ${data.PAGE_TAG}`,
-                        undefined,
-                        runtimeContext.logFileName,
-                    );
+                    updatedPageNums.push(data.PAGE_NUM);
                 }
             } catch (error) {
                 await this.printed.writeLog(
@@ -89,8 +167,14 @@ export class PrintedCnService {
             }
         }
 
+        if (updatedPageNums.length) {
+            await this.repo.bulkUpdatePagesByPageNums(filesId, updatedPageNums, {
+                PAGE_CN: '1',
+            });
+        }
+
         await this.printed.writeLog(
-            `Put CN No. in complete PDF in ${this.printed.formatElapsedTime(cnStartTime)}`,
+            `Put CN No. (${updatedPageNums.length}/${cnData.length}) in PDF in ${this.printed.formatElapsedTime(cnStartTime)}`,
             undefined,
             runtimeContext.logFileName,
         );

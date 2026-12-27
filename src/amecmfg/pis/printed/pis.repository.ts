@@ -28,6 +28,65 @@ export class PisRepository extends BaseRepository {
         return qb.getMany();
     }
 
+    async findFilesByMonth(monthStart: Date, monthEndExclusive: Date) {
+        return this.manager
+            .createQueryBuilder(PisFiles, 'files')
+            .where('files.CREATE_DATE >= :monthStart', { monthStart })
+            .andWhere('files.CREATE_DATE < :monthEndExclusive', { monthEndExclusive })
+            .orderBy('files.CREATE_DATE', 'DESC')
+            .getMany();
+    }
+
+    async findPrintedFilesByDateRange(dayStart: Date, dayEndExclusive: Date) {
+        return this.manager
+            .createQueryBuilder(PisFiles, 'files')
+            .where('files.FILE_STATUS = :status', { status: 3 })
+            .andWhere('files.PRINTED_DATE >= :dayStart', { dayStart })
+            .andWhere('files.PRINTED_DATE < :dayEndExclusive', { dayEndExclusive })
+            .orderBy('files.PRINTED_DATE', 'ASC')
+            .addOrderBy('files.FILES', 'ASC')
+            .getMany();
+    }
+
+    async findUrgentLabelsByFileIds(fileIds: number[]) {
+        if (!fileIds.length) {
+            return [];
+        }
+        const CHUNK_SIZE = 500;
+        const results: PisLabel[] = [];
+        for (let i = 0; i < fileIds.length; i += CHUNK_SIZE) {
+            const chunk = fileIds.slice(i, i + CHUNK_SIZE);
+            const rows = await this.manager
+                .createQueryBuilder(PisLabel, 'label')
+                .where('label.FILES_ID IN (:...fileIds)', { fileIds: chunk })
+                .andWhere('label.URGETNT > 0')
+                .orderBy('label.FILES_ID', 'ASC')
+                .addOrderBy('label.PAGE_NUM', 'ASC')
+                .getMany();
+            results.push(...rows);
+        }
+        return results;
+    }
+
+    async findPagesByFileIds(fileIds: number[]) {
+        if (!fileIds.length) {
+            return [];
+        }
+        const CHUNK_SIZE = 500;
+        const results: PisPages[] = [];
+        for (let i = 0; i < fileIds.length; i += CHUNK_SIZE) {
+            const chunk = fileIds.slice(i, i + CHUNK_SIZE);
+            const rows = await this.manager
+                .createQueryBuilder(PisPages, 'pages')
+                .where('pages.FILES_ID IN (:...fileIds)', { fileIds: chunk })
+                .orderBy('pages.FILES_ID', 'ASC')
+                .addOrderBy('pages.PAGE_NUM', 'ASC')
+                .getMany();
+            results.push(...rows);
+        }
+        return results;
+    }
+
     async findAllPagess(dto: FiltersDto) {
         const qb = this.manager.createQueryBuilder(PisPages, 'pages');
         this.applyFilters(qb, 'pages', dto, ['FILES_ID']);
@@ -44,22 +103,50 @@ export class PisRepository extends BaseRepository {
         fileData: CreatePisFilesDto,
         pagesData: Omit<CreatePisPagesDto, 'FILES_ID'>[],
     ) {
-        const savedFile = await this.manager.save(PisFiles, fileData);
-        const pageEntities = pagesData.map((pageData) =>
-            this.manager.create(PisPages, {
-                ...pageData,
-                FILES_ID: savedFile.FILES,
-                PAGE_NUM: Number(pageData.PAGE_NUM),
-                PAGE_STATUS: pageData.PAGE_STATUS ?? '0',
-            }),
-        );
+        return this.manager.transaction(async (em) => {
+            const savedFile = await em.save(PisFiles, fileData);
+            const pageEntities = pagesData.map((pageData) =>
+                em.create(PisPages, {
+                    ...pageData,
+                    FILES_ID: savedFile.FILES,
+                    PAGE_NUM: Number(pageData.PAGE_NUM),
+                    PAGE_STATUS: pageData.PAGE_STATUS ?? '0',
+                }),
+            );
 
-        if (pageEntities.length) await this.manager.insert(PisPages, pageEntities);
-        return savedFile;
+            const INSERT_CHUNK = 500;
+            for (let i = 0; i < pageEntities.length; i += INSERT_CHUNK) {
+                await em.insert(PisPages, pageEntities.slice(i, i + INSERT_CHUNK));
+            }
+            return savedFile;
+        });
     }
 
     async updateFiles(fileData: UpdatePisFilesDto) {
         return await this.manager.update(PisFiles, { FILES: fileData.FILES }, fileData);
+    }
+
+    async markStuckPendingFilesAsError(): Promise<number> {
+        const result = await this.manager
+            .createQueryBuilder()
+            .update(PisFiles)
+            .set({
+                FILE_STATUS: 4,
+                PRINTED_DATE: null,
+                FILE_PRINTEDPAGE: 0,
+            })
+            .where('FILE_STATUS = :status', { status: 0 })
+            .execute();
+        return result.affected ?? 0;
+    }
+
+    async bulkUpdateAllPages(filesId: number, patch: Partial<PisPages>) {
+        return this.manager
+            .createQueryBuilder()
+            .update(PisPages)
+            .set(patch)
+            .where('FILES_ID = :filesId', { filesId })
+            .execute();
     }
 
     async updatePages(
@@ -77,11 +164,11 @@ export class PisRepository extends BaseRepository {
     }
 
     async deleteFiles(filesId: number) {
-        const file = await this.manager.delete(PisFiles, { FILES: filesId });
-        const pages = await this.manager.delete(PisPages, {
-            FILES_ID: filesId,
+        return this.manager.transaction(async (em) => {
+            const file = await em.delete(PisFiles, { FILES: filesId });
+            const pages = await em.delete(PisPages, { FILES_ID: filesId });
+            return { file, pages };
         });
-        return { file, pages };
     }
 
     async deletePages(pagesId: number) {
@@ -89,12 +176,15 @@ export class PisRepository extends BaseRepository {
     }
 
     async Special(id: number) {
-        return await this.manager.query(`
+        return await this.manager.query(
+            `
             select *
             from M008KP M
             left join PIS_PAGES P ON P.PAGE_MFGNO = M.M8K03
             left join PIS_FILES F ON F.FILES = P.FILES_ID
-            where m8k01 = '2026104' and m8k02 = 'P1' and FILES = ${id}
-        `);
+            where m8k01 = '2026104' and m8k02 = 'P1' and FILES = :id
+        `,
+            [id],
+        );
     }
 }

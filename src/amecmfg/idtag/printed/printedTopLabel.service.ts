@@ -4,7 +4,7 @@ import { Injectable, Inject, forwardRef } from '@nestjs/common';
 
 import { IdTagRepository } from './idtag.repository';
 import { PrintedService } from './printed.service';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, PDFPage, PDFFont, rgb } from 'pdf-lib';
 import { writeLineBox, drawGrid } from 'src/common/helpers/file-pdf.helper';
 
 @Injectable()
@@ -14,6 +14,70 @@ export class PrintedTopLabelService {
         private readonly printed: PrintedService,
         private readonly repo: IdTagRepository,
     ) {}
+
+    async drawLabelOnPage(
+        page: PDFPage,
+        row: { URGETNT?: number; JAPAN?: number; EARTHQ?: number },
+        font?: PDFFont,
+    ): Promise<string | null> {
+        if ((row.URGETNT ?? 0) > 0) {
+            await writeLineBox({
+                pdfpage: page,
+                fontstyle: font,
+                fontsize: 24,
+                boxHeight: 25,
+                fontColor: rgb(1, 0, 0),
+                textOpacity: 0.5,
+                text: 'URGENT',
+                align: 'center',
+                boxX: 400,
+                boxY: 225,
+                boxWidth: 115,
+                drawBorder: {
+                    color: rgb(1, 0, 0),
+                    width: 2,
+                    borderOpacity: 0.5,
+                },
+            });
+        }
+
+        let text = '';
+        if ((row.JAPAN ?? 0) > 0) text += 'JAPAN ';
+        if ((row.URGETNT ?? 0) > 0) text += 'URGENT ';
+        if ((row.EARTHQ ?? 0) > 0) text += 'MET EARTHQUAKE ';
+        const trimmed = text.trim();
+        if (!trimmed) {
+            return null;
+        }
+
+        const opt = {
+            pdfpage: page,
+            fontstyle: font,
+            fontsize: 14,
+            boxHeight: 15,
+            fontColor: rgb(1, 0, 0),
+        };
+
+        await writeLineBox({
+            ...opt,
+            text: trimmed,
+            align: 'right',
+            boxX: 260,
+            boxY: 10,
+            boxWidth: 300,
+        });
+
+        await writeLineBox({
+            ...opt,
+            text: trimmed,
+            align: 'right',
+            boxX: 260,
+            boxY: 810,
+            boxWidth: 300,
+        });
+
+        return trimmed;
+    }
 
     async processLabelDetail(fileID: number) {
         const data = await this.repo.findAllLabel({

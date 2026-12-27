@@ -7,6 +7,7 @@ import { PDFParse } from 'pdf-parse';
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { OrderInfo, PrintedService } from './printed.service';
 import { PrintedExtractService } from './printedExtract.service';
+import { resolveGhostscriptCommand } from 'src/common/helpers/file-pdf.helper';
 
 @Injectable()
 export class PrintedMergeService {
@@ -94,19 +95,13 @@ export class PrintedMergeService {
         await fs.writeFile(outputPath, mergedPdfBytes);
     }
 
-    async compressPdfWithGhostscript(inputPath: string) {
-        const command = path.resolve(
-            process.cwd(),
-            'public',
-            'gs',
-            'gs10.07.1',
-            'bin',
-            'gswin64c.exe',
-        );
+    async compressPdfWithGhostscript(inputPath: string, outputDir?: string) {
+        const command = await resolveGhostscriptCommand();
         const parsedPath = path.parse(inputPath);
+        const targetDir = outputDir || parsedPath.dir;
         const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const compressedPath = path.join(
-            parsedPath.dir,
+            targetDir,
             `${parsedPath.name}.compressed-${uniqueSuffix}${parsedPath.ext}`,
         );
 
@@ -123,32 +118,34 @@ export class PrintedMergeService {
         }
 
         try {
-            await fs.access(parsedPath.dir, fs.constants.W_OK | fs.constants.X_OK);
+            await fs.access(targetDir, fs.constants.W_OK | fs.constants.X_OK);
             await this.printed.writeLog(
-                `[Ghostscript] output directory writable: ${parsedPath.dir}`,
+                `[Ghostscript] output directory writable: ${targetDir}`,
             );
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             await this.printed.writeLog(
-                `[Ghostscript] output directory permission denied: ${parsedPath.dir}`,
+                `[Ghostscript] output directory permission denied: ${targetDir}`,
                 message,
             );
             throw new Error(
-                `Ghostscript output directory not writable: ${parsedPath.dir} (${message})`,
+                `Ghostscript output directory not writable: ${targetDir} (${message})`,
             );
         }
 
-        try {
-            await fs.access(command, fs.constants.X_OK);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            await this.printed.writeLog(
-                `[Ghostscript] executable not accessible: ${command}`,
-                message,
-            );
-            throw new Error(
-                `Ghostscript executable missing or not executable: ${command} (${message})`,
-            );
+        if (path.isAbsolute(command)) {
+            try {
+                await fs.access(command, fs.constants.X_OK);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                await this.printed.writeLog(
+                    `[Ghostscript] executable not accessible: ${command}`,
+                    message,
+                );
+                throw new Error(
+                    `Ghostscript executable missing or not executable: ${command} (${message})`,
+                );
+            }
         }
 
         await this.printed.writeLog(
@@ -157,7 +154,12 @@ export class PrintedMergeService {
 
         const stdoutChunks: Buffer[] = [];
         const stderrChunks: Buffer[] = [];
+        const parsedTimeout = Number(process.env.IDTAG_GS_TIMEOUT_MS);
+        const gsTimeoutMs =
+            Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 10 * 60 * 1000;
+
         await new Promise<void>((resolve, reject) => {
+            let settled = false;
             const child = spawn(command, [
                 ...[],
                 '-sDEVICE=pdfwrite',
@@ -170,9 +172,25 @@ export class PrintedMergeService {
                 inputPath,
             ]);
 
+            const timer = setTimeout(async () => {
+                if (settled) return;
+                settled = true;
+                try {
+                    child.kill('SIGKILL');
+                } catch {
+                    // ignore kill error
+                }
+                const timeoutMsg = `Ghostscript timed out after ${gsTimeoutMs} ms for ${inputPath}`;
+                await this.printed.writeLog(`[Ghostscript] timeout`, timeoutMsg);
+                reject(new Error(timeoutMsg));
+            }, gsTimeoutMs);
+
             child.stdout?.on('data', (chunk) => stdoutChunks.push(Buffer.from(chunk)));
             child.stderr?.on('data', (chunk) => stderrChunks.push(Buffer.from(chunk)));
             child.on('error', async (error) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
                 await this.printed.writeLog(
                     `[Ghostscript] spawn error: ${error.message}`,
                     error.stack ?? error.message,
@@ -180,6 +198,9 @@ export class PrintedMergeService {
                 reject(error);
             });
             child.on('close', async (code) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
                 const stdoutText = Buffer.concat(stdoutChunks).toString().trim();
                 const stderrText = Buffer.concat(stderrChunks).toString().trim();
 

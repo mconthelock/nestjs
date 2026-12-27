@@ -56,6 +56,9 @@ export class SUPPORT_TICKET {
     @Column({ nullable: true })
     SYSTEM_NAME: string;
 
+    @Column({ nullable: true })
+    PC_NAME: string;
+
     @Column()
     SUPPORT_PIC: string;
 

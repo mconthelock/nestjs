@@ -57,7 +57,7 @@ export class ROUTINE_TASK {
     @Column({ type: 'date', nullable: true })
     EFFECTIVE_TO: Date;
 
-    @Column({ type: 'number', default: 1 })
+    @Column({ default: 1 })
     IS_ACTIVE: number;
 
     @Column({ default: 'SYSTEM' })

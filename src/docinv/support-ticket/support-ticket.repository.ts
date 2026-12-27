@@ -3,7 +3,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { Brackets, DataSource } from 'typeorm';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import { SUPPORT_TICKET } from 'src/common/Entities/docinv/table/SUPPORT_TICKET.entity';
-import { SearchSupportTicketDto } from './dto/support-ticket.dto';
+import { SUPPORT_ISSUE_KB } from 'src/common/Entities/docinv/table/SUPPORT_ISSUE_KB.entity';
+import {
+    SearchSupportIssueKbDto,
+    SearchSupportTicketDto,
+} from './dto/support-ticket.dto';
 
 export interface SupportTicketFilterRange {
     dateFrom?: Date | null;
@@ -76,6 +80,7 @@ export class SupportTicketRepository extends BaseRepository {
                         .orWhere('LOWER(t.REQUESTER_NAME) LIKE :kw', { kw })
                         .orWhere('LOWER(t.REQUESTER_DEPT) LIKE :kw', { kw })
                         .orWhere('LOWER(t.SYSTEM_NAME) LIKE :kw', { kw })
+                        .orWhere('LOWER(t.PC_NAME) LIKE :kw', { kw })
                         .orWhere('LOWER(t.SUPPORT_PIC) LIKE :kw', { kw })
                         .orWhere('LOWER(t.SUPPORT_PIC_NAME) LIKE :kw', { kw })
                         .orWhere('LOWER(t.REF_FORM_NO) LIKE :kw', { kw });
@@ -121,6 +126,67 @@ export class SupportTicketRepository extends BaseRepository {
     async deleteTicket(ticketId: number) {
         return this.getRepository(SUPPORT_TICKET).delete({
             TICKET_ID: ticketId,
+        });
+    }
+
+    // ------------------------------------------------------------------------
+    // SUPPORT_ISSUE_KB (Common Issues / FAQ)
+    // ------------------------------------------------------------------------
+
+    async findKbIssues(q: SearchSupportIssueKbDto = {}) {
+        const qb = this.getRepository(SUPPORT_ISSUE_KB)
+            .createQueryBuilder('kb')
+            .where('kb.IS_ACTIVE = 1')
+            .orderBy('kb.USE_COUNT', 'DESC')
+            .addOrderBy('kb.ISSUE_ID', 'DESC');
+
+        if (q.CATEGORY?.trim()) {
+            qb.andWhere('UPPER(TRIM(kb.CATEGORY)) = :category', {
+                category: q.CATEGORY.trim().toUpperCase(),
+            });
+        }
+
+        if (q.TAG?.trim()) {
+            const tags = q.TAG.split(',')
+                .map((t) => t.trim().toLowerCase())
+                .filter(Boolean);
+            tags.forEach((tag, idx) => {
+                qb.andWhere(`LOWER(kb.TAGS) LIKE :tag${idx}`, {
+                    [`tag${idx}`]: `%${tag}%`,
+                });
+            });
+        }
+
+        if (q.SEARCH?.trim()) {
+            const kw = `%${q.SEARCH.trim().toLowerCase()}%`;
+            qb.andWhere(
+                new Brackets((sub) => {
+                    sub.where('LOWER(kb.TITLE) LIKE :kw', { kw })
+                        .orWhere('LOWER(kb.TAGS) LIKE :kw', { kw })
+                        .orWhere('LOWER(kb.SYSTEM_NAME) LIKE :kw', { kw })
+                        .orWhere('LOWER(kb.ROOT_CAUSE) LIKE :kw', { kw })
+                        .orWhere('LOWER(kb.ACTION_TAKEN) LIKE :kw', { kw });
+                }),
+            );
+        }
+
+        return qb.getMany();
+    }
+
+    async findKbById(issueId: number) {
+        return this.getRepository(SUPPORT_ISSUE_KB).findOne({
+            where: { ISSUE_ID: issueId },
+        });
+    }
+
+    async saveKbIssue(data: Partial<SUPPORT_ISSUE_KB>) {
+        const repo = this.getRepository(SUPPORT_ISSUE_KB);
+        return repo.save(repo.create(data));
+    }
+
+    async deleteKbIssue(issueId: number) {
+        return this.getRepository(SUPPORT_ISSUE_KB).delete({
+            ISSUE_ID: issueId,
         });
     }
 }

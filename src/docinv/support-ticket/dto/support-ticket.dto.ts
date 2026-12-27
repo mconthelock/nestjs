@@ -167,6 +167,11 @@ export class CreateSupportTicketDto {
     @IsString()
     SYSTEM_NAME?: string;
 
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    PC_NAME?: string;
+
     @ApiProperty()
     @IsString()
     @IsNotEmpty()
@@ -285,6 +290,11 @@ export class UpdateSupportTicketDto {
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
+    PC_NAME?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
     SUPPORT_PIC?: string;
 
     @ApiPropertyOptional()
@@ -329,6 +339,119 @@ export class UpdateSupportTicketDto {
     @IsOptional()
     @IsString()
     REF_FORM_NO?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    UPDATED_BY?: string;
+}
+
+// ============================================================================
+// Common Issue Knowledge Base (KB) DTOs
+// ============================================================================
+
+export class SearchSupportIssueKbDto {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    CATEGORY?: string;
+
+    @ApiPropertyOptional({ description: 'Filter by tag (comma-separated supported)' })
+    @IsOptional()
+    @IsString()
+    TAG?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    SEARCH?: string;
+}
+
+export class CreateSupportIssueKbDto {
+    @ApiProperty()
+    @IsString()
+    @IsNotEmpty()
+    TITLE: string;
+
+    @ApiPropertyOptional({ default: 'SOFTWARE' })
+    @IsOptional()
+    @IsString()
+    CATEGORY?: string;
+
+    @ApiPropertyOptional({
+        description: 'Comma-separated tags (or string array joined client-side)',
+    })
+    @IsOptional()
+    @IsString()
+    TAGS?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    SYSTEM_NAME?: string;
+
+    @ApiPropertyOptional({ default: 0.25 })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    @Max(200)
+    DEFAULT_HOURS?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    ROOT_CAUSE?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    ACTION_TAKEN?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    CREATED_BY?: string;
+}
+
+export class UpdateSupportIssueKbDto {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    TITLE?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    CATEGORY?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    TAGS?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    SYSTEM_NAME?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    @Max(200)
+    DEFAULT_HOURS?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    ROOT_CAUSE?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    ACTION_TAKEN?: string;
 
     @ApiPropertyOptional()
     @IsOptional()

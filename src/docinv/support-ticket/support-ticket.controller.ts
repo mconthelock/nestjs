@@ -15,8 +15,11 @@ import {
     UseTransaction,
 } from 'src/common/decorator/transaction.decorator';
 import {
+    CreateSupportIssueKbDto,
     CreateSupportTicketDto,
+    SearchSupportIssueKbDto,
     SearchSupportTicketDto,
+    UpdateSupportIssueKbDto,
     UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { SupportTicketService } from './support-ticket.service';
@@ -36,6 +39,51 @@ export class SupportTicketController {
     @ApiOperation({ summary: 'Get KPI summary of support tickets' })
     getSummary(@Query() query: SearchSupportTicketDto) {
         return this.service.getSummary(query);
+    }
+
+    // ------------------------------------------------------------------------
+    // Common Issue Knowledge Base (KB)
+    // ------------------------------------------------------------------------
+
+    @Get('kb')
+    @ApiOperation({ summary: 'List common support issues (FAQ / templates)' })
+    listKbIssues(@Query() query: SearchSupportIssueKbDto) {
+        return this.service.listKbIssues(query);
+    }
+
+    @Post('kb')
+    @ApiOperation({ summary: 'Create a common support issue template' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    createKbIssue(@Body() dto: CreateSupportIssueKbDto) {
+        return this.service.createKbIssue(dto);
+    }
+
+    @Patch('kb/:issueId')
+    @ApiOperation({ summary: 'Update a common support issue template' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    updateKbIssue(
+        @Param('issueId', ParseIntPipe) issueId: number,
+        @Body() dto: UpdateSupportIssueKbDto,
+    ) {
+        return this.service.updateKbIssue(issueId, dto);
+    }
+
+    @Post('kb/:issueId/use')
+    @ApiOperation({ summary: 'Increment usage counter when a common issue is selected' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    recordKbUse(@Param('issueId', ParseIntPipe) issueId: number) {
+        return this.service.recordKbUse(issueId);
+    }
+
+    @Delete('kb/:issueId')
+    @ApiOperation({ summary: 'Delete a common support issue template' })
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    deleteKbIssue(@Param('issueId', ParseIntPipe) issueId: number) {
+        return this.service.deleteKbIssue(issueId);
     }
 
     @Get(':id')

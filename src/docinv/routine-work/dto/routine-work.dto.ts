@@ -114,7 +114,7 @@ export class CreateRoutineTaskDto {
     @Type(() => Number)
     @IsNumber()
     @Min(0)
-    @Max(24)
+    @Max(999)
     STD_HOURS?: number;
 
     @ApiPropertyOptional()
@@ -200,7 +200,7 @@ export class UpdateRoutineTaskDto {
     @Type(() => Number)
     @IsNumber()
     @Min(0)
-    @Max(24)
+    @Max(999)
     STD_HOURS?: number;
 
     @ApiPropertyOptional()
@@ -311,7 +311,7 @@ export class CheckInRoutineDto {
     @Type(() => Number)
     @IsNumber()
     @Min(0)
-    @Max(24)
+    @Max(9999)
     ACTUAL_HOURS?: number;
 
     @ApiPropertyOptional()
@@ -341,7 +341,7 @@ export class BulkCheckInRoutineItemDto {
     @Type(() => Number)
     @IsNumber()
     @Min(0)
-    @Max(24)
+    @Max(9999)
     ACTUAL_HOURS?: number;
 
     @ApiPropertyOptional()

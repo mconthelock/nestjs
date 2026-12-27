@@ -8,15 +8,34 @@ import {
     SUPPORT_TICKET,
     SupportStatus,
 } from 'src/common/Entities/docinv/table/SUPPORT_TICKET.entity';
+import { SUPPORT_ISSUE_KB } from 'src/common/Entities/docinv/table/SUPPORT_ISSUE_KB.entity';
 import {
+    CreateSupportIssueKbDto,
     CreateSupportTicketDto,
+    SearchSupportIssueKbDto,
     SearchSupportTicketDto,
+    UpdateSupportIssueKbDto,
     UpdateSupportTicketDto,
 } from './dto/support-ticket.dto';
 import { SupportTicketRepository } from './support-ticket.repository';
 
 function round2(val: number): number {
     return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+export function normalizeTags(raw?: string | null): string | null {
+    if (!raw) return null;
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const part of String(raw).split(',')) {
+        const cleaned = part.trim().replace(/^#+/, '').trim();
+        if (!cleaned) continue;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push(cleaned);
+    }
+    return list.length ? list.join(', ') : null;
 }
 
 export function parseDateOnly(val?: string | Date | null): Date | null {
@@ -191,6 +210,7 @@ export class SupportTicketService {
             REQUESTER_DEPT: dto.REQUESTER_DEPT?.trim() || null,
             REQUESTER_EXT: dto.REQUESTER_EXT?.trim() || null,
             SYSTEM_NAME: dto.SYSTEM_NAME?.trim() || null,
+            PC_NAME: dto.PC_NAME?.trim() || null,
             SUPPORT_PIC: supportPic,
             SUPPORT_PIC_NAME: dto.SUPPORT_PIC_NAME?.trim() || null,
             SEC_CODE: dto.SEC_CODE?.trim().toUpperCase() || null,
@@ -259,6 +279,9 @@ export class SupportTicketService {
         if (dto.SYSTEM_NAME !== undefined) {
             existing.SYSTEM_NAME = dto.SYSTEM_NAME?.trim() || null;
         }
+        if (dto.PC_NAME !== undefined) {
+            existing.PC_NAME = dto.PC_NAME?.trim() || null;
+        }
         if (dto.SUPPORT_PIC !== undefined) {
             const pic = dto.SUPPORT_PIC.trim();
             if (!pic) {
@@ -321,5 +344,90 @@ export class SupportTicketService {
         await this.getTicket(ticketId);
         await this.repo.deleteTicket(ticketId);
         return { deleted: true, TICKET_ID: ticketId };
+    }
+
+    // ------------------------------------------------------------------------
+    // Common Issue Knowledge Base (KB)
+    // ------------------------------------------------------------------------
+
+    async listKbIssues(query: SearchSupportIssueKbDto = {}) {
+        return this.repo.findKbIssues(query);
+    }
+
+    async getKbIssue(issueId: number) {
+        const issue = await this.repo.findKbById(issueId);
+        if (!issue) {
+            throw new NotFoundException(`Common issue #${issueId} not found`);
+        }
+        return issue;
+    }
+
+    async createKbIssue(dto: CreateSupportIssueKbDto) {
+        const title = dto.TITLE?.trim();
+        if (!title) {
+            throw new BadRequestException('TITLE is required');
+        }
+        const actor = dto.CREATED_BY?.trim() || 'SYSTEM';
+        const entity: Partial<SUPPORT_ISSUE_KB> = {
+            TITLE: title,
+            CATEGORY: dto.CATEGORY?.trim().toUpperCase() || 'SOFTWARE',
+            TAGS: normalizeTags(dto.TAGS),
+            SYSTEM_NAME: dto.SYSTEM_NAME?.trim() || null,
+            DEFAULT_HOURS: round2(dto.DEFAULT_HOURS ?? 0.25),
+            ROOT_CAUSE: dto.ROOT_CAUSE?.trim() || null,
+            ACTION_TAKEN: dto.ACTION_TAKEN?.trim() || null,
+            USE_COUNT: 0,
+            IS_ACTIVE: 1,
+            CREATED_BY: actor,
+            UPDATED_BY: actor,
+        };
+        return this.repo.saveKbIssue(entity);
+    }
+
+    async updateKbIssue(issueId: number, dto: UpdateSupportIssueKbDto) {
+        const existing = await this.getKbIssue(issueId);
+
+        if (dto.TITLE !== undefined) {
+            const title = dto.TITLE.trim();
+            if (!title) {
+                throw new BadRequestException('TITLE cannot be empty');
+            }
+            existing.TITLE = title;
+        }
+        if (dto.CATEGORY !== undefined) {
+            existing.CATEGORY =
+                dto.CATEGORY.trim().toUpperCase() || 'SOFTWARE';
+        }
+        if (dto.TAGS !== undefined) {
+            existing.TAGS = normalizeTags(dto.TAGS);
+        }
+        if (dto.SYSTEM_NAME !== undefined) {
+            existing.SYSTEM_NAME = dto.SYSTEM_NAME?.trim() || null;
+        }
+        if (dto.DEFAULT_HOURS !== undefined) {
+            existing.DEFAULT_HOURS = round2(dto.DEFAULT_HOURS);
+        }
+        if (dto.ROOT_CAUSE !== undefined) {
+            existing.ROOT_CAUSE = dto.ROOT_CAUSE?.trim() || null;
+        }
+        if (dto.ACTION_TAKEN !== undefined) {
+            existing.ACTION_TAKEN = dto.ACTION_TAKEN?.trim() || null;
+        }
+        existing.UPDATED_BY =
+            dto.UPDATED_BY?.trim() || existing.UPDATED_BY || 'SYSTEM';
+
+        return this.repo.saveKbIssue(existing);
+    }
+
+    async recordKbUse(issueId: number) {
+        const existing = await this.getKbIssue(issueId);
+        existing.USE_COUNT = (Number(existing.USE_COUNT) || 0) + 1;
+        return this.repo.saveKbIssue(existing);
+    }
+
+    async deleteKbIssue(issueId: number) {
+        await this.getKbIssue(issueId);
+        await this.repo.deleteKbIssue(issueId);
+        return { deleted: true, ISSUE_ID: issueId };
     }
 }

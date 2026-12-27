@@ -8,7 +8,7 @@ import { MailService } from 'src/common/services/mail/mail.service';
 import { FormmstService } from '../formmst/formmst.service';
 import { FormService } from '../form/form.service';
 import { UsersService } from 'src/amec/users/users.service';
-import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
+import { Injectable, Inject, Optional } from '@nestjs/common';
 import { PERFORMANCE_LOGGER } from 'src/common/logger/performance-logger.provider';
 import { Logger } from 'winston';
 import { transactionContext } from 'src/common/interceptors/transaction-context';
@@ -25,7 +25,6 @@ export class DoactionFlowService extends FlowService {
         private readonly formService: FormService,
         @Inject(PERFORMANCE_LOGGER) private readonly perfLogger: Logger,
         @Optional()
-        @Inject(forwardRef(() => IsDevGatesService))
         private readonly isDevGatesService?: IsDevGatesService,
     ) {
         super(repService, repo);

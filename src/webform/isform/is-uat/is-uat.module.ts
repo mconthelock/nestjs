@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IsUatController } from './is-uat.controller';
 import { IsUatService } from './is-uat.service';
@@ -21,7 +21,7 @@ import { FlowModule } from 'src/webform/flow/flow.module';
 import { RepModule } from 'src/webform/rep/rep.module';
 import { FormLinkModule } from 'src/webform/form-link/form-link.module';
 import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-form.module';
-import { IsDevModule } from '../is-dev/is-dev.module';
+import { IsDevGatesModule } from '../is-dev/is-dev-gates.module';
 
 @Module({
     imports: [
@@ -46,7 +46,7 @@ import { IsDevModule } from '../is-dev/is-dev.module';
         RepModule,
         FormLinkModule,
         HandleFileFormModule,
-        forwardRef(() => IsDevModule),
+        IsDevGatesModule,
     ],
     controllers: [IsUatController],
     providers: [IsUatService, IsUatRepository],

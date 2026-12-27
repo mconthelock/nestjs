@@ -1,15 +1,14 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IsDevService } from './is-dev.service';
 import { IsDevReportService } from './is-dev-report.service';
-import { IsDevGatesService } from './is-dev-gates.service';
+import { IsDevGatesModule } from './is-dev-gates.module';
 import { IsDevController } from './is-dev.controller';
 import { ISDEV_DEVELOPER } from 'src/common/Entities/webform/table/ISDEV_DEVELOPER.entity';
 import { ISDEV_OBJECTIVE } from 'src/common/Entities/webform/table/ISDEV_OBJECTIVE.entity';
 import { IS_DEVICEMST } from 'src/common/Entities/webform/table/IS_DEVICEMST.entity';
 import { LABORCOST } from 'src/common/Entities/webform/table/LABORCOST.entity';
 import { ISDEV_REQUEST } from 'src/common/Entities/webform/table/ISDEV_REQUEST.entity';
-import { IsDevFormRepository } from './is-dev.repositoty';
 import { FormModule } from 'src/webform/form/form.module';
 import { HandleFileFormModule } from 'src/webform/handle-file-form/handle-file-form.module';
 import { FlowModule } from 'src/webform/flow/flow.module';
@@ -59,11 +58,12 @@ import { IS_FILE } from 'src/common/Entities/webform/table/IS_FILE.entity';
         ),
         FormModule,
         HandleFileFormModule,
-        forwardRef(() => FlowModule),
+        FlowModule,
         UsersModule,
+        IsDevGatesModule,
     ],
     controllers: [IsDevController],
-    providers: [IsDevService, IsDevReportService, IsDevGatesService, IsDevFormRepository],
-    exports: [IsDevGatesService],
+    providers: [IsDevService, IsDevReportService],
+    exports: [IsDevGatesModule],
 })
 export class IsDevModule {}

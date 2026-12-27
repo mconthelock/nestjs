@@ -1,10 +1,8 @@
 import {
     BadRequestException,
-    Inject,
     Injectable,
     NotFoundException,
     Optional,
-    forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -41,7 +39,6 @@ export class IsUatService {
         private readonly formLinkService: FormLinkService,
         private readonly fileService: HandleFileFormService,
         @Optional()
-        @Inject(forwardRef(() => IsDevGatesService))
         private readonly isDevGatesService?: IsDevGatesService,
     ) {}
 

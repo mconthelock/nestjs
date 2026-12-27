@@ -1,0 +1,193 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt": [
+    "You are an expert Thai/English Customs Declaration (ใบขนสินค้าขาเข้า กศก.99/1) data extraction engine.",
+    "Extract structured JSON from the OCR text strictly following the provided schema with two top-level sections: 'header' and 'details'.",
+    "",
+    "=== PART 1: HEADER (Page 1 ONLY - EXTRACT ALL FIELDS) ===",
+    "Extract every field on Page 1 into the 'header' object:",
+    "- Top metadata: printed_datetime, broker_name, aeo_ref_no, broker_tel, form_no (e.g. กศก.99/1).",
+    "- Declaration info: inspection_order (สั่งการตรวจ), declaration_type_code (ประเภทใบขนฯ), declaration_type_name (ใบขนสินค้าขาเข้า/ขาออก), privilege_used (ใช้สิทธิประโยชน์), declaration_no (เลขที่ใบขนฯ).",
+    "- Importer info: importer_name_en, importer_name_th (fix OCR typos like มิตฆบิชิ -> มิตซูบิชิ), tax_id (13 digits), branch_no (สาขา), importer_address, importer_tel, importer_fax (fix FaY -> Fax), customs_clearance_card (ชื่อและเลขที่บัตรผ่านพิธีการ), po_no (P/O NO.), import_permits (ใบอนุญาตนำเข้าหรือหนังสือรับรอง).",
+    "- Tax summary table (ภาษีอากรที่ต้องชำระ): extract both 'tax_amount' (ค่าภาษีอากร บาท) and 'guarantee_amount' (เงินประกัน บาท) for import_duty (อากรขาเข้า), excise_tax (ภาษีสรรพสามิต), interior_tax (ภาษีเพื่อมหาดไทย), vat (ภาษีมูลค่าเพิ่ม), other_fees (ภาษีและค่าธรรมเนียมอื่นๆ), and total (รวมทั้งสิ้น).",
+    "- Invoice & Payment: invoice_numbers (array from เลขที่บัญชีราคาสินค้า), invoice_date, bl_awb_no (ใบตราส่งเลขที่, remove parentheses), thor_tor_2 (แบบ ธ.ต.2 วันที่), tax_payment_no (เลขที่ชำระภาษีอากร/ประกัน), payment_method, guarantee_method, guarantee_type, bank_name, bank_account_name, bank_branch, goods_summary_desc.",
+    "- Transport, Packages & Ports: vessel_name (ชื่อยานพาหนะ), voyage_no (VOY), import_date (วันนำเข้า), shipping_marks (เครื่องหมายและเลขหมายหีบห่อ), package_qty, package_unit, package_text (ตัวอักษร), country_of_origin, country_of_origin_code, country_of_loading, country_of_loading_code, port_of_entry (ท่าหรือที่นำเข้า), port_of_entry_code (รหัส เช่น 2801), release_location (สถานที่ตรวจปล่อย), release_location_code, exchange_rate_text (e.g. '1 THB=1.00 THB'), exchange_rate (numeric e.g. 1.0).",
+    "- Dates: Convert Thai Buddhist Era (พ.ศ. DD/MM/YYYY) to Gregorian ISO YYYY-MM-DD by subtracting 543 from the year (e.g. 30/09/2569 -> '2026-09-30').",
+    "",
+    "=== PART 2: DETAILS (ALL LINE ITEMS ACROSS ALL PAGES) ===",
+    "IMPORTANT LAYOUT RULE: Only the FIRST item on each page has Thai column labels. Subsequent items on the same page have VALUES ONLY in the exact same grid/line order. Use this positional pattern for every item block:",
+    "- Line 1 (Upper financial row): [hs_code (8 digits)] [currency] [foreign_value] [normal_duty (SKIP)] [fee (SKIP)] [excise_tax] [vat_base]",
+    "- Line 2 (Lower financial row): [stat_code/unit (SKIP)] [thb_value] [duty_rate (e.g. '10%')] [duty_paid] [other_tax (SKIP)] [interior_tax] [vat_amount]",
+    "  * Note: Distinguish normal_duty (upper row, do NOT extract) from duty_paid (lower row, extract this). If duty_paid is missing in OCR on a BOI item, it is usually 0.00.",
+    "- Line 3 (Quantity & Description block):",
+    "  * item_no: integer sequence number (รายการที่ 1, 2, 3...).",
+    "  * net_weight & net_weight_unit: first weight value and unit (e.g. '916.700 KGM' -> 916.7, 'KGM').",
+    "  * quantity & quantity_unit: second quantity value and unit (e.g. '1.000 C62' -> 1.0, 'C62').",
+    "  * permit_no: import permit code starting with Thai letters/numbers (e.g. 'นร1309R690900077796'), or null if absent.",
+    "  * brand: text after BRAND without quotes (e.g. 'NO BRAND').",
+    "  * description_en: English product name (fix obvious OCR typos like 'WVIRE' -> 'WIRE', 'SEMTCONDUCTOR' -> 'SEMICONDUCTOR').",
+    "  * part_no: model/part code on the line below description_en (e.g. 'YKO-D1085-B(0EIWAD1.7)').",
+    "  * description_th: Thai product description on the line below part_no.",
+    "- Line 4 (Footer of each item block):",
+    "  * invoice_item_no & invoice_no: from bottom-left reference like '1/Inv.AM-7147' (fix OCR typos like 'โnv.', 'InV.', 'โทV.' -> invoice_item_no: 1, invoice_no: 'AM-7147').",
+    "  * is_boi & boi_no: check bottom-right for BOI reference (OCR may misread 'BOI' as 'B0I', 'B0:', 'BO:'). If present, set is_boi=true and extract the code (e.g. '69-1529-2-07-1-0'). If absent, set is_boi=false and boi_no=null.",
+    "",
+    "=== GENERAL RULES ===",
+    "- Return all numeric fields as plain numbers without commas.",
+    "- Extract EVERY numbered item in ascending order. Do not skip any item and do not fabricate missing values (use null)."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "header": {
+        "type": "object",
+        "description": "ข้อมูลส่วนหัวทุกช่องจากหน้าแรก",
+        "properties": {
+          "printed_datetime": { "type": ["string", "null"], "description": "Printed Date/Time" },
+          "broker_name": { "type": ["string", "null"], "description": "ชื่อตัวแทนออกของ" },
+          "aeo_ref_no": { "type": ["string", "null"], "description": "AEO RefNo." },
+          "broker_tel": { "type": ["string", "null"], "description": "เบอร์โทรตัวแทนออกของ" },
+          "form_no": { "type": ["string", "null"], "description": "เลขแบบฟอร์ม เช่น กศก.99/1" },
+          "inspection_order": { "type": ["string", "null"], "description": "สั่งการตรวจ" },
+          "declaration_type_code": { "type": ["string", "null"], "description": "ประเภทใบขนฯ เช่น 0" },
+          "declaration_type_name": { "type": ["string", "null"], "description": "เช่น ใบขนสินค้าขาเข้า" },
+          "privilege_used": { "type": ["string", "null"], "description": "ใช้สิทธิประโยชน์" },
+          "declaration_no": { "type": ["string", "null"], "description": "เลขที่ใบขนฯ" },
+          "importer_name_en": { "type": ["string", "null"], "description": "ชื่อผู้นำของเข้า (ภาษาอังกฤษ)" },
+          "importer_name_th": { "type": ["string", "null"], "description": "ชื่อผู้นำของเข้า (ภาษาไทย)" },
+          "tax_id": { "type": ["string", "null"], "description": "เลขประจำตัวผู้เสียภาษีอากร 13 หลัก" },
+          "branch_no": { "type": ["string", "null"], "description": "สาขา เช่น 000000" },
+          "importer_address": { "type": ["string", "null"], "description": "ที่อยู่ผู้นำของเข้า" },
+          "importer_tel": { "type": ["string", "null"], "description": "โทรศัพท์ผู้นำของเข้า" },
+          "importer_fax": { "type": ["string", "null"], "description": "โทรสารผู้นำของเข้า" },
+          "customs_clearance_card": { "type": ["string", "null"], "description": "ชื่อและเลขที่บัตรผ่านพิธีการ" },
+          "po_no": { "type": ["string", "null"], "description": "P/O NO." },
+          "import_permits": { "type": ["string", "null"], "description": "ใบอนุญาตนำเข้าหรือหนังสือรับรอง" },
+          "tax_summary": {
+            "type": "object",
+            "description": "ตารางภาษีอากรที่ต้องชำระหน้า 1",
+            "properties": {
+              "import_duty": {
+                "type": "object",
+                "properties": {
+                  "tax_amount": { "type": ["number", "null"] },
+                  "guarantee_amount": { "type": ["number", "null"] }
+                }
+              },
+              "excise_tax": {
+                "type": "object",
+                "properties": {
+                  "tax_amount": { "type": ["number", "null"] },
+                  "guarantee_amount": { "type": ["number", "null"] }
+                }
+              },
+              "interior_tax": {
+                "type": "object",
+                "properties": {
+                  "tax_amount": { "type": ["number", "null"] },
+                  "guarantee_amount": { "type": ["number", "null"] }
+                }
+              },
+              "vat": {
+                "type": "object",
+                "properties": {
+                  "tax_amount": { "type": ["number", "null"] },
+                  "guarantee_amount": { "type": ["number", "null"] }
+                }
+              },
+              "other_fees": {
+                "type": "object",
+                "properties": {
+                  "tax_amount": { "type": ["number", "null"] },
+                  "guarantee_amount": { "type": ["number", "null"] }
+                }
+              },
+              "total": {
+                "type": "object",
+                "properties": {
+                  "tax_amount": { "type": ["number", "null"] },
+                  "guarantee_amount": { "type": ["number", "null"] }
+                }
+              }
+            }
+          },
+          "invoice_numbers": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "เลขที่บัญชีราคาสินค้าทั้งหมด"
+          },
+          "invoice_date": { "type": ["string", "null"], "description": "วันที่บัญชีราคาสินค้า (YYYY-MM-DD ค.ศ.)" },
+          "bl_awb_no": { "type": ["string", "null"], "description": "ใบตราส่งเลขที่" },
+          "thor_tor_2": { "type": ["string", "null"], "description": "แบบ ธ.ต.2 วันที่" },
+          "tax_payment_no": { "type": ["string", "null"], "description": "เลขที่ชำระภาษีอากร/ประกัน" },
+          "payment_method": { "type": ["string", "null"], "description": "Payment Method" },
+          "guarantee_method": { "type": ["string", "null"], "description": "Guarantee Method" },
+          "guarantee_type": { "type": ["string", "null"], "description": "Guarantee Type" },
+          "bank_name": { "type": ["string", "null"], "description": "ชื่อธนาคาร" },
+          "bank_account_name": { "type": ["string", "null"], "description": "ชื่อบัญชี" },
+          "bank_branch": { "type": ["string", "null"], "description": "สาขาธนาคาร" },
+          "goods_summary_desc": { "type": ["string", "null"], "description": "รายละเอียดสินค้าโดยรวมใต้ชื่อบัญชี" },
+          "vessel_name": { "type": ["string", "null"], "description": "ชื่อยานพาหนะ" },
+          "voyage_no": { "type": ["string", "null"], "description": "VOY" },
+          "import_date": { "type": ["string", "null"], "description": "วันนำเข้า (YYYY-MM-DD ค.ศ.)" },
+          "shipping_marks": { "type": ["string", "null"], "description": "เครื่องหมายและเลขหมายหีบห่อ" },
+          "package_qty": { "type": ["number", "null"], "description": "จำนวนหีบห่อ" },
+          "package_unit": { "type": ["string", "null"], "description": "ลักษณะหีบห่อ เช่น PACKAGES" },
+          "package_text": { "type": ["string", "null"], "description": "จำนวนหีบห่อ (ตัวอักษร)" },
+          "country_of_origin": { "type": ["string", "null"], "description": "ประเทศกำเนิด" },
+          "country_of_origin_code": { "type": ["string", "null"], "description": "รหัสประเทศกำเนิด เช่น JP" },
+          "country_of_loading": { "type": ["string", "null"], "description": "ประเทศต้นทางที่บรรทุก" },
+          "country_of_loading_code": { "type": ["string", "null"], "description": "รหัสประเทศต้นทางที่บรรทุก เช่น JP" },
+          "port_of_entry": { "type": ["string", "null"], "description": "ท่าหรือที่นำเข้า" },
+          "port_of_entry_code": { "type": ["string", "null"], "description": "รหัสท่าหรือที่นำเข้า เช่น 2801" },
+          "release_location": { "type": ["string", "null"], "description": "สถานที่ตรวจปล่อย" },
+          "release_location_code": { "type": ["string", "null"], "description": "รหัสสถานที่ตรวจปล่อย" },
+          "exchange_rate_text": { "type": ["string", "null"], "description": "ข้อความอัตราแลกเปลี่ยน เช่น 1 THB=1.00 THB" },
+          "exchange_rate": { "type": ["number", "null"], "description": "ตัวเลขอัตราแลกเปลี่ยน" }
+        },
+        "required": ["declaration_no", "tax_summary", "invoice_numbers", "import_date", "exchange_rate"]
+      },
+      "details": {
+        "type": "array",
+        "description": "รายการสินค้าทุกแถวจากทุกหน้า",
+        "items": {
+          "type": "object",
+          "properties": {
+            "item_no": { "type": ["integer", "null"], "description": "รายการที่" },
+            "hs_code": { "type": ["string", "null"], "description": "ประเภทพิกัด" },
+            "currency": { "type": ["string", "null"], "description": "สกุลเงินต่างประเทศ" },
+            "foreign_value": { "type": ["number", "null"], "description": "ราคาของ (เงินต่างประเทศ)" },
+            "thb_value": { "type": ["number", "null"], "description": "ราคาของ (บาท)" },
+            "duty_rate": { "type": ["string", "null"], "description": "อัตราอากรขาเข้า เช่น 10%" },
+            "duty_paid": { "type": ["number", "null"], "description": "อากรขาเข้าที่ชำระ" },
+            "excise_tax": { "type": ["number", "null"], "description": "ภาษีสรรพสามิต" },
+            "interior_tax": { "type": ["number", "null"], "description": "ภาษีเพื่อมหาดไทย" },
+            "vat_base": { "type": ["number", "null"], "description": "ฐานภาษีมูลค่าเพิ่ม" },
+            "vat_amount": { "type": ["number", "null"], "description": "ภาษีมูลค่าเพิ่ม" },
+            "net_weight": { "type": ["number", "null"], "description": "น้ำหนักสุทธิ (ตัวเลข)" },
+            "net_weight_unit": { "type": ["string", "null"], "description": "หน่วยน้ำหนักสุทธิ เช่น KGM" },
+            "quantity": { "type": ["number", "null"], "description": "ปริมาณ (ตัวเลข)" },
+            "quantity_unit": { "type": ["string", "null"], "description": "หน่วยปริมาณ เช่น KGM, C62" },
+            "permit_no": { "type": ["string", "null"], "description": "เลขที่ใบอนุญาตนำเข้า เช่น นร1309R690900077796" },
+            "brand": { "type": ["string", "null"], "description": "ยี่ห้อ เช่น NO BRAND" },
+            "description_en": { "type": ["string", "null"], "description": "ชื่อสินค้าภาษาอังกฤษ" },
+            "part_no": { "type": ["string", "null"], "description": "รหัสสินค้า / Model" },
+            "description_th": { "type": ["string", "null"], "description": "ชื่อสินค้าภาษาไทย" },
+            "invoice_item_no": { "type": ["integer", "null"], "description": "ลำดับรายการใน Invoice" },
+            "invoice_no": { "type": ["string", "null"], "description": "เลขที่ Invoice เช่น AM-7147" },
+            "is_boi": { "type": "boolean", "description": "มี BOI หรือไม่" },
+            "boi_no": { "type": ["string", "null"], "description": "เลขที่บัตร BOI เช่น 69-1529-2-07-1-0" }
+          },
+          "required": [
+            "item_no",
+            "hs_code",
+            "vat_base",
+            "vat_amount",
+            "is_boi"
+          ]
+        }
+      }
+    },
+    "required": ["header", "details"]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt": [
+    "Extract all Purchase Orders from the OCR text into JSON matching the schema. A single file may contain multiple POs; return each PO as a separate object in `orders`.",
+    "Rules:",
+    "1) Ignore supporting documents (e.g. Quotation) as separate orders; use them only to fill missing PO fields such as drawing_no or uom.",
+    "2) Format all dates as YYYY-MM-DD.",
+    "3) Normalize currency to ISO 4217 (US$->USD, BAHT->THB).",
+    "4) Convert quantities, prices, and amounts to plain numbers without commas or symbols.",
+    "5) Fix obvious OCR typos using context (e.g. VWIRE->WIRE, V->M for unit).",
+    "6) Use null for missing fields; never guess or fabricate values."
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "orders": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "po_no": { "type": ["string", "null"], "description": "Purchase Order number (PO No / PO#)" },
+            "po_date": { "type": ["string", "null"], "description": "PO/Issue/Created/Order date in YYYY-MM-DD" },
+            "project_no": { "type": ["string", "null"], "description": "Project No, MT/MP No, or PO Type" },
+            "project_name": { "type": ["string", "null"], "description": "Project Name or Project Code" },
+            "original_project": { "type": ["string", "null"] },
+            "inquiry_no": { "type": ["string", "null"], "description": "Technical Inquiry No, PR No, or Quotation No" },
+            "reference": { "type": ["string", "null"], "description": "Reference / REF number or note" },
+            "country": { "type": ["string", "null"] },
+            "req_shipment_date": { "type": ["string", "null"], "description": "Header Time of Shipment or Delivery Date in YYYY-MM-DD" },
+            "ship_to": { "type": ["string", "null"], "description": "Ship To location or port" },
+            "ship_by": { "type": ["string", "null"], "description": "Transport mode e.g. SEA, OCEAN, AIR, COURIER, SHIP" },
+            "port_of_loading": { "type": ["string", "null"], "description": "Port of loading" },
+            "port_of_destination": { "type": ["string", "null"], "description": "Port of destination / Deliver To port" },
+            "destination": { "type": ["string", "null"], "description": "Final destination city or country" },
+            "condition_term": { "type": ["string", "null"], "description": "Incoterms / Condition / Term of Delivery e.g. FOB, CFR, C&I" },
+            "delivery_terms": { "type": ["string", "null"], "description": "Delivery basis text e.g. Arrival date to destination port" },
+            "payment_term": { "type": ["string", "null"], "description": "Terms of payment / payment condition" },
+            "contractor": { "type": ["string", "null"] },
+            "end_user": { "type": ["string", "null"] },
+            "usage_of_building": { "type": ["string", "null"] },
+            "location_of_site": { "type": ["string", "null"] },
+            "buyer": { "type": ["string", "null"], "description": "Buyer company name" },
+            "buyer_tax_id": { "type": ["string", "null"], "description": "Buyer Tax ID, TIN, or GSTIN (e.g. IMECGSTIN)" },
+            "consignee": { "type": ["string", "null"], "description": "Consignee name" },
+            "supplier": { "type": ["string", "null"], "description": "Supplier / Vendor company name" },
+            "vendor_code": { "type": ["string", "null"], "description": "Supplier / Vendor ID or code" },
+            "maker": { "type": ["string", "null"], "description": "Maker / manufacturer name" },
+            "attention": { "type": ["string", "null"], "description": "Attention / Contact Person / Prepared By" },
+            "address": { "type": ["string", "null"], "description": "Supplier full address" },
+            "currency": { "type": ["string", "null"], "description": "ISO 4217 currency code e.g. USD, THB" },
+            "freight_amount": { "type": ["number", "null"], "description": "Freight charge or SASO Fee" },
+            "vat": { "type": ["number", "null"] },
+            "total_amount": { "type": ["number", "null"], "description": "Grand total / Total Amount" },
+            "remark": { "type": ["string", "null"], "description": "Remarks or NOTE" },
+            "shipping_mark": { "type": ["string", "null"] },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "line_no": { "type": ["string", "null"], "description": "Line / Item / Sl No" },
+                  "item_code": { "type": ["string", "null"], "description": "Secondary item code or Variable Factor e.g. 101, 115, 141" },
+                  "material_code": { "type": ["string", "null"], "description": "Material No / Material Code / Item ID" },
+                  "purchase_code": { "type": ["string", "null"], "description": "Purchase Code" },
+                  "part_name": { "type": ["string", "null"], "description": "Part name" },
+                  "description": { "type": ["string", "null"], "description": "Item description" },
+                  "specification": { "type": ["string", "null"], "description": "Technical specification" },
+                  "drawing_no": { "type": ["string", "null"], "description": "Drawing No / DWGNO" },
+                  "part_no": { "type": ["string", "null"], "description": "Part No or Vendor Parts No" },
+                  "qty": { "type": ["number", "null"] },
+                  "uom": { "type": ["string", "null"], "description": "Unit of measure e.g. PC, EA, M, METER" },
+                  "req_shipment_date": { "type": ["string", "null"], "description": "Item-level Delivery Date / UnitsShipment in YYYY-MM-DD" },
+                  "unit_price": { "type": ["number", "null"] },
+                  "amount": { "type": ["number", "null"], "description": "Line total / Net Value" },
+                  "currency": { "type": ["string", "null"] }
+                },
+                "required": ["line_no", "description", "qty", "unit_price", "amount"]
+              }
+            }
+          },
+          "required": ["po_no", "buyer", "supplier", "total_amount", "items"]
+        }
+      }
+    },
+    "required": ["orders"]
+  }
+}

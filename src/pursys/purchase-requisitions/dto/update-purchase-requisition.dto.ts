@@ -64,6 +64,11 @@ export class UpdatePurchaseRequisitionDto {
 
     @IsOptional()
     @IsString()
+    @MaxLength(100)
+    BUDGET_REQ_FORM_NO?: string | null;
+
+    @IsOptional()
+    @IsString()
     @MaxLength(500)
     PURPOSE?: string;
 

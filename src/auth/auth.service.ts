@@ -9,6 +9,7 @@ import { MailService } from 'src/common/services/mail/mail.service';
 import { UsersService } from '../amec/users/users.service';
 import { AppsusersService } from '../docinv/appsusers/appsusers.service';
 import { AppsmenuusersService } from '../docinv/appsmenuusers/appsmenuusers.service';
+import { AppPermissionsService } from '../docinv/app-permissions/app-permissions.service';
 import { AccesslogService } from '../docinv/accesslog/accesslog.service';
 import { CreateResetPasswordDto } from './dto/create-reset-password.dto';
 
@@ -31,6 +32,7 @@ export class AuthService {
         private UsersService: UsersService,
         private Appsuser: AppsusersService,
         private Appsmenu: AppsmenuusersService,
+        private appPermissions: AppPermissionsService,
         private logs: AccesslogService,
         private jwtService: JwtService,
         private readonly mailService: MailService,
@@ -82,6 +84,11 @@ export class AuthService {
             throw new UnauthorizedException('You nave no authorization 3');
         }
         const auth = await this.getAuthenlist(apps, validUser.group.GROUP_ID);
+        const permissions = await this.appPermissions.resolveEffectivePermissions(
+            apps,
+            validUser.group.GROUP_ID,
+            user.SEMPNO,
+        );
         log.logstatus = 1;
         log.logmsg = 'Logging in successful';
         this.logs.create(log);
@@ -99,6 +106,7 @@ export class AuthService {
             appuser: appuser,
             appgroup: validUser.group,
             auth: auth,
+            permissions: permissions,
         };
     }
 
@@ -168,6 +176,11 @@ export class AuthService {
         }
 
         const auth = await this.getAuthenlist(apps, validUser.group.GROUP_ID);
+        const permissions = await this.appPermissions.resolveEffectivePermissions(
+            apps,
+            validUser.group.GROUP_ID,
+            user.SEMPNO,
+        );
         log.logstatus = 1;
         log.logmsg = 'Logging in successful';
         this.logs.create(log);
@@ -185,6 +198,7 @@ export class AuthService {
             appuser: appuser,
             appgroup: validUser.group,
             auth: auth,
+            permissions: permissions,
         };
     }
 

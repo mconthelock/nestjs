@@ -16,6 +16,16 @@ export class QuotationItemDto {
     @Min(1)
     PRODUCT_ID: number;
 
+    @IsOptional()
+    @IsString()
+    @MaxLength(50)
+    VENDOR_CODE?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(255)
+    VENDOR_NAME?: string | null;
+
     @IsString()
     @IsNotEmpty()
     @MaxLength(20)

@@ -1,0 +1,98 @@
+<mjml>
+    <mj-head>
+        <mj-attributes>
+            <mj-text font-family="Arial, Helvetica, sans-serif" font-size="14px" line-height="1.6" />
+        </mj-attributes>
+    </mj-head>
+
+    <mj-body background-color="#f4f6f8" width="700px">
+        <!-- Header -->
+        <mj-section background-color="#1e293b" padding="20px">
+            <mj-column>
+                <mj-text color="#ffffff" font-size="18px" font-weight="bold">
+                    Procurement System Access Approved ({{formNo}})
+                </mj-text>
+                <mj-text color="#cbd5e1" font-size="13px" padding-top="4px">
+                    แจ้งผลการอนุมัติและกำหนดสิทธิ์การใช้งานระบบ Procurement
+                </mj-text>
+            </mj-column>
+        </mj-section>
+
+        <!-- Content Card -->
+        <mj-section padding="0">
+            <mj-column background-color="#ffffff" padding="24px">
+                <mj-text color="#1e293b">
+                    เรียนคุณ <strong>{{userName}}</strong> ({{empNo}}),
+                </mj-text>
+
+                <mj-text color="#334155">
+                    คำขอลงทะเบียน/แก้ไขสิทธิ์การใช้งานระบบ <strong>Procurement</strong> เลขที่เอกสาร
+                    <strong>{{formNo}}</strong> ได้รับการอนุมัติเรียบร้อยแล้ว
+                    และระบบได้ทำการ<strong>{{actionLabel}}</strong>สิทธิ์ในระบบ IT Admin ให้ท่านโดยอัตโนมัติตามรายละเอียดด้านล่าง:
+                </mj-text>
+
+                <mj-table cellpadding="8px" cellspacing="0" border="1px solid #e2e8f0" font-size="13px">
+                    <tr style="background-color:#f8fafc;">
+                        <td style="width:180px;font-weight:bold;color:#475569;border:1px solid #e2e8f0;">เลขที่เอกสาร (Form No.)</td>
+                        <td style="color:#0f172a;border:1px solid #e2e8f0;">{{formNo}}</td>
+                    </tr>
+                    <tr>
+                        <td style="font-weight:bold;color:#475569;border:1px solid #e2e8f0;">ผู้ใช้งาน (User)</td>
+                        <td style="color:#0f172a;border:1px solid #e2e8f0;">{{empNo}} - {{userName}}</td>
+                    </tr>
+                    <tr style="background-color:#f8fafc;">
+                        <td style="font-weight:bold;color:#475569;border:1px solid #e2e8f0;">การดำเนินการ (Action)</td>
+                        <td style="color:#0f172a;border:1px solid #e2e8f0;">{{actionLabel}}</td>
+                    </tr>
+                    <tr>
+                        <td style="font-weight:bold;color:#475569;border:1px solid #e2e8f0;">กลุ่มผู้ใช้งาน (Group)</td>
+                        <td style="color:#0f172a;border:1px solid #e2e8f0;"><strong>{{groupName}}</strong></td>
+                    </tr>
+                    <tr style="background-color:#f8fafc;">
+                        <td style="font-weight:bold;color:#475569;border:1px solid #e2e8f0;">ผู้อนุมัติ (Approved By)</td>
+                        <td style="color:#0f172a;border:1px solid #e2e8f0;">{{approvedBy}} ({{approvedAt}})</td>
+                    </tr>
+                </mj-table>
+
+                {{#if hasPermissions}}
+                <mj-text color="#1e293b" font-weight="bold" padding-top="16px">
+                    สิทธิ์พิเศษเพิ่มเติม (Special Permissions / User Overrides):
+                </mj-text>
+                <mj-table cellpadding="6px" cellspacing="0" border="1px solid #e2e8f0" font-size="12px">
+                    <tr style="background-color:#1e293b;color:#ffffff;text-align:left;">
+                        <th style="padding:8px;border:1px solid #cbd5e1;">Permission Key</th>
+                        <th style="padding:8px;border:1px solid #cbd5e1;">Effect</th>
+                        <th style="padding:8px;border:1px solid #cbd5e1;">Scope</th>
+                        <th style="padding:8px;border:1px solid #cbd5e1;">Remark</th>
+                    </tr>
+                    {{#each permissions}}
+                    <tr>
+                        <td style="padding:8px;border:1px solid #e2e8f0;font-family:monospace;">{{this.PERM_KEY}}</td>
+                        <td style="padding:8px;border:1px solid #e2e8f0;font-weight:bold;">{{this.EFFECT}}</td>
+                        <td style="padding:8px;border:1px solid #e2e8f0;">{{this.DATA_SCOPE}}</td>
+                        <td style="padding:8px;border:1px solid #e2e8f0;">{{this.REMARK}}</td>
+                    </tr>
+                    {{/each}}
+                </mj-table>
+                {{/if}}
+
+                <mj-text color="#334155" padding-top="16px">
+                    ท่านสามารถเข้าสู่ระบบ Procurement ได้ทันทีผ่านปุ่มด้านล่าง (หากกำลังเปิดระบบอยู่ กรุณาออกจากระบบและเข้าสู่ระบบใหม่อีกครั้งเพื่อให้สิทธิ์มีผล):
+                </mj-text>
+
+                <mj-button background-color="#0038ff" color="#ffffff" font-weight="bold" href="{{systemUrl}}">
+                    เข้าสู่ระบบ Procurement
+                </mj-button>
+            </mj-column>
+        </mj-section>
+
+        <!-- Footer -->
+        <mj-section background-color="#f1f5f9" padding="12px">
+            <mj-column>
+                <mj-text font-size="12px" color="#64748b" align="center">
+                    อีเมลฉบับนี้ถูกส่งโดยอัตโนมัติจากระบบ AMEC Webflow กรุณาอย่าตอบกลับ
+                </mj-text>
+            </mj-column>
+        </mj-section>
+    </mj-body>
+</mjml>

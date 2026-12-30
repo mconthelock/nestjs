@@ -63,6 +63,13 @@ export class Quotation {
     @Column({ name: 'REMARKS', nullable: true })
     REMARKS: string | null;
 
+    @Column({ name: 'CREATED_BY', type: 'varchar', length: 50, nullable: true })
+    CREATED_BY?: string | null;
+
+    @Index('IDX_QUOTATIONS_DEPT')
+    @Column({ name: 'DEPT_CODE', type: 'varchar', length: 50, nullable: true })
+    DEPT_CODE?: string | null;
+
     @CreateDateColumn({ name: 'CREATED_AT', type: 'timestamp' })
     CREATED_AT: Date;
 

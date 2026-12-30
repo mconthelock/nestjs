@@ -8,11 +8,11 @@ describe('CategoriesService', () => {
     let mockDataSource: any;
 
     const sampleCategories: Category[] = [
-        { CATEGORY_ID: 1, CATEGORY_NAME: 'Fasteners & Hardware', PARENT_ID: null },
-        { CATEGORY_ID: 2, CATEGORY_NAME: 'Hex Bolts', PARENT_ID: 1 },
-        { CATEGORY_ID: 3, CATEGORY_NAME: 'Metric Hex Bolts', PARENT_ID: 2 },
-        { CATEGORY_ID: 4, CATEGORY_NAME: 'Nuts & Washers', PARENT_ID: 1 },
-        { CATEGORY_ID: 5, CATEGORY_NAME: 'Safety & PPE', PARENT_ID: null },
+        { CATEGORY_ID: 1, CATEGORY_NAME: 'Fasteners & Hardware', PARENT_ID: null, OWNERS: ['050101'] },
+        { CATEGORY_ID: 2, CATEGORY_NAME: 'Hex Bolts', PARENT_ID: 1, OWNERS: null },
+        { CATEGORY_ID: 3, CATEGORY_NAME: 'Metric Hex Bolts', PARENT_ID: 2, OWNERS: null },
+        { CATEGORY_ID: 4, CATEGORY_NAME: 'Nuts & Washers', PARENT_ID: 1, OWNERS: ['050601'] },
+        { CATEGORY_ID: 5, CATEGORY_NAME: 'Safety & PPE', PARENT_ID: null, OWNERS: ['ALL'] },
     ];
 
     beforeEach(() => {
@@ -117,6 +117,26 @@ describe('CategoriesService', () => {
             const result = await service.remove(1, true);
             expect(result).toEqual({ deleted: true, id: 1, childCount: 2, productCount: 5 });
             expect(mockRepo.remove).toHaveBeenCalled();
+        });
+    });
+
+    describe('OWNERS multi-level scoping & inheritance', () => {
+        it('inherits root OWNERS down to children and matches Division / Department / ALL', async () => {
+            mockRepo.find.mockResolvedValue(sampleCategories);
+
+            // User in Division 050101, Dept 050601 sees everything (root 050101 + inherited children + child 050601 + ALL)
+            const divAndDeptIds = await service.resolveAccessibleCategoryIds(['050101', '050601']);
+            expect(divAndDeptIds).toEqual([1, 2, 3, 4, 5]);
+
+            // User in Division 050101, Dept 050701 sees root 1 + inherited 2,3 + ALL 5, but NOT dept-restricted 4
+            const otherDeptSameDivIds = await service.resolveAccessibleCategoryIds(['050101', '050701']);
+            expect(otherDeptSameDivIds).toEqual([1, 2, 3, 5]);
+
+            // User in unrelated Division 030101 sees ONLY ALL category (5)
+            const unrelatedTree = await service.getTree(['030101', '030201']);
+            expect(unrelatedTree).toHaveLength(1);
+            expect(unrelatedTree[0].CATEGORY_ID).toBe(5);
+            expect(unrelatedTree[0].EFFECTIVE_OWNERS).toEqual(['ALL']);
         });
     });
 });

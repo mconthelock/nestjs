@@ -43,6 +43,11 @@ export class QuotationsRepository extends BaseRepository {
         if (query.STATUS) {
             qb.andWhere('q.STATUS = :status', { status: query.STATUS });
         }
+        if (query.DEPT_CODE?.trim()) {
+            qb.andWhere('q.DEPT_CODE = :deptCode', {
+                deptCode: query.DEPT_CODE.trim(),
+            });
+        }
         if (query.VALID_FROM) {
             qb.andWhere('q.VALID_TO >= :validFrom', { validFrom: query.VALID_FROM });
         }

@@ -21,4 +21,8 @@ export class QuotationQueryDto {
     @IsOptional()
     @IsString()
     keyword?: string;
+
+    @IsOptional()
+    @IsString()
+    DEPT_CODE?: string;
 }

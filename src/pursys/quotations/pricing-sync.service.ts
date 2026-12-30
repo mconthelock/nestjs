@@ -38,9 +38,10 @@ export class PricingSyncService {
         >();
 
         for (const item of items) {
+            const itemVendorCode = item.VENDOR_CODE?.trim() || quotation.VENDOR_CODE;
             const overlapping = await this.productPricesRepo.findOverlappingActive(
                 item.PRODUCT_ID,
-                quotation.VENDOR_CODE,
+                itemVendorCode,
                 Number(item.MIN_QUANTITY),
                 quotation.VALID_FROM,
                 quotation.VALID_TO,
@@ -57,7 +58,7 @@ export class PricingSyncService {
 
             const newPrice = await this.productPricesRepo.savePrice({
                 PRODUCT_ID: item.PRODUCT_ID,
-                VENDOR_CODE: quotation.VENDOR_CODE,
+                VENDOR_CODE: itemVendorCode,
                 QUOTATION_ITEM_ID: item.ID,
                 UNIT_CODE: item.UNIT_CODE,
                 UNIT_PRICE: Number(item.UNIT_PRICE),
@@ -73,7 +74,7 @@ export class PricingSyncService {
             const history = await this.productPricesRepo.insertHistory({
                 PRODUCT_PRICE_ID: newPrice.ID,
                 PRODUCT_ID: item.PRODUCT_ID,
-                VENDOR_CODE: quotation.VENDOR_CODE,
+                VENDOR_CODE: itemVendorCode,
                 QUOTATION_ID: quotation.ID,
                 OLD_PRICE: oldPrice,
                 NEW_PRICE: Number(item.UNIT_PRICE),

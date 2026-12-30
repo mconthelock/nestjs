@@ -18,6 +18,16 @@ export class CreatePurchaseRequisitionItemDto {
     @Min(1)
     QUOTATION_ITEM_ID: number;
 
+    @IsOptional()
+    @IsString()
+    @MaxLength(50)
+    VENDOR_CODE?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(255)
+    VENDOR_NAME?: string | null;
+
     @Type(() => Number)
     @IsNumber()
     @Min(0.01)
@@ -91,6 +101,11 @@ export class CreatePurchaseRequisitionDto {
     @IsNumber()
     @Min(0.000001)
     EXCHANGE_RATE?: number;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    BUDGET_REQ_FORM_NO?: string | null;
 
     @IsString()
     @IsNotEmpty()

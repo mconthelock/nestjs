@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { Category } from 'src/common/Entities/pursys/table/CATEGORIES.entity';
+import {
+    Category,
+    normalizeCategoryOwners,
+} from 'src/common/Entities/pursys/table/CATEGORIES.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
@@ -15,9 +18,22 @@ export interface CategoryTreeNode {
     CATEGORY_ID: number;
     CATEGORY_NAME: string;
     PARENT_ID: number | null;
+    OWNERS: string[] | null;
+    EFFECTIVE_OWNERS: string[];
     PATH: string;
     DEPTH: number;
     CHILDREN: CategoryTreeNode[];
+}
+
+export function matchesCategoryOwners(
+    effectiveOwners: string[],
+    userOrgCodes: string[],
+): boolean {
+    if (!effectiveOwners || effectiveOwners.length === 0) return true;
+    if (effectiveOwners.some((o) => o.toUpperCase() === 'ALL')) return true;
+    if (!userOrgCodes || userOrgCodes.length === 0) return false;
+    const ownerSet = new Set(effectiveOwners.map((o) => o.trim()));
+    return userOrgCodes.some((code) => ownerSet.has(String(code).trim()));
 }
 
 @Injectable()
@@ -30,8 +46,15 @@ export class CategoriesService {
         private readonly dataSource?: DataSource,
     ) {}
 
-    async findAll(): Promise<Category[]> {
-        return this.categoryRepo.find({ order: { CATEGORY_ID: 'ASC' } });
+    async findAll(ownerCodes?: string[] | null): Promise<Category[]> {
+        const all = await this.categoryRepo.find({ order: { CATEGORY_ID: 'ASC' } });
+        if (!ownerCodes || ownerCodes.length === 0) {
+            return all;
+        }
+        const accessibleSet = new Set(
+            this.computeAccessibleCategoryIds(all, ownerCodes),
+        );
+        return all.filter((cat) => accessibleSet.has(cat.CATEGORY_ID));
     }
 
     async findOne(id: number): Promise<Category> {
@@ -42,8 +65,64 @@ export class CategoriesService {
         return category;
     }
 
-    async getTree(): Promise<CategoryTreeNode[]> {
+    private computeEffectiveOwnersMap(all: Category[]): Map<number, string[]> {
+        const byId = new Map<number, Category>(all.map((c) => [c.CATEGORY_ID, c]));
+        const cache = new Map<number, string[]>();
+
+        const resolve = (id: number, visited = new Set<number>()): string[] => {
+            if (cache.has(id)) return cache.get(id)!;
+            if (visited.has(id)) return ['ALL'];
+            visited.add(id);
+
+            const cat = byId.get(id);
+            if (!cat) return ['ALL'];
+
+            const explicit = normalizeCategoryOwners(cat.OWNERS);
+            if (explicit && explicit.length > 0) {
+                cache.set(id, explicit);
+                return explicit;
+            }
+
+            const inherited =
+                cat.PARENT_ID != null && byId.has(cat.PARENT_ID)
+                    ? resolve(cat.PARENT_ID, visited)
+                    : ['ALL'];
+            cache.set(id, inherited);
+            return inherited;
+        };
+
+        for (const cat of all) {
+            resolve(cat.CATEGORY_ID);
+        }
+        return cache;
+    }
+
+    private computeAccessibleCategoryIds(
+        all: Category[],
+        ownerCodes: string[],
+    ): number[] {
+        const effectiveMap = this.computeEffectiveOwnersMap(all);
+        return all
+            .filter((cat) =>
+                matchesCategoryOwners(
+                    effectiveMap.get(cat.CATEGORY_ID) ?? ['ALL'],
+                    ownerCodes,
+                ),
+            )
+            .map((cat) => cat.CATEGORY_ID);
+    }
+
+    async resolveAccessibleCategoryIds(ownerCodes: string[]): Promise<number[]> {
+        const all = await this.categoryRepo.find({
+            select: ['CATEGORY_ID', 'PARENT_ID', 'OWNERS'],
+            order: { CATEGORY_ID: 'ASC' },
+        });
+        return this.computeAccessibleCategoryIds(all, ownerCodes);
+    }
+
+    async getTree(ownerCodes?: string[] | null): Promise<CategoryTreeNode[]> {
         const all = await this.categoryRepo.find({ order: { CATEGORY_ID: 'ASC' } });
+        const effectiveMap = this.computeEffectiveOwnersMap(all);
         const nodeMap = new Map<number, CategoryTreeNode>();
 
         for (const cat of all) {
@@ -51,6 +130,8 @@ export class CategoriesService {
                 CATEGORY_ID: cat.CATEGORY_ID,
                 CATEGORY_NAME: cat.CATEGORY_NAME,
                 PARENT_ID: cat.PARENT_ID ?? null,
+                OWNERS: normalizeCategoryOwners(cat.OWNERS),
+                EFFECTIVE_OWNERS: effectiveMap.get(cat.CATEGORY_ID) ?? ['ALL'],
                 PATH: cat.CATEGORY_NAME,
                 DEPTH: 0,
                 CHILDREN: [],
@@ -76,11 +157,33 @@ export class CategoriesService {
         };
         populatePaths(roots, '', 0);
 
-        return roots;
+        if (!ownerCodes || ownerCodes.length === 0) {
+            return roots;
+        }
+
+        const filterNodes = (nodes: CategoryTreeNode[]): CategoryTreeNode[] => {
+            const kept: CategoryTreeNode[] = [];
+            for (const node of nodes) {
+                const filteredChildren = filterNodes(node.CHILDREN);
+                const selfMatches = matchesCategoryOwners(
+                    node.EFFECTIVE_OWNERS,
+                    ownerCodes,
+                );
+                if (selfMatches || filteredChildren.length > 0) {
+                    kept.push({
+                        ...node,
+                        CHILDREN: filteredChildren,
+                    });
+                }
+            }
+            return kept;
+        };
+
+        return filterNodes(roots);
     }
 
-    async findTree(): Promise<CategoryTreeNode[]> {
-        return this.getTree();
+    async findTree(ownerCodes?: string[] | null): Promise<CategoryTreeNode[]> {
+        return this.getTree(ownerCodes);
     }
 
     async getDescendantIds(categoryId: number): Promise<number[]> {
@@ -159,6 +262,7 @@ export class CategoriesService {
         const entity = this.categoryRepo.create({
             CATEGORY_NAME: name,
             PARENT_ID: parentId,
+            OWNERS: dto.OWNERS !== undefined ? normalizeCategoryOwners(dto.OWNERS) : null,
         });
         return this.categoryRepo.save(entity);
     }
@@ -190,6 +294,10 @@ export class CategoriesService {
                 }
             }
             existing.PARENT_ID = nextParentId;
+        }
+
+        if (dto.OWNERS !== undefined) {
+            existing.OWNERS = normalizeCategoryOwners(dto.OWNERS);
         }
 
         return this.categoryRepo.save(existing);

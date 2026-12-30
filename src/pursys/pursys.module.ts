@@ -13,6 +13,11 @@ import { StocksModule } from './stocks/stocks.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 import { BudgetModule } from './budget/budget.module';
 import { PurchaseRequisitionsModule } from './purchase-requisitions/purchase-requisitions.module';
+import { OrdersModule } from './orders/orders.module';
+import { VendorUsersModule } from './vendor-users/vendor-users.module';
+import { ReceivingModule } from './receiving/receiving.module';
+import { ClaimsModule } from './claims/claims.module';
+import { DebitNotesModule } from './debit-notes/debit-notes.module';
 
 @Module({
     imports: [
@@ -30,6 +35,11 @@ import { PurchaseRequisitionsModule } from './purchase-requisitions/purchase-req
         WarehousesModule,
         BudgetModule,
         PurchaseRequisitionsModule,
+        OrdersModule,
+        VendorUsersModule,
+        ReceivingModule,
+        ClaimsModule,
+        DebitNotesModule,
     ],
 })
 export class PursysModule {}

@@ -5,6 +5,7 @@ import { AppsmenuModule } from './appsmenu/appsmenu.module';
 import { AppsusersModule } from './appsusers/appsusers.module';
 import { AppsgroupsModule } from './appsgroups/appsgroups.module';
 import { AppsmenuusersModule } from './appsmenuusers/appsmenuusers.module';
+import { AppPermissionsModule } from './app-permissions/app-permissions.module';
 import { AccesslogModule } from './accesslog/accesslog.module';
 
 //ITAdmin[Logs]
@@ -31,6 +32,7 @@ import { TourModule } from './tour/tour.module';
         AppsusersModule,
         AppsgroupsModule,
         AppsmenuusersModule,
+        AppPermissionsModule,
         AccesslogModule,
         OslogsModule,
         DblogsModule,

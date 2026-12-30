@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { BudgetRefDocType } from 'src/common/Entities/pursys/table/BUDGET_TRANSACTIONS.entity';
 import {
     PrApprovalGroup,
+    PurchaseRequisition,
     PurchaseRequisitionStatus,
 } from 'src/common/Entities/pursys/table/PURCHASE_REQUISITIONS.entity';
 import {
@@ -10,6 +11,7 @@ import {
 } from 'src/common/Entities/pursys/table/PURCHASE_REQUISITION_LOGS.entity';
 import { BudgetRole } from 'src/pursys/budget/common/budget-rbac';
 import { BudgetTransactionsService } from 'src/pursys/budget/transactions/budget-transactions.service';
+import { OrdersService } from 'src/pursys/orders/orders.service';
 import {
     PurchaseRequisitionsRepository,
     WebformKey,
@@ -29,6 +31,8 @@ export class PurPrFlowHookService {
     constructor(
         private readonly prRepo: PurchaseRequisitionsRepository,
         private readonly budgetTxService: BudgetTransactionsService,
+        @Optional()
+        private readonly ordersService?: OrdersService,
     ) {}
 
     private resolveGroupFromExtData(
@@ -64,12 +68,38 @@ export class PurPrFlowHookService {
             ...(pr.logs ?? []).map((l) => Number(l.REVISION_NO || 1)),
         );
         const actionLower = String(payload.action || '').toLowerCase();
+        const isStep02Approved = flowRows.some(
+            (f) =>
+                String(f.CEXTDATA ?? '').trim() === '02' &&
+                String(f.CSTEPST ?? '').trim() === '5',
+        );
+
+        let autoCreatedPos: Array<{
+            ordId: number;
+            poNo: string;
+            vendorCode: string;
+            totalAmount: number;
+            status: number;
+        }> = [];
+
+        // Auto-create PO(s) split by vendor when CEXTDATA = '02' approves
+        if (actionLower === 'approve' && isStep02Approved) {
+            autoCreatedPos = await this.autoCreatePosByVendor(
+                pr,
+                payload.actorEmpno,
+                latestRev,
+            );
+        }
 
         if (formRow.CST === '2') {
             // Final approval complete across all 3 groups
+            const nextStatus =
+                autoCreatedPos.length > 0
+                    ? PurchaseRequisitionStatus.CONVERTED_TO_PO
+                    : PurchaseRequisitionStatus.APPROVED;
             await this.prRepo.saveHeader({
                 ID: pr.ID,
-                STATUS: PurchaseRequisitionStatus.APPROVED,
+                STATUS: nextStatus,
                 CURRENT_APPROVAL_GROUP: null,
                 ASSIGNED_BUYER_EMPNO:
                     pr.ASSIGNED_BUYER_EMPNO || payload.actorEmpno,
@@ -154,6 +184,129 @@ export class PurPrFlowHookService {
                 VERSION: pr.VERSION + 1,
             });
         }
+    }
+
+    private async autoCreatePosByVendor(
+        pr: PurchaseRequisition,
+        actorEmpno: string,
+        revisionNo: number,
+    ): Promise<
+        Array<{
+            ordId: number;
+            poNo: string;
+            vendorCode: string;
+            totalAmount: number;
+            status: number;
+        }>
+    > {
+        if (!this.ordersService) {
+            return [];
+        }
+        const items = pr.items ?? [];
+        if (items.length === 0) {
+            return [];
+        }
+        // Idempotency guard: skip if PO was already created for this PR
+        if (
+            pr.STATUS === PurchaseRequisitionStatus.CONVERTED_TO_PO ||
+            (pr.logs ?? []).some(
+                (l) => l.EVENT_TYPE === PrLogEventType.PO_CREATED,
+            )
+        ) {
+            return [];
+        }
+
+        // Group PR items by vendorCode (preserving insertion order)
+        const groupMap = new Map<
+            string,
+            {
+                vendorCode: string;
+                vendorName: string | null;
+                currency: string;
+                items: Array<{
+                    line: number;
+                    item: string;
+                    itemCode: string;
+                    description: string;
+                    qty: number;
+                    unit: string;
+                    price: number;
+                    dueDate: string;
+                    buyerComment: string | null;
+                }>;
+            }
+        >();
+
+        for (const item of items) {
+            const vendorCode = String(
+                item.VENDOR_CODE || pr.VENDOR_CODE || '',
+            ).trim();
+            if (!vendorCode) continue;
+
+            let grp = groupMap.get(vendorCode);
+            if (!grp) {
+                grp = {
+                    vendorCode,
+                    vendorName:
+                        item.VENDOR_NAME ??
+                        (vendorCode === pr.VENDOR_CODE ? pr.VENDOR_NAME : null),
+                    currency: item.CURRENCY_CODE || pr.CURRENCY_CODE || 'THB',
+                    items: [],
+                };
+                groupMap.set(vendorCode, grp);
+            }
+
+            grp.items.push({
+                line: grp.items.length + 1,
+                item: item.SKU_SNAPSHOT,
+                itemCode: item.SKU_SNAPSHOT,
+                description: item.PRODUCT_NAME_SNAPSHOT,
+                qty: Number(item.QUANTITY),
+                unit: item.UNIT_CODE || 'PCS',
+                price: Number(item.UNIT_PRICE),
+                dueDate: item.REQUIRED_DATE || pr.REQUIRED_DATE,
+                buyerComment: item.REMARKS ?? null,
+            });
+        }
+
+        const groups = Array.from(groupMap.values());
+        if (groups.length === 0) {
+            return [];
+        }
+
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const res = await this.ordersService.createFromPr({
+            prNo: pr.PR_NO,
+            poDate: todayIso,
+            ordType: 2,
+            buyerEmpNo: pr.ASSIGNED_BUYER_EMPNO || actorEmpno,
+            buyerComment: pr.PURPOSE || null,
+            groups,
+        });
+
+        const created = res?.data?.orders ?? [];
+        if (created.length > 0) {
+            if (typeof this.prRepo.markItemsOrderedQtyFull === 'function') {
+                await this.prRepo.markItemsOrderedQtyFull(pr.ID);
+            }
+            const poListText = created
+                .map((o) => `${o.poNo} (${o.vendorCode})`)
+                .join(', ');
+            await this.prRepo.addLog({
+                PR_ID: pr.ID,
+                EVENT_TYPE: PrLogEventType.PO_CREATED,
+                ACTOR_EMPNO: actorEmpno,
+                SOURCE_APP: PrLogSourceApp.FORM,
+                REVISION_NO: revisionNo,
+                DIFF_SUMMARY_JSON: JSON.stringify({ createdPos: created }),
+                REMARK: `Auto-created PO(s): ${poListText}`,
+            });
+            this.logger.log(
+                `Auto-created ${created.length} PO(s) for ${pr.PR_NO}: ${poListText}`,
+            );
+        }
+
+        return created;
     }
 
     private async releaseAllPrCommitments(

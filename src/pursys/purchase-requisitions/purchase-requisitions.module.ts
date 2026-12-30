@@ -11,6 +11,7 @@ import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
 import { BudgetModule } from 'src/pursys/budget/budget.module';
 import { FormModule } from 'src/webform/form/form.module';
+import { FormLinkModule } from 'src/webform/form-link/form-link.module';
 import { FlowModule } from 'src/webform/flow/flow.module';
 import { OrgposModule } from 'src/webform/orgpos/orgpos.module';
 import { OrgTreeModule } from 'src/webform/org-tree/org-tree.module';
@@ -44,6 +45,7 @@ export const PURCHASE_REQUISITION_ENTITIES = [
         ),
         BudgetModule,
         FormModule,
+        FormLinkModule,
         FlowModule,
         OrgposModule,
         OrgTreeModule,

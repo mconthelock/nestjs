@@ -1,6 +1,7 @@
 import {
     BadRequestException,
     ConflictException,
+    ForbiddenException,
     Injectable,
     Logger,
     NotFoundException,
@@ -89,6 +90,8 @@ export class QuotationsService {
             STATUS: QuotationStatus.DRAFT,
             DOCUMENT_URL: dto.DOCUMENT_URL?.trim() || null,
             REMARKS: dto.REMARKS ?? null,
+            CREATED_BY: dto.CREATED_BY?.trim() || null,
+            DEPT_CODE: dto.DEPT_CODE?.trim() || null,
         });
 
         if (dto.items && dto.items.length > 0) {
@@ -96,6 +99,12 @@ export class QuotationsService {
                 savedHeader.ID,
                 dto.items.map((item) => ({
                     PRODUCT_ID: item.PRODUCT_ID,
+                    VENDOR_CODE: item.VENDOR_CODE?.trim() || vendorCode,
+                    VENDOR_NAME:
+                        item.VENDOR_NAME?.trim() ||
+                        (item.VENDOR_CODE?.trim() && item.VENDOR_CODE.trim() !== vendorCode
+                            ? null
+                            : dto.VENDOR_NAME?.trim() || null),
                     UNIT_CODE: item.UNIT_CODE.trim(),
                     UNIT_PRICE: item.UNIT_PRICE,
                     CURRENCY_CODE: item.CURRENCY_CODE?.trim() || 'Bt.',
@@ -152,6 +161,12 @@ export class QuotationsService {
                 id,
                 dto.items.map((item) => ({
                     PRODUCT_ID: item.PRODUCT_ID,
+                    VENDOR_CODE: item.VENDOR_CODE?.trim() || nextVendor,
+                    VENDOR_NAME:
+                        item.VENDOR_NAME?.trim() ||
+                        (item.VENDOR_CODE?.trim() && item.VENDOR_CODE.trim() !== nextVendor
+                            ? null
+                            : existing.VENDOR_NAME || null),
                     UNIT_CODE: item.UNIT_CODE.trim(),
                     UNIT_PRICE: item.UNIT_PRICE,
                     CURRENCY_CODE: item.CURRENCY_CODE?.trim() || 'Bt.',
@@ -165,7 +180,10 @@ export class QuotationsService {
         return (await this.quotationsRepo.findById(id)) ?? existing;
     }
 
-    async remove(id: number): Promise<{ deleted: true; id: number }> {
+    async remove(
+        id: number,
+        requestedBy?: string,
+    ): Promise<{ deleted: true; id: number }> {
         const existing = await this.quotationsRepo.findById(id);
         if (!existing) {
             throw new NotFoundException(`Quotation #${id} not found`);
@@ -173,6 +191,16 @@ export class QuotationsService {
         if (existing.STATUS !== QuotationStatus.DRAFT) {
             throw new BadRequestException(
                 `Only DRAFT quotations can be deleted (current status: ${existing.STATUS})`,
+            );
+        }
+        const requester = requestedBy?.trim();
+        if (
+            requester &&
+            existing.CREATED_BY &&
+            existing.CREATED_BY.trim() !== requester
+        ) {
+            throw new ForbiddenException(
+                'Only the creator of this DRAFT quotation can delete it',
             );
         }
         await this.quotationsRepo.deleteQuotation(id);

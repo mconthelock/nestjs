@@ -173,6 +173,14 @@ export class PurchaseRequisition {
     @Column({ name: 'FORM_NO', type: 'varchar', length: 50, nullable: true })
     FORM_NO: string | null;
 
+    @Column({
+        name: 'BUDGET_REQ_FORM_NO',
+        type: 'varchar',
+        length: 100,
+        nullable: true,
+    })
+    BUDGET_REQ_FORM_NO?: string | null;
+
     @Column({ name: 'PURPOSE', type: 'varchar', length: 500 })
     PURPOSE: string;
 

@@ -1,4 +1,7 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, StreamableFile } from '@nestjs/common';
+import * as os from 'os';
+import * as path from 'path';
+import { promises as fs } from 'fs';
 import { ProductsService } from 'src/pursys/products/products.service';
 import { Product, ProductStatus, ProductType } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
 
@@ -144,5 +147,62 @@ describe('ProductsService', () => {
             byStatus: { ACTIVE: 12, INACTIVE: 0, DISCONTINUED: 3 },
             byType: { GOODS: 10, SERVICE: 3, RENTAL: 2 },
         });
+    });
+
+    it('saves uploaded product images and streams them back', async () => {
+        const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'pursys-prod-img-'));
+        const prevPath = process.env.AMEC_FILE_PATH;
+        const prevState = process.env.STATE;
+        process.env.AMEC_FILE_PATH = tmpRoot;
+        process.env.STATE = 'test';
+
+        try {
+            const fakeFile = {
+                originalname: 'bolt-photo.png',
+                mimetype: 'image/png',
+                size: 8,
+                buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            } as Express.Multer.File;
+
+            const saved = await service.saveImages([fakeFile], 'http://localhost:3000/api');
+            expect(saved).toHaveLength(1);
+            expect(saved[0].originalName).toBe('bolt-photo.png');
+            expect(saved[0].storedName).toMatch(/^PROD_\d{14}_[a-f0-9]{8}\.png$/);
+            expect(saved[0].url).toBe(
+                `http://localhost:3000/api/pursys/products/images/${saved[0].storedName}`,
+            );
+
+            const streamable = await service.getImageStream(saved[0].storedName);
+            expect(streamable).toBeInstanceOf(StreamableFile);
+            streamable.getStream().destroy();
+        } finally {
+            process.env.AMEC_FILE_PATH = prevPath;
+            process.env.STATE = prevState;
+            await fs.rm(tmpRoot, { recursive: true, force: true });
+        }
+    });
+
+    it('rejects invalid image extensions and unsafe filenames', async () => {
+        await expect(service.saveImages([], 'http://localhost:3000')).rejects.toThrow(
+            BadRequestException,
+        );
+
+        await expect(
+            service.saveImages(
+                [
+                    {
+                        originalname: 'doc.pdf',
+                        mimetype: 'application/pdf',
+                        size: 4,
+                        buffer: Buffer.from('test'),
+                    } as Express.Multer.File,
+                ],
+                'http://localhost:3000',
+            ),
+        ).rejects.toThrow(BadRequestException);
+
+        await expect(service.getImageStream('../secret.png')).rejects.toThrow(
+            BadRequestException,
+        );
     });
 });

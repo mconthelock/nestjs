@@ -3,10 +3,24 @@ import {
     ConflictException,
     Injectable,
     NotFoundException,
+    StreamableFile,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Product, ProductStatus, ProductType } from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+import * as crypto from 'crypto';
+import * as path from 'path';
+import { createReadStream, promises as fs } from 'fs';
+import {
+    Product,
+    ProductImageItem,
+    ProductStatus,
+    ProductType,
+} from 'src/common/Entities/pursys/table/PRODUCTS.entity';
+import {
+    buildContentDisposition,
+    getMimeType,
+    safeJoin,
+} from 'src/common/utils/files.utils';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
@@ -18,6 +32,9 @@ const SYSTEM_MANAGED_PRICE_FIELDS = [
     'LAST_PURCHASE_CURRENCY',
     'LAST_PURCHASE_DATE',
 ] as const;
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+const SAFE_IMAGE_FILENAME_REGEX = /^[A-Za-z0-9._-]+$/;
 
 const ALLOWED_SORT_COLUMNS: Record<string, string> = {
     ID: 'p.ID',
@@ -213,11 +230,38 @@ export class ProductsService {
                 ? Number(query.start)
                 : Math.max(0, (Number(query.page ?? 1) - 1) * limit);
 
-        const recordsTotal = await this.productRepo.count();
+        let accessibleCategoryIds: number[] | null = null;
+        if (query.OWNER_CODES && query.OWNER_CODES.length > 0) {
+            accessibleCategoryIds =
+                await this.categoriesService.resolveAccessibleCategoryIds(
+                    query.OWNER_CODES,
+                );
+            if (accessibleCategoryIds.length === 0) {
+                return {
+                    draw,
+                    recordsTotal: 0,
+                    recordsFiltered: 0,
+                    data: [],
+                };
+            }
+        }
 
-        const qb = this.productRepo
-            .createQueryBuilder('p')
-            .leftJoinAndSelect('p.category', 'c');
+        const recordsTotal = accessibleCategoryIds
+            ? await this.productRepo
+                  .createQueryBuilder('p')
+                  .where('p.CATEGORY_ID IN (:...accessibleCatIds)', {
+                      accessibleCatIds: accessibleCategoryIds,
+                  })
+                  .getCount()
+            : await this.productRepo.count();
+
+        const qb = this.productRepo.createQueryBuilder('p').leftJoinAndSelect('p.category', 'c');
+
+        if (accessibleCategoryIds) {
+            qb.andWhere('p.CATEGORY_ID IN (:...accessibleCatIds)', {
+                accessibleCatIds: accessibleCategoryIds,
+            });
+        }
 
         const rawKeyword = (query.keyword ?? query.search ?? '').trim();
         if (rawKeyword) {
@@ -227,9 +271,7 @@ export class ProductsService {
         }
 
         if (query.CATEGORY_ID) {
-            const descendantIds = await this.categoriesService.getDescendantIds(
-                query.CATEGORY_ID,
-            );
+            const descendantIds = await this.categoriesService.getDescendantIds(query.CATEGORY_ID);
             qb.andWhere('p.CATEGORY_ID IN (:...catIds)', { catIds: descendantIds });
         }
 
@@ -265,8 +307,7 @@ export class ProductsService {
             qb.andWhere(expr, { legacyCat: query.LEGACY_CATALOG_ID.trim() });
         }
 
-        const sortCol =
-            ALLOWED_SORT_COLUMNS[(query.sortBy ?? 'ID').toUpperCase()] ?? 'p.ID';
+        const sortCol = ALLOWED_SORT_COLUMNS[(query.sortBy ?? 'ID').toUpperCase()] ?? 'p.ID';
         const sortDir: 'ASC' | 'DESC' =
             (query.sortDir ?? 'DESC').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
@@ -282,28 +323,55 @@ export class ProductsService {
         };
     }
 
-    async getSummary(): Promise<ProductSummaryResponse> {
-        const statusRows: Array<{ status: ProductStatus; cnt: string | number }> =
-            await this.productRepo
-                .createQueryBuilder('p')
-                .select('p.STATUS', 'status')
-                .addSelect('COUNT(*)', 'cnt')
-                .groupBy('p.STATUS')
-                .getRawMany();
-
-        const typeRows: Array<{ productType: ProductType; cnt: string | number }> =
-            await this.productRepo
-                .createQueryBuilder('p')
-                .select('p.PRODUCT_TYPE', 'productType')
-                .addSelect('COUNT(*)', 'cnt')
-                .groupBy('p.PRODUCT_TYPE')
-                .getRawMany();
-
-        const byStatus: Record<ProductStatus, number> = {
-            [ProductStatus.ACTIVE]: 0,
-            [ProductStatus.INACTIVE]: 0,
-            [ProductStatus.DISCONTINUED]: 0,
+    async getSummary(ownerCodes?: string[] | null): Promise<ProductSummaryResponse> {
+        const emptySummary: ProductSummaryResponse = {
+            total: 0,
+            byStatus: {
+                [ProductStatus.ACTIVE]: 0,
+                [ProductStatus.INACTIVE]: 0,
+                [ProductStatus.DISCONTINUED]: 0,
+            },
+            byType: {
+                [ProductType.GOODS]: 0,
+                [ProductType.SERVICE]: 0,
+                [ProductType.RENTAL]: 0,
+            },
         };
+
+        let accessibleCategoryIds: number[] | null = null;
+        if (ownerCodes && ownerCodes.length > 0) {
+            accessibleCategoryIds =
+                await this.categoriesService.resolveAccessibleCategoryIds(ownerCodes);
+            if (accessibleCategoryIds.length === 0) {
+                return emptySummary;
+            }
+        }
+
+        const statusQb = this.productRepo
+            .createQueryBuilder('p')
+            .select('p.STATUS', 'status')
+            .addSelect('COUNT(*)', 'cnt');
+        if (accessibleCategoryIds) {
+            statusQb.where('p.CATEGORY_ID IN (:...accessibleCatIds)', {
+                accessibleCatIds: accessibleCategoryIds,
+            });
+        }
+        const statusRows: Array<{ status: ProductStatus; cnt: string | number }> =
+            await statusQb.groupBy('p.STATUS').getRawMany();
+
+        const typeQb = this.productRepo
+            .createQueryBuilder('p')
+            .select('p.PRODUCT_TYPE', 'productType')
+            .addSelect('COUNT(*)', 'cnt');
+        if (accessibleCategoryIds) {
+            typeQb.where('p.CATEGORY_ID IN (:...accessibleCatIds)', {
+                accessibleCatIds: accessibleCategoryIds,
+            });
+        }
+        const typeRows: Array<{ productType: ProductType; cnt: string | number }> =
+            await typeQb.groupBy('p.PRODUCT_TYPE').getRawMany();
+
+        const byStatus = { ...emptySummary.byStatus };
         let total = 0;
         for (const row of statusRows) {
             const count = Number(row.cnt ?? 0);
@@ -313,11 +381,7 @@ export class ProductsService {
             total += count;
         }
 
-        const byType: Record<ProductType, number> = {
-            [ProductType.GOODS]: 0,
-            [ProductType.SERVICE]: 0,
-            [ProductType.RENTAL]: 0,
-        };
+        const byType = { ...emptySummary.byType };
         for (const row of typeRows) {
             const count = Number(row.cnt ?? 0);
             if (row.productType in byType) {
@@ -330,5 +394,90 @@ export class ProductsService {
             byStatus,
             byType,
         };
+    }
+
+    getImagesDir(): string {
+        const base = process.env.AMEC_FILE_PATH
+            ? path.join(process.env.AMEC_FILE_PATH, process.env.STATE || 'dev')
+            : path.join(process.cwd(), 'public');
+        return path.resolve(base, 'pursys', 'products');
+    }
+
+    private decodeFilename(name: string): string {
+        try {
+            return Buffer.from(name, 'latin1').toString('utf8');
+        } catch {
+            return name;
+        }
+    }
+
+    async saveImages(
+        files: Express.Multer.File[],
+        publicBaseUrl: string,
+    ): Promise<ProductImageItem[]> {
+        if (!Array.isArray(files) || files.length === 0) {
+            throw new BadRequestException('Please attach at least one product image file');
+        }
+
+        const dir = this.getImagesDir();
+        await fs.mkdir(dir, { recursive: true });
+        const cleanBase = publicBaseUrl.replace(/\/+$/, '');
+        const results: ProductImageItem[] = [];
+
+        for (const file of files) {
+            if (!file || !file.buffer?.length) {
+                throw new BadRequestException('Uploaded image file is empty');
+            }
+
+            const originalName = this.decodeFilename(file.originalname || 'product.jpg');
+            const ext = path.extname(originalName).toLowerCase();
+            if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+                throw new BadRequestException(
+                    'Only JPG, PNG, WEBP, and GIF image files are supported',
+                );
+            }
+
+            const stamp = new Date()
+                .toISOString()
+                .replace(/[-:T.Z]/g, '')
+                .slice(0, 14);
+            const rand = crypto.randomBytes(4).toString('hex');
+            const storedName = `PROD_${stamp}_${rand}${ext}`;
+            const fullPath = safeJoin(dir, storedName);
+
+            await fs.writeFile(fullPath, file.buffer);
+
+            results.push({
+                storedName,
+                originalName,
+                mimeType: file.mimetype || getMimeType(storedName),
+                size: file.size || file.buffer.length,
+                url: `${cleanBase}/pursys/products/images/${encodeURIComponent(storedName)}`,
+            });
+        }
+
+        return results;
+    }
+
+    async getImageStream(filename: string): Promise<StreamableFile> {
+        const trimmed = (filename || '').trim();
+        if (!trimmed || !SAFE_IMAGE_FILENAME_REGEX.test(trimmed)) {
+            throw new BadRequestException('Invalid image filename');
+        }
+
+        const dir = this.getImagesDir();
+        const fullPath = safeJoin(dir, trimmed);
+
+        try {
+            await fs.access(fullPath);
+        } catch {
+            throw new NotFoundException(`Product image '${trimmed}' not found`);
+        }
+
+        const stream = createReadStream(fullPath);
+        return new StreamableFile(stream, {
+            type: getMimeType(trimmed),
+            disposition: buildContentDisposition(trimmed, 'open'),
+        });
     }
 }

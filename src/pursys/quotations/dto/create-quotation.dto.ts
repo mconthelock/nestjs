@@ -46,6 +46,16 @@ export class CreateQuotationDto {
     REMARKS?: string | null;
 
     @IsOptional()
+    @IsString()
+    @MaxLength(50)
+    CREATED_BY?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(50)
+    DEPT_CODE?: string | null;
+
+    @IsOptional()
     @IsArray()
     @ArrayNotEmpty()
     @ValidateNested({ each: true })

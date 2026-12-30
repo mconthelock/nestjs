@@ -115,8 +115,11 @@ export class QuotationsController {
 
     @Delete(':id')
     @UseTransaction('mitsuConnection')
-    remove(@Param('id', ParseIntPipe) id: number) {
-        return this.quotationsService.remove(id);
+    remove(
+        @Param('id', ParseIntPipe) id: number,
+        @Query('requestedBy') requestedBy?: string,
+    ) {
+        return this.quotationsService.remove(id, requestedBy);
     }
 
     @Post(':id/submit')

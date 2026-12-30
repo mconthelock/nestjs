@@ -11,12 +11,14 @@ import { KeyStrategy, KeyTwiStrategy, KeyVoiceStrategy } from './key.strategy';
 import { UsersModule } from '../amec/users/users.module';
 import { AppsusersModule } from '../docinv/appsusers/appsusers.module';
 import { AppsmenuusersModule } from '../docinv/appsmenuusers/appsmenuusers.module';
+import { AppPermissionsModule } from '../docinv/app-permissions/app-permissions.module';
 import { AccesslogModule } from '../docinv/accesslog/accesslog.module';
 import { MailModule } from 'src/common/services/mail/mail.module';
 import { SequenceOrgModule } from 'src/webform/sequence-org/sequence-org.module';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { PermissionGuard } from './guards/permission.guard';
 
 import { PasswordTokens } from 'src/common/Entities/webform/table/PASSWORD_RESET_TOKENS.entity';
 import { SLOGIN } from 'src/common/Entities/webform/table/SLOGIN.entity';
@@ -27,6 +29,7 @@ import { DummyCard } from 'src/common/Entities/figerdb/views/DUMMYCARD.entity';
         UsersModule,
         AppsusersModule,
         AppsmenuusersModule,
+        AppPermissionsModule,
         AccesslogModule,
         PassportModule,
         MailModule,
@@ -44,6 +47,7 @@ import { DummyCard } from 'src/common/Entities/figerdb/views/DUMMYCARD.entity';
     ],
     providers: [
         AuthService,
+        PermissionGuard,
         JwtStrategy,
         LocalStrategy,
         KeyStrategy,
@@ -51,6 +55,6 @@ import { DummyCard } from 'src/common/Entities/figerdb/views/DUMMYCARD.entity';
         KeyVoiceStrategy,
     ],
     controllers: [AuthController],
-    exports: [JwtModule],
+    exports: [JwtModule, PermissionGuard, AppPermissionsModule],
 })
 export class AuthModule {}

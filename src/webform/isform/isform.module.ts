@@ -15,6 +15,7 @@ import { IsJdrModule } from './is-jdr/is-jdr.module';
 import { IsCboModule } from './is-cbo/is-cbo.module';
 import { IsSpecModule } from './is-spec/is-spec.module';
 import { IsUatModule } from './is-uat/is-uat.module';
+import { IsPurModule } from './is-pur/is-pur.module';
 
 @Module({
     imports: [
@@ -34,6 +35,7 @@ import { IsUatModule } from './is-uat/is-uat.module';
         IsCboModule,
         IsSpecModule,
         IsUatModule,
+        IsPurModule,
     ],
 })
 export class ISFormModule {}

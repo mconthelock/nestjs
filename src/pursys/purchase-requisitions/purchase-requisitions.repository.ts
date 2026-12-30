@@ -64,6 +64,16 @@ export class PurchaseRequisitionsRepository extends BaseRepository {
                 costCenterId: query.costCenterId.trim(),
             });
         }
+        if (query.divId?.trim()) {
+            qb.andWhere('pr.DIV_ID = :divId', {
+                divId: query.divId.trim(),
+            });
+        }
+        if (query.deptId?.trim()) {
+            qb.andWhere('pr.DEPT_ID = :deptId', {
+                deptId: query.deptId.trim(),
+            });
+        }
         if (query.dateFrom?.trim()) {
             qb.andWhere('pr.PR_DATE >= :dateFrom', {
                 dateFrom: query.dateFrom.trim(),
@@ -89,8 +99,49 @@ export class PurchaseRequisitionsRepository extends BaseRepository {
             .getMany();
     }
 
+    async findRelatedActivePrsForSplitCheck(params: {
+        excludeId: number;
+        quotationId: number;
+        costCenterId: string;
+        vendorCode: string;
+        dateFrom: string;
+        dateTo: string;
+    }): Promise<PurchaseRequisition[]> {
+        return this.getRepository(PurchaseRequisition)
+            .createQueryBuilder('pr')
+            .where('pr.ID != :excludeId', { excludeId: params.excludeId })
+            .andWhere('pr.STATUS NOT IN (:...excludedStatuses)', {
+                excludedStatuses: [
+                    PurchaseRequisitionStatus.CANCELLED,
+                    PurchaseRequisitionStatus.REJECTED,
+                ],
+            })
+            .andWhere('pr.PR_DATE >= :dateFrom AND pr.PR_DATE <= :dateTo', {
+                dateFrom: params.dateFrom,
+                dateTo: params.dateTo,
+            })
+            .andWhere(
+                '(pr.QUOTATION_ID = :quotationId OR (pr.COST_CENTER_ID = :costCenterId AND pr.VENDOR_CODE = :vendorCode))',
+                {
+                    quotationId: params.quotationId,
+                    costCenterId: params.costCenterId,
+                    vendorCode: params.vendorCode,
+                },
+            )
+            .orderBy('pr.PR_DATE', 'DESC')
+            .addOrderBy('pr.ID', 'DESC')
+            .getMany();
+    }
+
     async getKpiCounts(
-        requesterEmpno?: string,
+        scope?:
+            | string
+            | {
+                  requesterEmpno?: string;
+                  costCenterId?: string;
+                  divId?: string;
+                  deptId?: string;
+              },
     ): Promise<Record<string, number>> {
         const qb = this.getRepository(PurchaseRequisition)
             .createQueryBuilder('pr')
@@ -98,9 +149,29 @@ export class PurchaseRequisitionsRepository extends BaseRepository {
             .addSelect('COUNT(pr.ID)', 'cnt')
             .groupBy('pr.STATUS');
 
-        if (requesterEmpno?.trim()) {
-            qb.where('pr.REQUESTER_EMPNO = :requesterEmpno', {
-                requesterEmpno: requesterEmpno.trim(),
+        const filters =
+            typeof scope === 'string'
+                ? { requesterEmpno: scope }
+                : scope || {};
+
+        if (filters.requesterEmpno?.trim()) {
+            qb.andWhere('pr.REQUESTER_EMPNO = :requesterEmpno', {
+                requesterEmpno: filters.requesterEmpno.trim(),
+            });
+        }
+        if (filters.costCenterId?.trim()) {
+            qb.andWhere('pr.COST_CENTER_ID = :costCenterId', {
+                costCenterId: filters.costCenterId.trim(),
+            });
+        }
+        if (filters.divId?.trim()) {
+            qb.andWhere('pr.DIV_ID = :divId', {
+                divId: filters.divId.trim(),
+            });
+        }
+        if (filters.deptId?.trim()) {
+            qb.andWhere('pr.DEPT_ID = :deptId', {
+                deptId: filters.deptId.trim(),
             });
         }
 
@@ -306,6 +377,15 @@ export class PurchaseRequisitionsRepository extends BaseRepository {
             .andWhere('CYEAR2 = :cyear2', { cyear2: key.CYEAR2 })
             .andWhere('NRUNNO = :nrunno', { nrunno: key.NRUNNO })
             .andWhere('CSTEPNO = :stepNo', { stepNo })
+            .execute();
+    }
+
+    async markItemsOrderedQtyFull(prId: number): Promise<void> {
+        await this.getRepository(PurchaseRequisitionItem)
+            .createQueryBuilder()
+            .update(PurchaseRequisitionItem)
+            .set({ PO_ORDERED_QTY: () => 'QUANTITY' })
+            .where('PR_ID = :prId', { prId })
             .execute();
     }
 }

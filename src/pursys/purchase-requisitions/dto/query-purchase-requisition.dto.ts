@@ -37,6 +37,16 @@ export class QueryPurchaseRequisitionDto {
 
     @IsOptional()
     @IsString()
+    @MaxLength(30)
+    divId?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(30)
+    deptId?: string;
+
+    @IsOptional()
+    @IsString()
     @MaxLength(10)
     dateFrom?: string;
 

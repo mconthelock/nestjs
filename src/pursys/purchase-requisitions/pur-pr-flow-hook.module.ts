@@ -9,6 +9,7 @@ import { FORMMST } from 'src/common/Entities/webform/table/FORMMST.entity';
 import { FORM } from 'src/common/Entities/webform/table/FORM.entity';
 import { FLOW } from 'src/common/Entities/webform/table/FLOW.entity';
 import { BudgetModule } from 'src/pursys/budget/budget.module';
+import { OrdersModule } from 'src/pursys/orders/orders.module';
 import { PurchaseRequisitionsRepository } from './purchase-requisitions.repository';
 import { PurPrFlowHookService } from './pur-pr-flow-hook.service';
 
@@ -28,6 +29,7 @@ import { PurPrFlowHookService } from './pur-pr-flow-hook.service';
             'mitsuConnection',
         ),
         BudgetModule,
+        OrdersModule,
     ],
     providers: [PurchaseRequisitionsRepository, PurPrFlowHookService],
     exports: [PurPrFlowHookService],

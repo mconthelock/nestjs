@@ -28,6 +28,13 @@ export class QuotationItem {
     @Column({ name: 'PRODUCT_ID', type: 'int' })
     PRODUCT_ID: number;
 
+    @Index('IDX_QT_ITEMS_VENDOR')
+    @Column({ name: 'VENDOR_CODE', type: 'varchar', length: 50, nullable: true })
+    VENDOR_CODE?: string | null;
+
+    @Column({ name: 'VENDOR_NAME', type: 'varchar', length: 255, nullable: true })
+    VENDOR_NAME?: string | null;
+
     @Column({ name: 'UNIT_CODE', type: 'varchar', length: 20 })
     UNIT_CODE: string;
 

@@ -36,6 +36,13 @@ export class PurchaseRequisitionItem {
     @Column({ name: 'PRODUCT_ID', type: 'int' })
     PRODUCT_ID: number;
 
+    @Index('IDX_PR_ITEMS_VENDOR')
+    @Column({ name: 'VENDOR_CODE', type: 'varchar', length: 50, nullable: true })
+    VENDOR_CODE?: string | null;
+
+    @Column({ name: 'VENDOR_NAME', type: 'varchar', length: 255, nullable: true })
+    VENDOR_NAME?: string | null;
+
     @Column({ name: 'SKU_SNAPSHOT', type: 'varchar', length: 100 })
     SKU_SNAPSHOT: string;
 

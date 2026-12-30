@@ -33,8 +33,18 @@ export interface LegacyTracking {
     [key: string]: unknown;
 }
 
+export interface ProductImageItem {
+    storedName: string;
+    originalName: string;
+    mimeType: string;
+    size: number;
+    url: string;
+    isPrimary?: boolean;
+}
+
 export interface ProductExtraAttributes {
     legacy_tracking?: LegacyTracking;
+    images?: ProductImageItem[];
     [key: string]: unknown;
 }
 

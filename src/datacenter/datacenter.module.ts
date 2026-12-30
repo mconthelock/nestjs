@@ -9,6 +9,7 @@ import { S049kpModule } from './s049kp/s049kp.module';
 import { J002mpModule } from './j002mp/j002mp.module';
 import { K850mpModule } from './k850mp/k850mp.module';
 import { IimModule } from './iim/iim.module';
+import { IthModule } from './ith/ith.module';
 
 @Module({
     imports: [
@@ -22,6 +23,8 @@ import { IimModule } from './iim/iim.module';
         J002mpModule,
         K850mpModule,
         IimModule,
+        IthModule,
     ],
+    exports: [IthModule],
 })
 export class DatacenterModule {}

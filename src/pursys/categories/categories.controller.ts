@@ -9,6 +9,7 @@ import {
     Post,
     Query,
 } from '@nestjs/common';
+import { normalizeCategoryOwners } from 'src/common/Entities/pursys/table/CATEGORIES.entity';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
@@ -18,13 +19,13 @@ export class CategoriesController {
     constructor(private readonly categoriesService: CategoriesService) {}
 
     @Get()
-    findAll() {
-        return this.categoriesService.findAll();
+    findAll(@Query('ownerCodes') ownerCodes?: string) {
+        return this.categoriesService.findAll(normalizeCategoryOwners(ownerCodes));
     }
 
     @Get('tree')
-    getTree() {
-        return this.categoriesService.getTree();
+    getTree(@Query('ownerCodes') ownerCodes?: string) {
+        return this.categoriesService.getTree(normalizeCategoryOwners(ownerCodes));
     }
 
     @Get(':id')

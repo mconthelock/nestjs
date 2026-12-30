@@ -8,7 +8,7 @@ export interface RecalculateFulfillmentOptions {
     actorEmpNo?: string | null;
     /** Open QC Claim Reject qty per ORDD_ID (for Phase 2B integration) */
     openRejectByLine?: Map<number, number>;
-    /** Whether this PO still has any open QC-SCL claims */
+    /** Whether this PO still has any open QA-SCL claims */
     hasOpenClaims?: boolean;
 }
 

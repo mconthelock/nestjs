@@ -8,11 +8,6 @@ import {
 } from 'src/common/Entities/pursys/table/BUDGET_TRANSACTIONS.entity';
 import { PurDebitNote } from 'src/common/Entities/pursys/table/PUR_DEBIT_NOTES.entity';
 import { PurDebitNoteItem } from 'src/common/Entities/pursys/table/PUR_DEBIT_NOTE_ITEMS.entity';
-import {
-    QcClaimSlip,
-    QcClaimStatus,
-} from 'src/common/Entities/pursys/table/QC_CLAIM_SLIPS.entity';
-import { QcClaimSlipItem } from 'src/common/Entities/pursys/table/QC_CLAIM_SLIP_ITEMS.entity';
 
 export interface DebitNoteSearchFilter {
     status?: string;
@@ -96,57 +91,6 @@ export class DebitNotesRepository extends BaseRepository {
                 }),
             ),
         );
-    }
-
-    /**
-     * ปิดสถานะ QC_CLAIM_SLIPS เป็น CLOSED_BY_DEBIT_NOTE และอัปเดต DEBIT_NOTE_QTY บนแต่ละ QC_CLAIM_SLIP_ITEMS
-     */
-    async closeClaimSlipByDebitNote(
-        claimSlipId: number,
-        dbnItems: PurDebitNoteItem[],
-        closedAt: Date,
-    ): Promise<QcClaimSlip | null> {
-        const claimRepo = this.getRepository(QcClaimSlip);
-        const claimItemRepo = this.getRepository(QcClaimSlipItem);
-
-        const claim = await claimRepo.findOne({
-            where: { ID: claimSlipId },
-            relations: { items: true },
-        });
-        if (!claim) return null;
-
-        if (claim.STATUS === QcClaimStatus.CLOSED_BY_DEBIT_NOTE) {
-            return claim;
-        }
-
-        for (const dbnItem of dbnItems) {
-            const matchedClaimItem =
-                (dbnItem.CLAIM_SLIP_ITEM_ID
-                    ? claim.items?.find(
-                          (ci) => ci.ID === dbnItem.CLAIM_SLIP_ITEM_ID,
-                      )
-                    : undefined) ??
-                claim.items?.find((ci) => ci.ORDD_ID === dbnItem.ORDD_ID);
-
-            if (matchedClaimItem) {
-                const nextDbnQty = Number(
-                    (
-                        Number(matchedClaimItem.DEBIT_NOTE_QTY || 0) +
-                        Number(dbnItem.DBN_QTY || 0)
-                    ).toFixed(4),
-                );
-                matchedClaimItem.DEBIT_NOTE_QTY = Math.min(
-                    Number(matchedClaimItem.REJECT_QTY || 0),
-                    nextDbnQty,
-                );
-                await claimItemRepo.save(matchedClaimItem);
-            }
-        }
-
-        claim.STATUS = QcClaimStatus.CLOSED_BY_DEBIT_NOTE;
-        claim.RESOLUTION_TYPE = 'DEBIT_NOTE';
-        claim.CLOSED_AT = closedAt;
-        return claimRepo.save(claim);
     }
 
     /**

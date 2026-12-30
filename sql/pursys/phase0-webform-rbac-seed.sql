@@ -1,5 +1,5 @@
 -- ============================================================================
--- Phase 0.3 & 0.4 — Webform Master (QC-SCL, PUR-DBN) + DOCINV Menu & RBAC Seed
+-- Phase 0.3 & 0.4 — Webform Master (QA-SCL, PUR-DBN) + DOCINV Menu & RBAC Seed
 -- Target Local Dev: MySQL (webform, docinv) | Production: Oracle (WEBFORM, DOCINV)
 -- Procurement APP_ID = 35
 -- User Groups (PROGRAM = 35):
@@ -11,7 +11,7 @@
 -- 0.3 WEBFORM.FORMMST & WEBFORM.FLOWMST (MySQL Local Dev — Idempotent)
 -- ----------------------------------------------------------------------------
 
--- 0.3.1 QC-SCL (Quality Claim Slip) — Org: 000401 (QC DEPT.), Year: 26, NNO: 28
+-- 0.3.1 QA-SCL (Quality Claim Slip) — Org: 000401 (QC DEPT.), Year: 26, NNO: 28
 DELETE FROM webform.FLOWMST WHERE NFRMNO = 28 AND VORGNO = '000401' AND CYEAR = '26';
 DELETE FROM webform.FORMMST WHERE NNO = 28 AND VORGNO = '000401' AND CYEAR = '26';
 
@@ -20,21 +20,21 @@ INSERT INTO webform.FORMMST (
     DCREDATE, CCRETIME, VFORMPAGE, NLIFETIME, CSTATUS, CCREATED
 ) VALUES (
     28, '000401', '26', 0,
-    'Quality Claim Slip', 'QC-SCL',
+    'Quality Claim Slip', 'QA-SCL',
     'Supplier Quality Claim Slip (QCR -> QCI/QCE -> QCM -> PUR)',
     CURDATE(), DATE_FORMAT(NOW(), '%H:%i:%s'),
-    'http://localhost/form/qaform/QC-SCL/form/main',
+    'http://localhost/form/qaform/QA-SCL/form/main',
     12, '1', '1'
 );
 
--- QC-SCL Approval Flow: QCR (Requester) -> QCI/QCE (51) -> QCM (04) -> PUR (75) -> Final (00)
+-- QA-SCL Approval Flow: QCR (Requester) -> QCI/QCE (51) -> QCM (04) -> PUR (75) -> Final (00)
 INSERT INTO webform.FLOWMST (
     NFRMNO, VORGNO, CYEAR, CSTEPNO, CSTEPNEXTNO, VPOSNO, VAPVNO, VAPVORGNO,
     VURL, CSTART, CTYPE, CEXTDATA, CAPVTYPE, CREJTYPE, CAPPLYALL
 ) VALUES
-(28, '000401', '26', '51', '04', NULL, 'SYSTEM', '000401', 'http://localhost/form/qaform/QC-SCL/form/main', '1', '3', '01', '1', '1', '0'),
-(28, '000401', '26', '04', '75', '20', 'SYSTEM', '000401', 'http://localhost/form/qaform/QC-SCL/form/main', '0', '1', '02', '1', '1', '2'),
-(28, '000401', '26', '75', '00', NULL, 'SYSTEM', '090601', 'http://localhost/form/qaform/QC-SCL/form/main', '0', '3', '03', '1', '1', '0');
+(28, '000401', '26', '51', '04', NULL, 'SYSTEM', '000401', 'http://localhost/form/qaform/QA-SCL/form/main', '1', '3', '01', '1', '1', '0'),
+(28, '000401', '26', '04', '75', '20', 'SYSTEM', '000401', 'http://localhost/form/qaform/QA-SCL/form/main', '0', '1', '02', '1', '1', '2'),
+(28, '000401', '26', '75', '00', NULL, 'SYSTEM', '090601', 'http://localhost/form/qaform/QA-SCL/form/main', '0', '3', '03', '1', '1', '0');
 
 -- 0.3.2 PUR-DBN (Purchase Debit Note) — Org: 090601 (PUS DEPT.), Year: 26, NNO: 29
 DELETE FROM webform.FLOWMST WHERE NFRMNO = 29 AND VORGNO = '090601' AND CYEAR = '26';
@@ -46,7 +46,7 @@ INSERT INTO webform.FORMMST (
 ) VALUES (
     29, '090601', '26', 0,
     'Purchase Debit Note', 'PUR-DBN',
-    'Purchase Debit Note from QC-SCL (PUR -> PUR Manager -> ACC)',
+    'Purchase Debit Note from QA-SCL (PUR -> PUR Manager -> ACC)',
     CURDATE(), DATE_FORMAT(NOW(), '%H:%i:%s'),
     'http://localhost/form/purform/PUR-DBN/form/main',
     12, '1', '1'
@@ -88,7 +88,7 @@ INSERT INTO docinv.APP_PERMISSIONS (PROGRAM, PERM_KEY, MODULE, DESCRIPTION, STAT
 VALUES
 (35, 'receiving:read',   'RECEIVING', 'ดูสรุปการรับสินค้า WH Receiving และประวัติการรับของ PO (กรองตาม DATA_SCOPE)', 1, 'SYSTEM'),
 (35, 'receiving:sync',   'RECEIVING', 'สั่ง Sync ข้อมูลการรับสินค้าจาก AS400 (ITH) แบบ On-Demand', 1, 'SYSTEM'),
-(35, 'debit_note:write', 'RECEIVING', 'สร้างและส่งอนุมัติใบลดหนี้ Purchase Debit Note (PUR-DBN) จาก QC-SCL', 1, 'SYSTEM')
+(35, 'debit_note:write', 'RECEIVING', 'สร้างและส่งอนุมัติใบลดหนี้ Purchase Debit Note (PUR-DBN) จาก QA-SCL', 1, 'SYSTEM')
 ON DUPLICATE KEY UPDATE
     MODULE      = VALUES(MODULE),
     DESCRIPTION = VALUES(DESCRIPTION),

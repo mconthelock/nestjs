@@ -175,20 +175,11 @@ export class PurDbnFlowHookService {
             dbn.PO_ADJUSTED_AT = now;
         }
 
-        // Step 2: ปิดสถานะ QC_CLAIM_SLIPS & SCM.CLAIM_MAIN เป็น CLOSED_BY_DEBIT_NOTE
-        let closedClaimId: number | null = null;
-        if (dbn.CLAIM_SLIP_ID) {
-            const closedClaim =
-                await this.debitNotesRepo.closeClaimSlipByDebitNote(
-                    dbn.CLAIM_SLIP_ID,
-                    dbn.items,
-                    now,
-                );
-            closedClaimId = closedClaim?.ID ?? dbn.CLAIM_SLIP_ID;
-        }
-
-        if (dbn.MAIN_CSID) {
-            await this.scmClaimsClient.closeClaim(dbn.MAIN_CSID, {
+        // Step 2: ปิดสถานะ SCM.CLAIM_MAIN เป็น CLOSED_BY_DEBIT_NOTE (Single Source of Truth)
+        const targetMainCsId = dbn.MAIN_CSID ?? dbn.CLAIM_SLIP_ID ?? null;
+        let closedClaimId: number | null = targetMainCsId;
+        if (targetMainCsId) {
+            await this.scmClaimsClient.closeClaim(targetMainCsId, {
                 resolutionType: 'DEBIT_NOTE',
                 referenceNo: dbn.DBN_NO,
                 remark: `Closed by approved Debit Note ${dbn.DBN_NO}`,

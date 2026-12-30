@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, In } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { BaseRepository } from 'src/common/repositories/base-repository';
 import {
     BudgetRefDocType,
@@ -14,9 +14,9 @@ import {
 import { PoReceivingSyncWatermark } from 'src/common/Entities/pursys/table/PO_RECEIVING_SYNC_WATERMARKS.entity';
 import { PurchaseRequisition } from 'src/common/Entities/pursys/table/PURCHASE_REQUISITIONS.entity';
 import {
-    OPEN_QC_CLAIM_STATUSES,
-    QcClaimSlip,
-} from 'src/common/Entities/pursys/table/QC_CLAIM_SLIPS.entity';
+    ClaimSlipRecord,
+    ScmClaimsClientService,
+} from '../claims/scm-claims-client.service';
 
 export interface ReceivingSearchFilter {
     dateFrom?: string;
@@ -33,7 +33,10 @@ export interface ReceivingSearchFilter {
 
 @Injectable()
 export class ReceivingRepository extends BaseRepository {
-    constructor(@InjectDataSource('mitsuConnection') ds: DataSource) {
+    constructor(
+        @InjectDataSource('mitsuConnection') ds: DataSource,
+        @Optional() private readonly scmClaimsClient?: ScmClaimsClientService,
+    ) {
         super(ds);
     }
 
@@ -227,75 +230,42 @@ export class ReceivingRepository extends BaseRepository {
         };
     }
 
-    async countOpenClaims(deptCode?: string): Promise<number> {
-        const qb = this.getRepository(QcClaimSlip)
-            .createQueryBuilder('c')
-            .where('c.STATUS IN (:...statuses)', {
-                statuses: OPEN_QC_CLAIM_STATUSES,
-            });
-        if (deptCode) {
-            qb.andWhere('c.DEPT_CODE = :deptCode', { deptCode });
-        }
-        return qb.getCount();
+    async countOpenClaims(_deptCode?: string): Promise<number> {
+        if (!this.scmClaimsClient) return 0;
+        return this.scmClaimsClient.countOpenClaims().catch(() => 0);
     }
 
-    async findClaimsByOrdId(ordId: number): Promise<QcClaimSlip[]> {
-        return this.getRepository(QcClaimSlip).find({
-            where: { ORD_ID: ordId },
-            relations: { items: true },
-            order: { CREATED_AT: 'DESC', ID: 'DESC' },
-        });
+    async findClaimsByOrdId(ordId: number): Promise<ClaimSlipRecord[]> {
+        if (!this.scmClaimsClient) return [];
+        return this.scmClaimsClient.getOrderClaims(ordId).catch(() => []);
     }
 
-    async findOpenClaimsByOrdIds(ordIds: number[]): Promise<QcClaimSlip[]> {
-        if (!ordIds.length) return [];
-        return this.getRepository(QcClaimSlip).find({
-            where: {
-                ORD_ID: In(ordIds),
-                STATUS: In(OPEN_QC_CLAIM_STATUSES),
-            },
-            relations: { items: true },
-            order: { ID: 'DESC' },
-        });
+    async findOpenClaimsByOrdIds(ordIds: number[]): Promise<ClaimSlipRecord[]> {
+        if (!ordIds.length || !this.scmClaimsClient) return [];
+        return this.scmClaimsClient
+            .getClaimsByOrderIds(ordIds, true)
+            .catch(() => []);
     }
 
     async getOpenClaimsSummaryByOrdId(ordId: number): Promise<{
         openRejectByLine: Map<number, number>;
         hasOpenClaims: boolean;
-        openClaims: QcClaimSlip[];
+        openClaims: ClaimSlipRecord[];
     }> {
-        const openClaims = await this.getRepository(QcClaimSlip).find({
-            where: {
-                ORD_ID: ordId,
-                STATUS: In(OPEN_QC_CLAIM_STATUSES),
-            },
-            relations: { items: true },
-            order: { ID: 'ASC' },
-        });
-        const openRejectByLine = new Map<number, number>();
-        for (const claim of openClaims) {
-            for (const item of claim.items || []) {
-                const openQty = Math.max(
-                    0,
-                    Number(item.REJECT_QTY || 0) -
-                        Number(item.REPLACEMENT_RECEIVED_QTY || 0) -
-                        Number(item.DEBIT_NOTE_QTY || 0),
-                );
-                if (openQty > 0) {
-                    openRejectByLine.set(
-                        item.ORDD_ID,
-                        Number(
-                            ((openRejectByLine.get(item.ORDD_ID) ?? 0) + openQty).toFixed(4),
-                        ),
-                    );
-                }
-            }
+        if (!this.scmClaimsClient) {
+            return {
+                openRejectByLine: new Map(),
+                hasOpenClaims: false,
+                openClaims: [],
+            };
         }
-        return {
-            openRejectByLine,
-            hasOpenClaims: openClaims.length > 0,
-            openClaims,
-        };
+        return this.scmClaimsClient
+            .getOpenRejectSummaryByOrdId(ordId)
+            .catch(() => ({
+                openRejectByLine: new Map(),
+                hasOpenClaims: false,
+                openClaims: [],
+            }));
     }
 
     getWatermark(sourceSystem: string): Promise<PoReceivingSyncWatermark | null> {

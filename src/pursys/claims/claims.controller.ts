@@ -12,49 +12,61 @@ import {
     UseForceTransaction,
     UseTransaction,
 } from 'src/common/decorator/transaction.decorator';
-import { ClaimSearchFilter } from './claims.repository';
 import {
     ClaimFlowHookDto,
     SaveClaimSlipDto,
     ScmVendorResponseDto,
+    UpdateClaimPricingDto,
 } from './dto/claim-slip.dto';
-import { QcSclFlowHookService } from './qc-scl-flow-hook.service';
+import { QaSclFlowHookService } from './qa-scl-flow-hook.service';
+import { ClaimSearchFilter } from './scm-claims-client.service';
 
 @Controller('pursys/claims')
 export class ClaimsController {
-    constructor(private readonly qcSclService: QcSclFlowHookService) {}
+    constructor(private readonly qaSclService: QaSclFlowHookService) {}
 
     @Get('masters')
     getMasters() {
-        return this.qcSclService.getMasters();
+        return this.qaSclService.getMasters();
     }
 
     @Post('search')
     @HttpCode(HttpStatus.OK)
     search(@Body() filter: ClaimSearchFilter) {
-        return this.qcSclService.search(filter || {});
+        return this.qaSclService.search(filter || {});
     }
 
     @Get('by-form/:wfFormKey')
     findByWfFormKey(@Param('wfFormKey') wfFormKey: string) {
-        return this.qcSclService.findByWfFormKey(wfFormKey);
+        return this.qaSclService.findByWfFormKey(wfFormKey);
     }
 
     @Get('order/:ordId')
     findByOrder(@Param('ordId', ParseIntPipe) ordId: number) {
-        return this.qcSclService.findByOrdId(ordId);
+        return this.qaSclService.findByOrdId(ordId);
     }
 
     @Get(':id')
     findOne(@Param('id', ParseIntPipe) id: number) {
-        return this.qcSclService.findById(id);
+        return this.qaSclService.findById(id);
     }
 
     @Post()
     @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     saveClaimSlip(@Body() dto: SaveClaimSlipDto) {
-        return this.qcSclService.saveClaimSlip(dto);
+        return this.qaSclService.saveClaimSlip(dto);
+    }
+
+    @Post(':id/pricing')
+    @HttpCode(HttpStatus.OK)
+    @UseTransaction('mitsuConnection')
+    @UseForceTransaction()
+    updatePricing(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: UpdateClaimPricingDto,
+    ) {
+        return this.qaSclService.updateItemPricing(id, dto);
     }
 
     @Post('flow-hook')
@@ -62,7 +74,7 @@ export class ClaimsController {
     @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     flowHook(@Body() dto: ClaimFlowHookDto) {
-        return this.qcSclService.handleFlowHook(dto);
+        return this.qaSclService.handleFlowHook(dto);
     }
 
     @Post(':id/approve')
@@ -73,7 +85,7 @@ export class ClaimsController {
         @Param('id', ParseIntPipe) id: number,
         @Body() body?: { actorEmpNo?: string; attachments?: any[] },
     ) {
-        return this.qcSclService.handleFlowHook({
+        return this.qaSclService.handleFlowHook({
             claimSlipId: id,
             action: 'APPROVED',
             actorEmpNo: body?.actorEmpNo,
@@ -86,6 +98,6 @@ export class ClaimsController {
     @UseTransaction('mitsuConnection')
     @UseForceTransaction()
     scmVendorResponse(@Body() dto: ScmVendorResponseDto) {
-        return this.qcSclService.handleVendorResponse(dto);
+        return this.qaSclService.handleVendorResponse(dto);
     }
 }

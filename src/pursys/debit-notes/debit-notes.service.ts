@@ -8,10 +8,10 @@ import {
     PurDebitNoteStatus,
 } from 'src/common/Entities/pursys/table/PUR_DEBIT_NOTES.entity';
 import {
-    QcClaimSlip,
+    ClaimSlipRecord,
     QcClaimStatus,
-} from 'src/common/Entities/pursys/table/QC_CLAIM_SLIPS.entity';
-import { ClaimsRepository } from '../claims/claims.repository';
+    ScmClaimsClientService,
+} from '../claims/scm-claims-client.service';
 import { OrdersService } from '../orders/orders.service';
 import {
     DebitNoteSearchFilter,
@@ -26,7 +26,7 @@ import {
 export class DebitNotesService {
     constructor(
         private readonly debitNotesRepo: DebitNotesRepository,
-        private readonly claimsRepo: ClaimsRepository,
+        private readonly scmClaimsClient: ScmClaimsClientService,
         private readonly ordersService: OrdersService,
     ) {}
 
@@ -90,26 +90,29 @@ export class DebitNotesService {
         claimSlipId?: number;
         sclNo?: string;
         mainCsId?: number;
-    }): Promise<QcClaimSlip> {
-        let claim: QcClaimSlip | null = null;
-        if (params.claimSlipId) {
-            claim = await this.claimsRepo.findById(params.claimSlipId);
+    }): Promise<ClaimSlipRecord> {
+        let claim: ClaimSlipRecord | null = null;
+        const targetId = params.mainCsId ?? params.claimSlipId;
+        if (targetId) {
+            claim = await this.scmClaimsClient
+                .getClaimDetail(targetId)
+                .catch(() => null);
         } else if (params.sclNo) {
-            claim = await this.claimsRepo.findBySclNo(params.sclNo);
-        } else if (params.mainCsId) {
-            claim = await this.claimsRepo.findByMainCsId(params.mainCsId);
+            claim = await this.scmClaimsClient
+                .getClaimBySclNo(params.sclNo)
+                .catch(() => null);
         }
 
         if (!claim) {
             throw new NotFoundException(
-                'QC Claim Slip not found for PUR-DBN prefill',
+                'Claim Slip not found in SCM for PUR-DBN prefill',
             );
         }
         return claim;
     }
 
     /**
-     * ดึงข้อมูล Pre-fill สำหรับสร้างฟอร์ม PUR-DBN จาก QC-SCL + ยอด PO ปัจจุบันจาก SCM
+     * ดึงข้อมูล Pre-fill สำหรับสร้างฟอร์ม PUR-DBN จาก QA-SCL + ยอด PO ปัจจุบันจาก SCM
      */
     async getPrefillFromClaim(params: {
         claimSlipId?: number;
@@ -138,8 +141,10 @@ export class DebitNotesService {
             'THB';
 
         const items = (claim.items || [])
+            .filter((ci) => ci.ORDD_ID !== null)
             .map((ci) => {
-                const poLine = poLineMap.get(ci.ORDD_ID);
+                const orddId = ci.ORDD_ID as number;
+                const poLine = poLineMap.get(orddId);
                 const rejectQty = this.toQty(ci.REJECT_QTY);
                 const replacementQty = this.toQty(ci.REPLACEMENT_RECEIVED_QTY);
                 const alreadyDbnQty = this.toQty(ci.DEBIT_NOTE_QTY);
@@ -167,7 +172,7 @@ export class DebitNotesService {
 
                 return {
                     claimSlipItemId: ci.ID,
-                    orddId: ci.ORDD_ID,
+                    orddId,
                     poLineNo: ci.PO_LINE_NO ?? poLine?.lineNo ?? null,
                     itemCode: ci.ITEM_CODE,
                     itemDesc: ci.ITEM_DESC ?? poLine?.description ?? null,
@@ -208,7 +213,7 @@ export class DebitNotesService {
     }
 
     /**
-     * สร้าง Draft PUR-DBN อัตโนมัติจาก QC-SCL
+     * สร้าง Draft PUR-DBN อัตโนมัติจาก QA-SCL
      */
     async createDraftFromClaim(
         dto: CreateDraftFromClaimDto,
@@ -225,13 +230,13 @@ export class DebitNotesService {
             prefill.claimStatus !== QcClaimStatus.ISSUED_TO_VENDOR
         ) {
             throw new BadRequestException(
-                `Cannot create Debit Note from QC-SCL '${prefill.sclNo}' in status '${prefill.claimStatus}'`,
+                `Cannot create Debit Note from QA-SCL '${prefill.sclNo}' in status '${prefill.claimStatus}'`,
             );
         }
 
         if (!prefill.items.length) {
             throw new BadRequestException(
-                `QC-SCL '${prefill.sclNo}' has no remaining reject quantity available for Debit Note`,
+                `QA-SCL '${prefill.sclNo}' has no remaining reject quantity available for Debit Note`,
             );
         }
 
@@ -245,9 +250,9 @@ export class DebitNotesService {
             claimSlipId: prefill.claimSlipId,
             sclNo: prefill.sclNo,
             mainCsId: prefill.mainCsId ?? undefined,
-            ordId: prefill.ordId,
-            poNo: prefill.poNo,
-            vendorCode: prefill.vendorCode,
+            ordId: prefill.ordId ?? 0,
+            poNo: prefill.poNo ?? '',
+            vendorCode: prefill.vendorCode ?? 'UNKNOWN',
             invoiceNo: prefill.invoiceNo ?? undefined,
             vendorCnNo: dto.vendorCnNo,
             currency: prefill.currency,
@@ -273,11 +278,16 @@ export class DebitNotesService {
      * บันทึก Draft หรือ Submit ฟอร์ม PUR-DBN พร้อม Validate DBN_QTY <= REJECT_QTY และคำนวณยอด + VAT
      */
     async saveDebitNote(dto: SaveDebitNoteDto): Promise<PurDebitNote> {
-        let claim: QcClaimSlip | null = null;
-        if (dto.claimSlipId) {
-            claim = await this.claimsRepo.findById(dto.claimSlipId);
+        let claim: ClaimSlipRecord | null = null;
+        const targetId = dto.mainCsId ?? dto.claimSlipId;
+        if (targetId) {
+            claim = await this.scmClaimsClient
+                .getClaimDetail(targetId)
+                .catch(() => null);
         } else if (dto.sclNo) {
-            claim = await this.claimsRepo.findBySclNo(dto.sclNo);
+            claim = await this.scmClaimsClient
+                .getClaimBySclNo(dto.sclNo)
+                .catch(() => null);
         }
 
         const seenOrddIds = new Set<number>();

@@ -14,26 +14,33 @@ import {
 } from 'class-validator';
 
 export class ClaimSlipItemInputDto {
+    @IsOptional()
     @IsInt()
     @Min(1)
-    orddId: number;
+    orddId?: number | null;
 
     @IsOptional()
     @IsInt()
     poLineNo?: number;
 
+    @IsOptional()
+    @IsIn(['LABOR', 'FREIGHT', 'ASSEMBLY_PART', 'OTHER'])
+    itemCategory?: 'LABOR' | 'FREIGHT' | 'ASSEMBLY_PART' | 'OTHER';
+
+    @IsOptional()
     @IsString()
     @MaxLength(50)
-    itemCode: string;
+    itemCode?: string;
 
     @IsOptional()
     @IsString()
     @MaxLength(256)
     itemDesc?: string;
 
+    @IsOptional()
     @IsNumber()
     @Min(0)
-    receivedQty: number;
+    receivedQty?: number;
 
     @IsNumber()
     @Min(0.0001)
@@ -47,7 +54,7 @@ export class ClaimSlipItemInputDto {
     @IsOptional()
     @IsNumber()
     @Min(0)
-    unitPrice?: number;
+    unitPrice?: number | null;
 
     @IsOptional()
     @IsString()
@@ -108,17 +115,28 @@ export class SaveClaimSlipDto {
     @MaxLength(80)
     wfFormKey?: string;
 
+    @IsOptional()
+    @IsIn(['PO', 'MANUAL'])
+    claimMode?: 'PO' | 'MANUAL';
+
+    @IsOptional()
     @IsInt()
     @Min(1)
-    ordId: number;
+    ordId?: number | null;
 
+    @IsOptional()
     @IsString()
     @MaxLength(32)
-    poNo: string;
+    poNo?: string | null;
 
     @IsString()
     @MaxLength(20)
     vendorCode: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(10)
+    currency?: string;
 
     @IsOptional()
     @IsString()
@@ -155,6 +173,34 @@ export class SaveClaimSlipDto {
     items: ClaimSlipItemInputDto[];
 }
 
+export class ClaimItemPriceInputDto {
+    @IsInt()
+    @Min(1)
+    itemId: number;
+
+    @IsNumber()
+    @Min(0)
+    unitPrice: number;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(10)
+    currency?: string;
+}
+
+export class UpdateClaimPricingDto {
+    @IsOptional()
+    @IsString()
+    @MaxLength(20)
+    actorEmpNo?: string;
+
+    @IsArray()
+    @ArrayMinSize(1)
+    @ValidateNested({ each: true })
+    @Type(() => ClaimItemPriceInputDto)
+    items: ClaimItemPriceInputDto[];
+}
+
 export class ClaimFlowHookDto {
     @IsOptional()
     @IsInt()
@@ -182,6 +228,12 @@ export class ClaimFlowHookDto {
     @IsString()
     @MaxLength(1000)
     remark?: string;
+
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => ClaimItemPriceInputDto)
+    itemPrices?: ClaimItemPriceInputDto[];
 
     @IsOptional()
     @IsArray()

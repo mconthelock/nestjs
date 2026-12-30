@@ -5,6 +5,10 @@ import {
     ReceivingSourceSystem,
 } from 'src/common/Entities/pursys/table/PO_RECEIVING_TRANSACTIONS.entity';
 import { IthService } from 'src/datacenter/ith/ith.service';
+import {
+    QcClaimStatus,
+    ScmClaimsClientService,
+} from '../claims/scm-claims-client.service';
 import { OrdersService } from '../orders/orders.service';
 import {
     As400IthAdapter,
@@ -47,6 +51,7 @@ export class ReceivingIngestionService {
         private readonly ordersService: OrdersService,
         private readonly fulfillmentService: PoFulfillmentService,
         @Optional() whSystemAdapter?: WhSystemAdapter,
+        @Optional() private readonly scmClaimsClient?: ScmClaimsClientService,
     ) {
         this.whAdapter = whSystemAdapter ?? new WhSystemAdapter();
     }
@@ -335,6 +340,9 @@ export class ReceivingIngestionService {
 
         const affectedOrders: IngestResult['affectedOrders'] = [];
         for (const [ordId, meta] of affectedOrderMap.entries()) {
+            // Auto-close WAITING_REPLACEMENT claims in SCM if replacement qty has now been fully received
+            await this.reconcileWaitingReplacementClaims(ordId, actorEmpNo);
+
             const recalc = await this.fulfillmentService.recalculate(ordId, {
                 sourceSystem: meta.sourceSystem,
                 latestDocNo: meta.latestDocNo,
@@ -358,6 +366,71 @@ export class ReceivingIngestionService {
             updatedCount,
             affectedOrders,
         };
+    }
+
+    /**
+     * Auto-reconcile SCM claims in WAITING_REPLACEMENT when WH receives replacement goods.
+     * Runs before PoFulfillmentService.recalculate so the PO can auto-close in the same pass.
+     */
+    private async reconcileWaitingReplacementClaims(
+        ordId: number,
+        actorEmpNo: string,
+    ): Promise<void> {
+        if (!this.scmClaimsClient) return;
+        try {
+            const orderClaims = await this.scmClaimsClient.getOrderClaims(ordId);
+            const waitingClaims = orderClaims.filter(
+                (c) => c.STATUS === QcClaimStatus.WAITING_REPLACEMENT,
+            );
+            if (!waitingClaims.length) return;
+
+            const txs = await this.receivingRepo.findByOrdId(ordId);
+            const totalReceivedByLine = new Map<number, number>();
+            for (const tx of txs) {
+                if (!tx.ORDD_ID) continue;
+                totalReceivedByLine.set(
+                    tx.ORDD_ID,
+                    Number(
+                        (
+                            (totalReceivedByLine.get(tx.ORDD_ID) ?? 0) +
+                            Number(tx.QTY || 0)
+                        ).toFixed(4),
+                    ),
+                );
+            }
+
+            for (const claim of waitingClaims) {
+                const items = (claim.items || []).filter(
+                    (i) => i.ORDD_ID !== null,
+                );
+                if (!items.length) continue;
+
+                const allReplaced = items.every((item) => {
+                    const totalReceived =
+                        totalReceivedByLine.get(item.ORDD_ID as number) ?? 0;
+                    const requiredTotal = Number(
+                        (
+                            Number(item.RECEIVED_QTY || 0) +
+                            Number(item.REJECT_QTY || 0)
+                        ).toFixed(4),
+                    );
+                    return totalReceived >= requiredTotal;
+                });
+
+                if (allReplaced) {
+                    await this.scmClaimsClient.closeClaim(claim.MAIN_CSID, {
+                        resolutionType: 'REPLACEMENT',
+                        referenceNo: claim.SCL_NO,
+                        remark: 'Replacement quantity received in full (auto-reconciled on WH receiving)',
+                        actorEmpNo,
+                    });
+                }
+            }
+        } catch (err: any) {
+            this.logger.warn(
+                `Replacement claim auto-reconcile skipped for ORD_ID=${ordId}: ${err?.message || err}`,
+            );
+        }
     }
 
     /**
@@ -439,10 +512,11 @@ export class ReceivingIngestionService {
             const rejectByOrdd = new Map<number, number>();
             const latestClaimByOrd = new Map<number, any>();
             for (const claim of openClaims) {
-                if (!latestClaimByOrd.has(claim.ORD_ID)) {
+                if (claim.ORD_ID && !latestClaimByOrd.has(claim.ORD_ID)) {
                     latestClaimByOrd.set(claim.ORD_ID, claim);
                 }
                 for (const item of claim.items || []) {
+                    if (!item.ORDD_ID) continue;
                     const openQty = Math.max(
                         0,
                         Number(item.REJECT_QTY || 0) -
@@ -553,6 +627,7 @@ export class ReceivingIngestionService {
                 claim.STATUS === 'WAITING_DEBIT_NOTE'
             ) {
                 for (const item of claim.items || []) {
+                    if (!item.ORDD_ID) continue;
                     const openQty = Math.max(
                         0,
                         Number(item.REJECT_QTY || 0) -
